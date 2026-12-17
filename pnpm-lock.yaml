@@ -214,8 +214,8 @@ importers:
         specifier: ^6.0.0
         version: 6.0.0
       fleet-telematics-engine:
-        specifier: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.4.0/fleet-telematics-engine-0.4.0.tgz
-        version: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.4.0/fleet-telematics-engine-0.4.0.tgz(@clickhouse/client@1.23.1)
+        specifier: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.12.1/fleet-telematics-engine-0.12.1.tgz
+        version: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.12.1/fleet-telematics-engine-0.12.1.tgz(@clickhouse/client@1.23.1)
       ioredis:
         specifier: ^6.0.0
         version: 6.0.0
@@ -7361,9 +7361,9 @@ packages:
     resolution: {integrity: sha512-b6suED+5/3rTpUBdG1gupIl8MPFCAMA0QXwmljLhvCUKcUvdE4gWky9zpuGCcXHOsz4J9wPGNWq6OKpmIzz3hQ==}
     hasBin: true
 
-  fleet-telematics-engine@https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.4.0/fleet-telematics-engine-0.4.0.tgz:
-    resolution: {tarball: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.4.0/fleet-telematics-engine-0.4.0.tgz}
-    version: 0.4.0
+  fleet-telematics-engine@https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.12.1/fleet-telematics-engine-0.12.1.tgz:
+    resolution: {tarball: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.12.1/fleet-telematics-engine-0.12.1.tgz}
+    version: 0.12.1
     peerDependencies:
       '@clickhouse/client': ^1.23.1
     peerDependenciesMeta:
@@ -21046,7 +21046,7 @@ snapshots:
 
   flat@5.0.2: {}
 
-  fleet-telematics-engine@https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.4.0/fleet-telematics-engine-0.4.0.tgz(@clickhouse/client@1.23.1):
+  fleet-telematics-engine@https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.12.1/fleet-telematics-engine-0.12.1.tgz(@clickhouse/client@1.23.1):
     dependencies:
       zod: 4.6.7
     optionalDependencies:

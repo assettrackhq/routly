@@ -18,6 +18,7 @@ import {
 import { resolveIdentWindows } from '../devices/identWindows.js';
 import { remembered } from '../ingest/configCache.js';
 import { resolveMappings } from '../sensors/mappings.js';
+import { findSilences } from './telemetrySilences.js';
 
 /**
  * Routly's side of the engine's ports. The engine speaks `deviceId`/`tenantId`;
@@ -141,6 +142,7 @@ export function routlyJobContext(fastify: FastifyInstance): JobContext {
     telemetry: {
       latestPositions: (idents) => fastify.telemetry.getLatestPositionsByIdentBulk(idents),
       range: (ident, from, to) => fastify.telemetry.getRange(ident, from, to),
+      silences: (after, atLeastS) => findSilences(fastify.telemetry, after, atLeastS),
     },
     intervals: {
       write: base.intervals.write,

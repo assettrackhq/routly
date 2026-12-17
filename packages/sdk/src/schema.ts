@@ -38926,6 +38926,8 @@ export interface operations {
                                 raw: number;
                                 value: number;
                             }[];
+                            /** @default false */
+                            extend?: boolean;
                             lower?: number;
                             upper?: number;
                             min?: number;
@@ -39111,6 +39113,8 @@ export interface operations {
                                 raw: number;
                                 value: number;
                             }[];
+                            /** @default false */
+                            extend?: boolean;
                             lower?: number;
                             upper?: number;
                             min?: number;

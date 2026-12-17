@@ -79109,6 +79109,10 @@
                                 ]
                               }
                             },
+                            "extend": {
+                              "default": false,
+                              "type": "boolean"
+                            },
                             "lower": {
                               "type": "number"
                             },
@@ -79584,6 +79588,10 @@
                                   "value"
                                 ]
                               }
+                            },
+                            "extend": {
+                              "default": false,
+                              "type": "boolean"
                             },
                             "lower": {
                               "type": "number"
