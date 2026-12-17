@@ -76,7 +76,7 @@ sidebar_position: 1
 | `GEOCODING_RECENT_WINDOW_MINUTES` | backend | `60` | no | Trip recency considered per run. | `apps/backend/src/plugins/geocoding.ts` |
 | `GEOCODING_REQUEST_DELAY_MS` | backend | `1100` | no | Delay between provider requests (usage policy). | `apps/backend/src/plugins/geocoding.ts` |
 | `GEOCODING_REQUEST_TIMEOUT_MS` | backend | `8000` | no | Timeout per provider request. | `apps/backend/src/plugins/geocoding.ts` |
-| `GHCR_REPO` | compose | none | yes, in production compose | Image repository production pulls from. | `deploy/docker-compose.prod.yml` |
+| `GHCR_REPO` | compose | none | yes, in production compose | Image repository production pulls from: `assettrackhq/routly` for the published images (set in `deploy/.env.example`), or your own registry. | `deploy/docker-compose.prod.yml` |
 | `GRAFANA_ADMIN_PASSWORD` | compose | none | yes, with the `observability` profile (the Grafana container exits when it is empty, `routly_admin` or `change_me…`; the rest of the stack starts without it) | Grafana admin password, read when the Grafana volume is first created. Generate with `openssl rand -hex 24`. | `deploy/docker-compose.yml` |
 | `GRAFANA_ADMIN_USER` | compose | `admin` | no | Grafana admin user. | `deploy/docker-compose.yml` |
 | `HOST` | backend | `0.0.0.0` | no | Interface the backend binds. | `apps/backend/src/index.ts` |

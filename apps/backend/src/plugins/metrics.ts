@@ -1,8 +1,8 @@
 import { collectDefaultMetrics } from '@prometheus-io/client';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
+import { timingSafeEqualUtf8 } from 'fleet-telematics-engine';
 import { config } from '../config/env.js';
-import { timingSafeEqualUtf8 } from '../utils/timingSafe.js';
 import { type AppMetrics, createAppMetrics, register } from './metricsRegistry.js';
 
 interface MetricsPluginOptions {

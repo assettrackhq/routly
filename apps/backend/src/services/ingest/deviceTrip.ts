@@ -1,8 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { SensorDefinitions, TripSignals } from 'fleet-telematics-engine';
-import { sensorReader } from 'fleet-telematics-engine';
+import { effectiveTripProfile, sensorReader, type TripProfile } from 'fleet-telematics-engine';
 import type { NormalizedMessage } from '../../types/index.js';
-import { effectiveTripProfile, type TripProfile } from '../analysis-config/index.js';
 import { loadMappingLadder, sharedDefinitionsFor } from '../sensors/mappings.js';
 import { configuredProfiles } from './deviceProfiles.js';
 

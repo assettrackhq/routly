@@ -13,10 +13,10 @@
  */
 
 import type { PrismaClient } from '@prisma/client';
+import { toIsoUtc } from 'fleet-telematics-engine';
 import { createPostgresTelemetryStore } from 'fleet-telematics-engine/postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPrismaClient } from '../../lib/prismaClient.js';
-import { toIsoUtc } from '../../plugins/clickhouse/utils.js';
 import { prismaSqlClient } from '../../plugins/telemetry/prismaSqlClient.js';
 import type { NormalizedMessage } from '../../types/index.js';
 
