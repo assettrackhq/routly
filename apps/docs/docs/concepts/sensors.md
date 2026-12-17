@@ -36,7 +36,7 @@ Mappings apply when an expression asks for a sensor, not when the point is store
 
 ## Calibration
 
-Calibration points map a raw reading to a real value, typically volts to litres for fuel. `isUsableCalibration` rejects point sets that cannot be interpolated. The web app edits calibration on the vehicle sensor screen. Shared cases are covered in `packages/shared/src/__tests__/calibration.test.ts`.
+Calibration points map a raw reading to a real value, typically volts to litres for fuel. `isUsableCalibration` in `fleet-telematics-engine` rejects point sets that cannot be interpolated. The web app edits calibration on the vehicle sensor screen. The engine's own tests cover its edge cases.
 
 ## Managing mappings
 

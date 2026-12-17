@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
+import { DEFAULT_FUEL_PROFILE } from 'fleet-telematics-engine';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_FUEL_PROFILE } from '../../analysis-config/index.js';
 import { makeMessage } from '../../calculators/__tests__/helpers.js';
 import { compileSensors, type SensorRow } from '../../sensors/unit/index.js';
 import { resolveDeviceFuel, sumFuelTanks, tankReaders } from '../deviceFuel.js';

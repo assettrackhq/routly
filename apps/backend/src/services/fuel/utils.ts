@@ -1,4 +1,4 @@
-import { isUsableCalibration } from '@routly/shared';
+import { isUsableCalibration } from 'fleet-telematics-engine';
 import type { SensorConfig } from '../../types/index.js';
 import { resolveUnitSensors, type SensorRow } from '../sensors/unit/index.js';
 import { FUEL_CACHE_BUCKET_SECONDS, MIN_FUEL_POINTS, QUALITY_RANK } from './constants.js';

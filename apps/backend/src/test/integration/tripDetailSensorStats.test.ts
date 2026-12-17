@@ -26,7 +26,9 @@ let truckTripId: string;
 let vanTripId: string;
 let scopedUserId: string;
 
-const BASE = new Date('2026-09-12T06:00:00Z').getTime();
+// Recent, not a fixed date: ClickHouse's TTL drops points older than its retention within seconds.
+const DAY = 86_400_000;
+const BASE = (Math.floor(Date.now() / DAY) - 3) * DAY + 6 * 3_600_000;
 const at = (minutes: number) => new Date(BASE + minutes * 60_000);
 const IDENTS = ['detail-stats-truck', 'detail-stats-van'];
 const KEYS = 'fuel_consumed.delta,door.timeOn,temperature.max';

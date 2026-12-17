@@ -1,6 +1,13 @@
 import type { Prisma } from '@prisma/client';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
+  DEFAULT_PROFILES,
+  effectiveFuelProfile,
+  effectiveTripProfile,
+  type FuelProfile,
+  type TripProfile,
+} from 'fleet-telematics-engine';
+import {
   canAccessVehicle,
   getAccessibleGroupIds,
   resolveVehicleScope,
@@ -11,13 +18,6 @@ import {
   invalidateProfiles,
   KIND_TO_DB,
 } from '../../services/analysis-config/AnalysisProfileService.js';
-import {
-  DEFAULT_PROFILES,
-  effectiveFuelProfile,
-  effectiveTripProfile,
-  type FuelProfile,
-  type TripProfile,
-} from '../../services/analysis-config/index.js';
 import {
   deleteProfileRow,
   findProfileOwnership,

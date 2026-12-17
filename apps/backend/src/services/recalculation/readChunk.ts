@@ -1,5 +1,5 @@
 import type { TelemetryRow } from 'fleet-telematics-engine';
-import { toIsoUtc } from '../../plugins/clickhouse/utils.js';
+import { toIsoUtc } from 'fleet-telematics-engine';
 import type { IdentWindow } from '../devices/identWindows.js';
 
 interface RangeReader {
