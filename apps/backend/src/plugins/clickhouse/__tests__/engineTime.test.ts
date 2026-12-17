@@ -1,5 +1,5 @@
+import { formatDateTimeUtc, toIsoUtc } from 'fleet-telematics-engine';
 import { describe, expect, it } from 'vitest';
-import { formatDateTimeUtc, toIsoUtc } from '../utils.js';
 
 /**
  * The bug this exists to prevent.

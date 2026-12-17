@@ -1,5 +1,5 @@
+import { LAYER_SCHEMAS } from 'fleet-telematics-engine';
 import { z } from 'zod';
-import { LAYER_SCHEMAS } from '../../services/analysis-config/index.js';
 
 /**
  * The kinds the API accepts, which is the kinds the pipeline actually reads.

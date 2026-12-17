@@ -1,5 +1,4 @@
-import type { FuelBucketRow } from 'fleet-telematics-engine';
-import type { FuelProfile } from '../analysis-config/index.js';
+import type { FuelBucketRow, FuelProfile } from 'fleet-telematics-engine';
 
 /**
  * Consumption by rate norm (#114): litres per 100 km while moving and litres

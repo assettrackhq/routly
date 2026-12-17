@@ -1,4 +1,4 @@
-import type { FuelProfile } from '../analysis-config/index.js';
+import type { FuelProfile } from 'fleet-telematics-engine';
 import { buildFuelRow } from './aggregation.js';
 import { type DailyUsage, type NormDay, normByDay, normTotal } from './rateNorm.js';
 import type { FuelOverviewRow } from './types.js';

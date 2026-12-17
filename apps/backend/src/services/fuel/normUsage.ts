@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { FastifyInstance } from 'fastify';
-import { effectiveFuelProfile, type FuelProfile } from '../analysis-config/index.js';
+import { effectiveFuelProfile, type FuelProfile } from 'fleet-telematics-engine';
 import type { DailyUsage } from './rateNorm.js';
 
 /**

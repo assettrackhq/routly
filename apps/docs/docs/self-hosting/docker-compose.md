@@ -14,7 +14,7 @@ sidebar_position: 3
 | `deploy/docker-compose.yml` | Builds `backend` and `frontend` from this checkout, nginx on port 80 | Demo, laptop, first look |
 | `deploy/docker-compose.prod.yml` | Pulls `ghcr.io/${GHCR_REPO}-backend\|-frontend:${TAG:-latest}` | Production |
 
-`GHCR_REPO` has no default on purpose: a default would point every deployment at one project's registry. `TAG` defaults to `latest` and carries no leading `v`.
+`GHCR_REPO` has no default in the compose file, so which images a deployment runs is a choice; `deploy/.env.example` sets it to `assettrackhq/routly`, the published release images. `TAG` defaults to `latest` and carries no leading `v`.
 
 ## Services per file
 

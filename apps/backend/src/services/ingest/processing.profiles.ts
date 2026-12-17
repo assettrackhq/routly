@@ -1,7 +1,11 @@
 import type { FastifyInstance } from 'fastify';
-import type { EventConfigMap, GeofenceData } from 'fleet-telematics-engine';
+import type {
+  AlertsProfile,
+  EventConfigMap,
+  GeofenceData,
+  ScoringProfile,
+} from 'fleet-telematics-engine';
 import { prefetchConfigsForVehicles } from 'fleet-telematics-engine';
-import type { AlertsProfile, ScoringProfile } from '../analysis-config/index.js';
 
 /**
  * The scoring profile for each vehicle. A failure here must not take the batch
