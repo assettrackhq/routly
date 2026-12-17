@@ -64,7 +64,7 @@
     "exceljs": "^4.4.0",
     "fastify": "^5.12.8",
     "fastify-plugin": "^6.0.0",
-    "fleet-telematics-engine": "https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.4.0/fleet-telematics-engine-0.4.0.tgz",
+    "fleet-telematics-engine": "https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.12.1/fleet-telematics-engine-0.12.1.tgz",
     "ioredis": "^6.0.0",
     "nodemailer": "^10.6.2",
     "pdf-lib": "^1.17.1",

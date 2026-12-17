@@ -31,7 +31,13 @@ describe('SENSOR_* triggers by sensor type (#192)', () => {
   const units: UnitSensors = {
     types: { temperature: ['Reefer temp'] },
     definitions: {
-      'Reefer temp': { type: 'measurement', sources: ['io.45'], scale: 0.1, offset: 0 },
+      'Reefer temp': {
+        type: 'measurement',
+        sources: ['io.45'],
+        scale: 0.1,
+        offset: 0,
+        extend: false,
+      },
     },
   };
 

@@ -29,6 +29,7 @@ const DEFINITIONS = {
     unit: 'rpm',
     scale: 1,
     offset: 0,
+    extend: false,
   },
   doorOpen: { type: 'digital' as const, sources: ['din2'], invert: false },
 };
