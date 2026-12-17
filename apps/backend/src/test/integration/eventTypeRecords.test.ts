@@ -31,6 +31,9 @@ const as = (organizationId: string) => ({
   'x-test-role': 'ADMIN',
 });
 const record = (id: string) => `/v1/records/event-type/${id}`;
+/** Audit rows are stored after the response, so a timeline read polls until they land. */
+const timelineOf = (id: string) => async () =>
+  (await app.inject({ url: `${record(id)}/timeline`, headers: as(orgA) })).json().data;
 
 describeIntegration('Event type records', () => {
   beforeAll(async () => {
@@ -101,10 +104,7 @@ describeIntegration('Event type records', () => {
     });
     expect(note.statusCode, note.body).toBe(201);
 
-    const timeline = (
-      await app.inject({ url: `${record(customId)}/timeline`, headers: as(orgA) })
-    ).json();
-    expect(timeline.data).toEqual(
+    await expect.poll(timelineOf(customId)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: 'lifecycle', summary: 'Event type created' }),
         expect.objectContaining({ kind: 'note', summary: 'Threshold agreed with fuel desk' }),
@@ -147,10 +147,7 @@ describeIntegration('Event type records', () => {
     });
     expect(edit.statusCode, edit.body).toBe(200);
 
-    const timeline = (
-      await app.inject({ url: `${record(customId)}/timeline`, headers: as(orgA) })
-    ).json();
-    expect(timeline.data).toEqual(
+    await expect.poll(timelineOf(customId)).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           kind: 'change',
