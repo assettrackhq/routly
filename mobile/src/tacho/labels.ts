@@ -13,15 +13,15 @@ export const SUBJECT_FILTERS: Choice<TachoSubject>[] = [
   { value: 'driver', label: 'Driver cards' },
 ];
 
-export const STATE_FILTERS: Choice<TachoState>[] = (['overdue', 'soon', 'ok'] as const).map(
+export const STATE_FILTERS: Choice<TachoState>[] = (Object.keys(TACHO_DUE) as TachoState[]).map(
   (value) => ({ value, label: TACHO_DUE[value].label }),
 );
 
 export const isSubject = (value: string): value is TachoSubject =>
-  value === 'vehicle' || value === 'driver';
+  SUBJECT_FILTERS.some((choice) => choice.value === value);
 
 /** A bare `YYYY-MM-DD` day as a reader's calendar label; no timezone shift is possible. */
-export const calendarDay = (day: string): string => dayLabel(day, 'UTC');
+export const calendarDay = (day: string, zone = 'UTC'): string => dayLabel(day, zone);
 
 export const lockGapText = (gap: TachoLockGap, zone?: string): string => {
   const from = gap.lockIn ? dateTime(gap.lockIn, zone) : 'unknown start';

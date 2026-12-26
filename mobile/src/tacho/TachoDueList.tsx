@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { usePoll } from '@/api/hooks';
 import type { TachoDue } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { TACHO_DUE } from '@/domain/meta';
 import { go } from '@/flows/go';
@@ -20,16 +21,16 @@ import {
   type TachoSubject,
 } from './labels';
 
-function DueRow({ due }: { due: TachoDue }) {
+function DueRow({ due, zone }: { due: TachoDue; zone: string }) {
   const state = TACHO_DUE[due.state];
   const notes = [
     due.coveredThrough
-      ? `Covered through ${calendarDay(due.coveredThrough)}`
+      ? `Covered through ${calendarDay(due.coveredThrough, zone)}`
       : 'No first download yet',
     due.cardExpired
       ? 'Card expired'
       : due.cardExpiresOn
-        ? `Card expires ${calendarDay(due.cardExpiresOn)}`
+        ? `Card expires ${calendarDay(due.cardExpiresOn, zone)}`
         : null,
     due.lockGaps.length > 0
       ? `${due.lockGaps.length} lock ${due.lockGaps.length === 1 ? 'gap' : 'gaps'}`
@@ -42,7 +43,7 @@ function DueRow({ due }: { due: TachoDue }) {
       subtitleTone={due.cardExpired || due.lockGaps.length > 0 ? 'warning' : undefined}
       icon={due.subject === 'vehicle' ? 'truck.box.fill' : 'person.text.rectangle.fill'}
       iconTone={state.tone}
-      trailing={<Pill label={`${state.label} ${calendarDay(due.dueOn)}`} tone={state.tone} />}
+      trailing={<Pill label={`${state.label} ${calendarDay(due.dueOn, zone)}`} tone={state.tone} />}
       onPress={go(to('tachoDue', { subject: due.subject, id: due.id }))}
     />
   );
@@ -50,6 +51,7 @@ function DueRow({ due }: { due: TachoDue }) {
 
 export function TachoDueList() {
   const { c } = useTheme();
+  const { organizationTimezone } = useSession();
   const [subject, setSubject] = useState<TachoSubject | null>(null);
   const [state, setState] = useState<TachoState | null>(null);
   const paging = usePaging(`${subject ?? ''}|${state ?? ''}`);
@@ -115,7 +117,7 @@ export function TachoDueList() {
           onEndReached={next}
           renderItem={({ item }) => (
             <View style={{ backgroundColor: c.card }}>
-              <DueRow due={item} />
+              <DueRow due={item} zone={organizationTimezone} />
             </View>
           )}
         />

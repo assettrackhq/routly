@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ACCESS_ERROR } from '@/api/access';
 import { createFixtureTransport, FIXTURE_ORIGIN } from '@/api/navigation.fixture';
 import type { TachoDue } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
@@ -11,6 +12,7 @@ import More from '../../app/(app)/(more)/more/index';
 import TachoListScreen from '../../app/(app)/(more)/more/tacho';
 import TachoDueScreen from '../../app/(app)/(more)/more/tacho-due/[subject]/[id]';
 import { calendarDay } from './labels';
+import { Resolved } from './TachoDueDetail';
 
 const probe = vi.hoisted(() => ({
   rows: [] as Array<{
@@ -37,6 +39,9 @@ const probe = vi.hoisted(() => ({
   } | null,
   flatMounts: 0,
   allowed: [] as string[],
+  accessMode: 'live' as 'live' | 'loading' | 'unavailable',
+  accessError: 'Access could not be read. Permission controls are unavailable.',
+  organizationTimezone: 'UTC',
   subject: 'vehicle',
   id: 'v1',
   due: [] as TachoDue[],
@@ -83,13 +88,33 @@ vi.mock('@/api/access', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/access')>();
   return {
     ...actual,
-    useAccess: () => ({
-      loading: false,
-      error: null,
-      answer: { role: 'viewer', actions: probe.allowed, allowed: probe.allowed },
-      can: (action: string) => probe.allowed.includes(action),
-      reload: vi.fn(),
-    }),
+    useAccess: () => {
+      if (probe.accessMode === 'loading') {
+        return {
+          loading: true,
+          error: null,
+          answer: null,
+          can: () => false,
+          reload: vi.fn(),
+        };
+      }
+      if (probe.accessMode === 'unavailable') {
+        return {
+          loading: false,
+          error: probe.accessError,
+          answer: null,
+          can: () => false,
+          reload: vi.fn(),
+        };
+      }
+      return {
+        loading: false,
+        error: null,
+        answer: { role: 'viewer', actions: probe.allowed, allowed: probe.allowed },
+        can: (action: string) => probe.allowed.includes(action),
+        reload: vi.fn(),
+      };
+    },
   };
 });
 vi.mock('@/api/session', () => ({
@@ -98,7 +123,7 @@ vi.mock('@/api/session', () => ({
     lost: vi.fn(),
     measurement: { distance: 'km', speed: 'kmh', volume: 'l', temperature: 'c' },
     readerTimezone: 'Pacific/Honolulu',
-    organizationTimezone: 'UTC',
+    organizationTimezone: probe.organizationTimezone,
   }),
 }));
 vi.mock('expo-router', () => ({
@@ -275,6 +300,9 @@ beforeEach(() => {
   probe.flat = null;
   probe.flatMounts = 0;
   probe.allowed = ['tacho.read'];
+  probe.accessMode = 'live';
+  probe.accessError = ACCESS_ERROR;
+  probe.organizationTimezone = 'UTC';
   probe.subject = 'vehicle';
   probe.id = 'v1';
   probe.due = [vehicle, driver, ok];
@@ -297,6 +325,15 @@ beforeEach(() => {
     });
   });
   probe.load.mockImplementation(() => reading());
+});
+
+const originalTimezone = process.env.TZ;
+
+afterEach(() => {
+  vi.useRealTimers();
+  if (originalTimezone === undefined) delete process.env.TZ;
+  else process.env.TZ = originalTimezone;
+  probe.organizationTimezone = 'UTC';
 });
 
 describe('Tachograph list and filters', () => {
@@ -575,6 +612,92 @@ describe('Tachograph due detail', () => {
     );
   });
 
+  it('opens a driver row from Resolved only when drivers.read is ready', () => {
+    probe.allowed = ['tacho.read', 'drivers.read'];
+    const markup = show(<Resolved due={driver} error={null} />);
+    expect(probe.groups.find((group) => group.title === 'Driver card')?.note).toBeUndefined();
+    const row = probe.rows.find((entry) => entry.title === 'Ada Driver');
+    expect(row?.onPress).toBeDefined();
+    row?.onPress?.();
+    expect(probe.push).toHaveBeenCalledWith({
+      pathname: '/more/driver/[id]',
+      params: { id: 'd1' },
+    });
+    expect(markup).not.toContain('Opening the driver screen needs drivers.read.');
+  });
+
+  it('does not flash a driver permission denial while access is loading', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    probe.allowed = ['tacho.read', 'drivers.read'];
+    probe.accessMode = 'loading';
+    let widget: ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        widget = create(
+          <ThemeProvider>
+            <Resolved due={driver} error={null} />
+          </ThemeProvider>,
+        );
+      });
+      const loadingRow = probe.rows.findLast((entry) => entry.title === 'Ada Driver');
+      expect(loadingRow?.onPress).toBeUndefined();
+      expect(loadingRow?.chevron).toBe(false);
+      expect(
+        probe.groups.filter((group) => group.title === 'Driver card').every((group) => !group.note),
+      ).toBe(true);
+      expect(
+        probe.groups.some(
+          (group) => group.note === 'Opening the driver screen needs drivers.read.',
+        ),
+      ).toBe(false);
+      probe.accessMode = 'live';
+      await act(async () => {
+        widget?.update(
+          <ThemeProvider>
+            <Resolved due={driver} error={null} />
+          </ThemeProvider>,
+        );
+      });
+      expect(probe.rows.findLast((entry) => entry.title === 'Ada Driver')?.onPress).toBeDefined();
+      expect(
+        probe.groups.some(
+          (group) => group.note === 'Opening the driver screen needs drivers.read.',
+        ),
+      ).toBe(false);
+    } finally {
+      if (widget) await act(async () => widget?.unmount());
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps the exact driver denial note when drivers.read is denied', () => {
+    probe.allowed = ['tacho.read'];
+    const markup = show(<Resolved due={driver} error={null} />);
+    expect(probe.groups.find((group) => group.title === 'Driver card')?.note).toBe(
+      'Opening the driver screen needs drivers.read.',
+    );
+    expect(markup).toContain('Opening the driver screen needs drivers.read.');
+    const row = probe.rows.find((entry) => entry.title === 'Ada Driver');
+    expect(row?.onPress).toBeUndefined();
+    expect(row?.chevron).toBe(false);
+  });
+
+  it('shows the failed access message instead of a false drivers.read denial', () => {
+    probe.allowed = ['tacho.read', 'drivers.read'];
+    probe.accessMode = 'unavailable';
+    probe.accessError = `${ACCESS_ERROR} The install did not answer.`;
+    const markup = show(<Resolved due={driver} error={null} />);
+    expect(probe.groups.find((group) => group.title === 'Driver card')?.note).toBe(
+      probe.accessError,
+    );
+    expect(markup).toContain(probe.accessError);
+    expect(markup).not.toContain('Opening the driver screen needs drivers.read.');
+    expect(markup).not.toContain('does not allow');
+    const row = probe.rows.find((entry) => entry.title === 'Ada Driver');
+    expect(row?.onPress).toBeUndefined();
+    expect(row?.chevron).toBe(false);
+  });
+
   it('refuses a direct detail link without tacho.read even when drivers.read is held', () => {
     probe.allowed = ['drivers.read'];
     const markup = show(<TachoDueScreen />);
@@ -774,6 +897,62 @@ describe('calendar days on due dates', () => {
     } finally {
       if (original === undefined) delete process.env.TZ;
       else process.env.TZ = original;
+    }
+  });
+
+  it('anchors Today to the install zone near midnight without shifting dates', async () => {
+    const tomorrow: TachoDue = {
+      ...vehicle,
+      id: 'v2',
+      name: 'Tomorrow Van',
+      dueOn: '2025-12-26',
+    };
+    const today: TachoDue = {
+      ...vehicle,
+      id: 'v3',
+      name: 'Today Van',
+      dueOn: '2025-12-25',
+    };
+    const later: TachoDue = {
+      ...vehicle,
+      id: 'v4',
+      name: 'Later Van',
+      dueOn: '2025-12-31',
+    };
+    probe.organizationTimezone = 'America/New_York';
+    process.env.TZ = 'Pacific/Honolulu';
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2025-12-26T00:00:00.000Z'));
+    probe.due = [tomorrow, today, later];
+    probe.total = 3;
+
+    expect(calendarDay('2025-12-26', 'America/New_York')).not.toBe('Today');
+    expect(calendarDay('2025-12-26', 'America/New_York')).toBe('Fri, Dec 26');
+    expect(calendarDay('2025-12-25', 'America/New_York')).toBe('Today');
+    expect(calendarDay('2025-12-25')).toBe('Yesterday');
+    expect(calendarDay('2025-12-31')).toBe('Wed, Dec 31');
+
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    let widget: ReactTestRenderer | undefined;
+    try {
+      await act(async () => {
+        widget = create(
+          <ThemeProvider>
+            <TachoListScreen />
+          </ThemeProvider>,
+        );
+      });
+      const labelOf = (title: string) => {
+        const row = probe.rows.findLast((entry) => entry.title === title);
+        return (row?.trailing as { props?: { label?: string } } | undefined)?.props?.label;
+      };
+      expect(labelOf('Tomorrow Van')).toBe('Overdue Fri, Dec 26');
+      expect(labelOf('Tomorrow Van')).not.toContain('Today');
+      expect(labelOf('Today Van')).toBe('Overdue Today');
+      expect(labelOf('Later Van')).toBe('Overdue Wed, Dec 31');
+    } finally {
+      if (widget) await act(async () => widget?.unmount());
+      vi.unstubAllGlobals();
     }
   });
 });

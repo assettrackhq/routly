@@ -15,9 +15,10 @@ import { to } from '@/navigation/routes';
 import { Busy, Group, ListRow, Page, Pill, Refusal } from '@/ui';
 import { calendarDay, isSubject, lockGapText, type TachoSubject } from './labels';
 
-function Opened({ due, error }: { due: TachoDue; error: string | null }) {
-  const { readerTimezone } = useSession();
-  const canOpenDriver = accessDecision(useAccess(), 'drivers.read').state === 'ready';
+export function Resolved({ due, error }: { due: TachoDue; error: string | null }) {
+  const { readerTimezone, organizationTimezone } = useSession();
+  const driverAccess = accessDecision(useAccess(), 'drivers.read');
+  const canOpenDriver = driverAccess.state === 'ready';
   const state = TACHO_DUE[due.state];
   const subjectHref =
     due.subject === 'vehicle'
@@ -25,23 +26,23 @@ function Opened({ due, error }: { due: TachoDue; error: string | null }) {
       : canOpenDriver
         ? to('driver', { id: due.id })
         : null;
-  const showCard = due.subject === 'driver' || due.cardExpiresOn !== null || due.cardExpired;
+  const showCard = due.subject === 'driver';
+  const driverNote =
+    due.subject !== 'driver' || canOpenDriver
+      ? undefined
+      : driverAccess.state === 'denied'
+        ? 'Opening the driver screen needs drivers.read.'
+        : driverAccess.state === 'unavailable'
+          ? driverAccess.message
+          : undefined;
 
   return (
     <Page>
       <Stack.Screen options={{ title: due.name }} />
       <Refusal inset>{error}</Refusal>
-      <Group
-        title={due.subject === 'vehicle' ? 'Vehicle unit' : 'Driver card'}
-        note={
-          due.subject === 'driver' && !canOpenDriver
-            ? 'Opening the driver screen needs drivers.read.'
-            : undefined
-        }
-      >
+      <Group title={due.subject === 'vehicle' ? 'Vehicle unit' : 'Driver card'} note={driverNote}>
         <ListRow
           title={due.name}
-          subtitle={due.subject === 'vehicle' ? 'Vehicle unit' : 'Driver card'}
           icon={due.subject === 'vehicle' ? 'truck.box.fill' : 'person.text.rectangle.fill'}
           iconTone={state.tone}
           trailing={<Pill label={state.label} tone={state.tone} />}
@@ -53,18 +54,34 @@ function Opened({ due, error }: { due: TachoDue; error: string | null }) {
         title="Schedule"
         note="Due dates are estimates from tracking start or the last covered download. With no download yet, the count starts from tracking start."
       >
-        <ListRow title="Tracked from" value={calendarDay(due.trackedFrom)} chevron={false} />
         <ListRow
-          title="Covered through"
-          value={due.coveredThrough ? calendarDay(due.coveredThrough) : 'No first download'}
+          title="Tracked from"
+          value={calendarDay(due.trackedFrom, organizationTimezone)}
           chevron={false}
         />
-        <ListRow title="Estimated due date" value={calendarDay(due.dueOn)} chevron={false} />
+        <ListRow
+          title="Covered through"
+          value={
+            due.coveredThrough
+              ? calendarDay(due.coveredThrough, organizationTimezone)
+              : 'No first download'
+          }
+          chevron={false}
+        />
+        <ListRow
+          title="Estimated due date"
+          value={calendarDay(due.dueOn, organizationTimezone)}
+          chevron={false}
+        />
         {showCard ? (
           <ListRow
             title="Card expiry"
             subtitle={due.cardExpired ? 'Expired' : undefined}
-            value={due.cardExpiresOn ? calendarDay(due.cardExpiresOn) : 'Not recorded'}
+            value={
+              due.cardExpiresOn
+                ? calendarDay(due.cardExpiresOn, organizationTimezone)
+                : 'Not recorded'
+            }
             trailing={due.cardExpired ? <Pill label="Expired" tone="danger" /> : undefined}
             chevron={false}
           />
@@ -113,7 +130,7 @@ function Lookup({ subject, id }: { subject: TachoSubject; id: string }) {
 
   if (due) {
     return (
-      <Opened
+      <Resolved
         key={`${due.subject}:${due.id}`}
         due={due}
         error={reading.error ? readFailure(reading.error, reading.cause) : null}
