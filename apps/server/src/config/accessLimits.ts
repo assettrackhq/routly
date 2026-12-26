@@ -54,4 +54,24 @@ export const accessLimits = {
     /// one is added, and nobody has twenty devices to sign in from.
     passkeysMost: num('FS_PASSKEYS_MOST', 20),
   },
+  /// A chat app connected to the install over OAuth: how long a code and its tokens last, and the
+  /// ceilings that keep grants from growing without limit.
+  oauth: {
+    /// Product threshold: how long the client has to exchange an authorisation code. The design's
+    /// starting value; a shorter life narrows the window a leaked code could be used in, and a code
+    /// presented twice ends the whole grant.
+    codeLife: num('FS_OAUTH_CODE_SECONDS', 60) * SECOND_MS,
+    /// Product threshold: how long an access token opens the MCP server before the client refreshes
+    /// it. One hour keeps a disconnected grant from outliving the disconnect by long.
+    accessLife: num('FS_OAUTH_ACCESS_MINUTES', 60) * MINUTE_MS,
+    /// Product threshold: how long a refresh token works before the person has to connect the app
+    /// again. Thirty days is the design's starting value; every exchange rotates it.
+    refreshLife: num('FS_OAUTH_REFRESH_DAYS', 30) * DAY_MS,
+    /// Protects the server: live grants one person may hold at once, each one a row read in Account
+    /// and in the consent list. A revoked grant does not count, so disconnecting one makes room.
+    grantsMost: num('FS_OAUTH_GRANTS_MOST', 25),
+    /// Protects the server: a grant's last-used time is stamped at most this often, so a busy chat
+    /// app does not turn every call into a write to the same row.
+    grantTouch: num('FS_OAUTH_TOUCH_SECONDS', 60) * SECOND_MS,
+  },
 };
