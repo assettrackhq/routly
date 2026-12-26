@@ -48,9 +48,9 @@ const port = zones.find((zone) => zone.id === 'fixture-port') as Zone;
 const yard = zones.find((zone) => zone.id === 'fixture-yard') as Zone;
 const unitGroups = fixture<{ groups: UnitGroup[] }>('/v1/unit-groups').groups;
 const zoneGroups = fixture<{ groups: ZoneGroup[] }>('/v1/zone-groups').groups;
-const reading = (data: unknown = null) => ({
+const reading = (data: unknown = null, path?: string) => ({
   data,
-  error: null,
+  error: path ? (probe.errors[path] ?? null) : null,
   cause: null,
   loading: false,
   pending: false,
@@ -226,7 +226,10 @@ beforeEach(() => {
   probe.poll.mockImplementation((path: string, options?: { params?: { id?: string } }) => {
     if (path === '/v1/zones/{id}') {
       const id = options?.params?.id ?? probe.id;
-      return reading(zones.find((zone) => zone.id === id));
+      return reading(
+        zones.find((zone) => zone.id === id),
+        '/v1/zones/{id}',
+      );
     }
     if (path === '/v1/unit-groups') return reading({ groups: unitGroups });
     if (path === '/v1/zone-groups') return reading({ groups: zoneGroups });
@@ -442,7 +445,7 @@ describe('native zone authoring', () => {
     let current: Zone = port;
     const poll = probe.poll.getMockImplementation();
     probe.poll.mockImplementation((path: string, options: unknown) =>
-      path === '/v1/zones/{id}' ? reading(current) : poll?.(path, options),
+      path === '/v1/zones/{id}' ? reading(current, '/v1/zones/{id}') : poll?.(path, options),
     );
     const acceptedAt = new Date(Date.parse(port.updatedAt) + 1000).toISOString();
     probe.send.mockImplementation(
