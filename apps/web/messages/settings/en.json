@@ -339,6 +339,8 @@
   "settings_badge_driver_delivery_replied": "Device replied",
   "settings_badge_driver_delivery_failed": "Failed",
   "settings_badge_driver_delivery_awaiting": "Awaiting delivery result",
+  "settings_badge_driver_delivery_no_assignment": "No assigned unit",
+  "settings_badge_driver_delivery_unsupported": "Unit does not support it",
   "settings_tip_driver_delivery_ack": "JT/T 808 0x8300 provides no acknowledgement that the recipient displayed, read or acted on this text. A terminal response is not a human receipt.",
   "settings_text_audit_drivers_message": "Driver display text requested",
   "settings_text_audit_driver_groups_message": "Driver group display text requested",
@@ -522,8 +524,6 @@
   "settings_text_device_match": "Check that this is the code your terminal shows.",
   "settings_title_device_approved": "Terminal connected",
   "settings_title_device_denied": "Request refused",
-  "settings_text_device_signed_in": "Signed in as {email}.",
-  "settings_button_device_not_you": "Not you?",
   "settings_button_new_template": "New template",
   "settings_field_search_templates": "Search templates",
   "settings_empty_no_templates": "No sensor templates yet",
@@ -831,5 +831,8 @@
   "settings_table_audit_place": "Unit or group",
   "settings_table_audit_status": "Status",
   "settings_term_audit_template": "Template",
-  "settings_term_audit_reason": "Reason"
+  "settings_term_audit_reason": "Reason",
+  "settings_term_connected_app": "Connected app",
+  "settings_text_audit_oauth_allow": "Chat app connected",
+  "settings_text_audit_oauth_deny": "Chat app refused"
 }

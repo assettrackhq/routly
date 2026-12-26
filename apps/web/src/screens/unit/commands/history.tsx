@@ -1,4 +1,4 @@
-import { type ReactNode, useContext } from 'react';
+import { type ReactNode, useContext, useRef } from 'react';
 import type { UnitCommand } from '@/api';
 import { Boxes } from '@/components/icons';
 import { FlatHost } from '@/components/layout/ContentContext';
@@ -95,6 +95,7 @@ export function CommandHistory({
 }) {
   const pane = useContext(FlatHost);
   const phone = usePhone();
+  const list = useRef<HTMLDivElement>(null);
   const count = waiting ? m.commands_text_waiting({ count: waiting, limit }) : undefined;
   const full = maySend && limit > 0 && waiting >= limit ? m.commands_text_full() : null;
   // A failed load has no rows to call none: the line above says why.
@@ -108,7 +109,12 @@ export function CommandHistory({
         disabled={busy}
         className={className}
         aria-label={m.commands_button_remove_label({ command: nameOf(c), at: dayAt(c.createdAt) })}
-        onClick={() => onRemove(c.id)}
+        onClick={() => {
+          onRemove(c.id);
+          // The button is disabled and then gone, and focus must not land on another command's
+          // Remove button.
+          list.current?.focus({ preventScroll: true });
+        }}
       >
         {m.common_button_remove()}
       </Button>
@@ -116,7 +122,14 @@ export function CommandHistory({
 
   if (pane || phone)
     return (
-      <div className={cn('grid', !pane && 'gap-3')}>
+      // biome-ignore lint/a11y/useSemanticElements: the group is a grid container, not a form fieldset
+      <div
+        ref={list}
+        role="group"
+        aria-label={title}
+        tabIndex={-1}
+        className={cn('grid', !pane && 'gap-3')}
+      >
         {pane ? <CardHead title={title} hint={count} /> : action}
         {!pane && count ? <p className="text-label text-muted-foreground">{count}</p> : null}
         {full ? <Warning className={cn(pane && 'mb-2')}>{full}</Warning> : null}
@@ -180,16 +193,19 @@ export function CommandHistory({
   ];
 
   return (
-    <Card className="overflow-hidden">
-      <CardHead title={title} hint={count} action={action} />
-      {full ? <Warning className="rounded-none px-4">{full}</Warning> : null}
-      <DataTable
-        rows={commands ?? (loading ? undefined : [])}
-        columns={columns}
-        loading={loading}
-        empty={none}
-      />
-      {pager}
-    </Card>
+    // biome-ignore lint/a11y/useSemanticElements: the group wraps the card layout, not a form fieldset
+    <div ref={list} role="group" aria-label={title} tabIndex={-1}>
+      <Card className="overflow-hidden">
+        <CardHead title={title} hint={count} action={action} />
+        {full ? <Warning className="rounded-none px-4">{full}</Warning> : null}
+        <DataTable
+          rows={commands ?? (loading ? undefined : [])}
+          columns={columns}
+          loading={loading}
+          empty={none}
+        />
+        {pager}
+      </Card>
+    </div>
   );
 }

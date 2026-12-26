@@ -17,7 +17,13 @@ const discard = (then: () => void) =>
 export function useUnsavedChanges(dirty: boolean) {
   const [cleared, setCleared] = useState(false);
   const leave = useCallback(
-    (then: () => void) => {
+    (then: () => void, options: { discard?: boolean } = {}) => {
+      // A completed destructive write may discard its own editor, not pretend there are new edits.
+      if (options.discard) {
+        setCleared(true);
+        then();
+        return;
+      }
       if (!dirty) return then();
       discard(() => {
         setCleared(true);

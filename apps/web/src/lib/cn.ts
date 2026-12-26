@@ -4,11 +4,12 @@ import { extendTailwindMerge } from 'tailwind-merge';
 import { TEXT_SIZES } from './type-scale';
 
 // tailwind-merge reads an unknown text-* as a colour, and would drop text-muted-foreground beside
-// text-caption; naming the scale makes the two different groups again. h-sheet is our own height
-// utility, unknown to it, so without the entry an h-auto after it would be kept beside it and lose.
+// text-caption; naming the scale makes the two different groups again. h-sheet and h-row are our
+// own height utilities, unknown to it, so without the entries an h-auto after them would be kept
+// beside them and lose.
 const twMerge = extendTailwindMerge({
   override: { theme: { text: TEXT_SIZES } },
-  extend: { classGroups: { h: ['h-sheet'] } },
+  extend: { classGroups: { h: ['h-sheet', 'h-row'] } },
 });
 
 export const cn = (...inputs: ClassValue[]) => twMerge(clsx(inputs));

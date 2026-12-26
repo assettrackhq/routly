@@ -49,13 +49,15 @@ it('says how each unit of a group send stands now, and why one was left out', as
     .update(unitCommand)
     .set({ state: 'answered' })
     .where(eq(unitCommand.id, first!.commandId!));
-  const [sent] = await sentOf(
+  const [resolved] = await resolveCommandHistory([
     row('commands.template.run', run.id, {
       templateId: template.id,
       templateName: 'Restart',
-      targets: [],
+      targets: [{ unitId: 'h1', state: 'answered' }],
     }),
-  );
+  ]);
+  expect(resolved!.detail).not.toHaveProperty('targets');
+  const sent = commandAudit.parse((resolved!.detail as { sent: unknown }).sent);
   expect(sent).toMatchObject({
     template: { id: template.id, name: 'Restart' },
     targets: [

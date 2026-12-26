@@ -216,7 +216,7 @@ export function FleetMap({
         );
         const seen = look(map, first);
         if (shown.current.group(el, `${seat(first).join('|')}|${pictureKey(seen)}`)) {
-          el.title = m.parts_text_units({ count: crowd.length });
+          el.title = m.common_text_units({ count: crowd.length });
           group.setLngLat(seat(first));
           const canvas = el.querySelector('canvas');
           if (canvas) group.setOffset(paintVehicle(canvas, seen));

@@ -198,6 +198,288 @@
         }
       }
     },
+    "/.well-known/oauth-authorization-server": {
+      "get": {
+        "summary": "Where a chat app sends a person to approve a connection, and exchanges its code.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationServer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/oauth/request": {
+      "get": {
+        "summary": "What a signed-in person is asked to approve for an app’s authorization request: the app, the fleet, and the access the app asked for. A request refused against a valid app and redirect URI answers where to send the browser instead.",
+        "parameters": [
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Only `code` is supported.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The app’s Client ID Metadata Document URL.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Must match one the document lists, character for character.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Space-separated: `read`, `write`, `offline_access`; `read` when left out.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The app’s own value, handed back on the redirect.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "PKCE S256: base64url SHA-256 of the verifier, 43 characters.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Only `S256` is accepted; a missing method or `plain` is refused.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Required: this install’s MCP endpoint, `<origin>/v1/mcp`.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "prompt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Not supported: only `consent` is accepted, others refused.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "response_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Not supported: only `query` is accepted.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "request",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Not supported: request objects are refused.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_uri",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Not supported: request objects are refused.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "nonce",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Not supported: this is OAuth, not OpenID Connect.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthConsentRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/oauth/consent": {
+      "post": {
+        "summary": "Approve or refuse an authorization request. Approving connects the app and answers the redirect carrying a short-lived code; refusing answers the redirect carrying `access_denied`. Refused in a session opened for someone else.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthRedirect"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthConsentDecision"
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/sign-in": {
       "post": {
         "summary": "Open a session. On success the answer carries a cookie, not a token.",
@@ -17874,6 +18156,390 @@
           }
         }
       }
+    },
+    "/v1/reports/saved/{id}/schedule": {
+      "get": {
+        "summary": "The recurring delivery schedule of a saved report, in the organisation zone.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportScheduleAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-routly-action": "report.run"
+      },
+      "put": {
+        "summary": "Create or replace a saved report schedule; pausing never validates raw recipient ids.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportScheduleAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportScheduleRefusal"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportScheduleBody"
+              }
+            }
+          }
+        },
+        "x-routly-action": "report.save"
+      },
+      "delete": {
+        "summary": "Remove a saved report schedule and stop its future boundaries.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-routly-action": "report.save"
+      }
+    },
+    "/v1/reports/saved/{id}/schedule/runs": {
+      "get": {
+        "summary": "The retained boundary runs of a saved report schedule.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportScheduleRuns"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-routly-action": "report.run"
+      }
+    },
+    "/v1/reports/saved/{id}/schedule/runs/{runId}/retry": {
+      "post": {
+        "summary": "Retry the failed or partially sent recipients of one boundary under the caller’s current authorization; a sent run is never sent again.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "runId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportScheduleRunAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-routly-action": "report.save"
+      }
     }
   },
   "components": {
@@ -19505,6 +20171,83 @@
           }
         },
         "required": ["entries", "total", "page", "pageSize"],
+        "additionalProperties": false
+      },
+      "AuthorizationServer": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "description": "This install’s public origin, and the `iss` of every response."
+          },
+          "authorization_endpoint": {
+            "type": "string"
+          },
+          "token_endpoint": {
+            "type": "string"
+          },
+          "revocation_endpoint": {
+            "type": "string",
+            "description": "RFC 7009: a client ending a grant it holds."
+          },
+          "response_types_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "const": "code"
+            }
+          },
+          "grant_types_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["authorization_code", "refresh_token"]
+            }
+          },
+          "code_challenge_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "const": "S256"
+            },
+            "description": "PKCE, S256 only."
+          },
+          "client_id_metadata_document_supported": {
+            "type": "boolean",
+            "const": true
+          },
+          "authorization_response_iss_parameter_supported": {
+            "type": "boolean",
+            "const": true
+          },
+          "token_endpoint_auth_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "const": "none"
+            }
+          },
+          "scopes_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["read", "write", "offline_access"]
+            }
+          }
+        },
+        "required": [
+          "issuer",
+          "authorization_endpoint",
+          "token_endpoint",
+          "revocation_endpoint",
+          "response_types_supported",
+          "grant_types_supported",
+          "code_challenge_methods_supported",
+          "client_id_metadata_document_supported",
+          "authorization_response_iss_parameter_supported",
+          "token_endpoint_auth_methods_supported",
+          "scopes_supported"
+        ],
         "additionalProperties": false
       },
       "BoardCounts": {
@@ -24239,6 +24982,85 @@
         "required": ["desktop", "atLeast", "types", "groups", "quiet", "mutes"],
         "additionalProperties": false
       },
+      "OAuthConsentDecision": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision": {
+            "type": "string",
+            "enum": ["allow", "deny"]
+          },
+          "access": {
+            "description": "What the person chose to grant; `read` when left out.",
+            "type": "string",
+            "enum": ["read", "write"]
+          }
+        },
+        "required": ["pending", "decision"],
+        "additionalProperties": false
+      },
+      "OAuthConsentRequest": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "description": "The single-use request to answer, and the form’s CSRF token. Null when there is nothing to approve.",
+            "type": ["string", "null"]
+          },
+          "redirect": {
+            "description": "Where to send the browser instead; set only when there is nothing to approve.",
+            "type": ["string", "null"]
+          },
+          "app": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The name the app’s metadata document gives itself."
+              },
+              "domain": {
+                "type": "string",
+                "description": "The host of the `client_id` the app is identified by."
+              }
+            },
+            "required": ["name", "domain"],
+            "additionalProperties": false
+          },
+          "fleet": {
+            "type": "string",
+            "description": "The fleet’s name, as the page greets the person."
+          },
+          "choices": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["read", "write"]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the person may grant: read alone, or read and write when the app asked for it. Null when there is nothing to approve."
+          }
+        },
+        "required": ["pending", "redirect", "app", "fleet", "choices"],
+        "additionalProperties": false
+      },
+      "OAuthRedirect": {
+        "type": "object",
+        "properties": {
+          "redirect": {
+            "type": "string"
+          }
+        },
+        "required": ["redirect"],
+        "additionalProperties": false
+      },
       "Ok": {
         "type": "object",
         "properties": {
@@ -24726,9 +25548,10 @@
           "scopes_supported": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": ["read", "write", "offline_access"]
             },
-            "description": "The action names a refusal will use."
+            "description": "The OAuth scopes a client may ask for."
           },
           "bearer_methods_supported": {
             "type": "array",
@@ -24741,6 +25564,13 @@
           },
           "resource_documentation": {
             "type": "string"
+          },
+          "authorization_servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where a client signs in and exchanges a code."
           }
         },
         "required": [
@@ -24748,7 +25578,8 @@
           "scopes_supported",
           "bearer_methods_supported",
           "resource_name",
-          "resource_documentation"
+          "resource_documentation",
+          "authorization_servers"
         ],
         "additionalProperties": false
       },
@@ -25109,6 +25940,61 @@
         "required": ["released"],
         "additionalProperties": false
       },
+      "ReportRecipientOutcome": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["owner", "operator", "viewer"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "sent", "failed", "skipped"]
+          },
+          "providerAttempted": {
+            "type": "boolean",
+            "description": "True once a provider exchange was started, whether or not it was accepted."
+          },
+          "outcome": {
+            "description": "Raw provider outcome; sent means the provider accepted, never that a person read it.",
+            "type": "object",
+            "properties": {
+              "sent": {
+                "type": "boolean"
+              },
+              "attempted": {
+                "type": "boolean"
+              },
+              "detail": {
+                "type": "string"
+              }
+            },
+            "required": ["sent", "attempted"],
+            "additionalProperties": false
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": ["userId", "name", "email", "role", "status", "providerAttempted"],
+        "additionalProperties": false
+      },
       "ReportResult": {
         "type": "object",
         "properties": {
@@ -25160,6 +26046,411 @@
           }
         },
         "required": ["columns", "rows", "totals", "ranAt", "credits"],
+        "additionalProperties": false
+      },
+      "ReportSchedule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "reportId": {
+            "type": "string"
+          },
+          "cadence": {
+            "type": "string",
+            "enum": ["daily", "weekly", "monthly"]
+          },
+          "atTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "Local wall time in the organisation IANA zone."
+          },
+          "dayOfWeek": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 7
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dayOfMonth": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 31
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "zone": {
+            "type": "string",
+            "description": "The organisation IANA zone used for every boundary of this schedule."
+          },
+          "zoneSource": {
+            "type": "string",
+            "description": "Where the persisted zone came from; always organization."
+          },
+          "recipientIds": {
+            "anyOf": [
+              {
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "nextRunAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while disabled, or for a DST gap wall."
+          },
+          "nextWall": {
+            "description": "Local wall of the next boundary, YYYY-MM-DDTHH:mm.",
+            "type": ["string", "null"]
+          },
+          "nextDst": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["normal", "repeated", "gap"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastRunAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastStatus": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["pending", "sent", "partial", "failed"]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastError": {
+            "type": ["string", "null"]
+          },
+          "lastRunId": {
+            "type": ["string", "null"]
+          },
+          "principalId": {
+            "type": "string",
+            "description": "The live organisation member whose session created or last enabled this schedule."
+          },
+          "principalName": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          },
+          "updatedByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "reportId",
+          "cadence",
+          "atTime",
+          "dayOfWeek",
+          "dayOfMonth",
+          "zone",
+          "zoneSource",
+          "recipientIds",
+          "enabled",
+          "nextRunAt",
+          "nextWall",
+          "nextDst",
+          "lastRunAt",
+          "lastStatus",
+          "lastError",
+          "lastRunId",
+          "principalId",
+          "principalName",
+          "createdBy",
+          "createdByName",
+          "updatedBy",
+          "updatedByName",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "ReportScheduleAnswer": {
+        "type": "object",
+        "properties": {
+          "schedule": {
+            "$ref": "#/components/schemas/ReportSchedule"
+          }
+        },
+        "required": ["schedule"],
+        "additionalProperties": false
+      },
+      "ReportScheduleBody": {
+        "type": "object",
+        "properties": {
+          "cadence": {
+            "type": "string",
+            "enum": ["daily", "weekly", "monthly"]
+          },
+          "atTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "description": "Local wall time in the organisation IANA zone."
+          },
+          "dayOfWeek": {
+            "description": "ISO weekday, Monday 1 through Sunday 7, for cadence weekly.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 7
+          },
+          "dayOfMonth": {
+            "description": "Day of month, clamped to the month end when that day does not exist.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31
+          },
+          "zone": {
+            "description": "Optional explicit check of the current organisation IANA zone; another zone is refused.",
+            "type": "string",
+            "minLength": 1
+          },
+          "recipientIds": {
+            "description": "Explicit console user ids. Null or empty is allowed while disabled; enabling validates every recipient and mail configuration.",
+            "anyOf": [
+              {
+                "maxItems": 200,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": ["cadence", "atTime", "enabled"],
+        "additionalProperties": false
+      },
+      "ReportScheduleRefusal": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string",
+            "enum": [
+              "cadence",
+              "atTime",
+              "dayOfWeek",
+              "dayOfMonth",
+              "zone",
+              "recipientIds",
+              "enabled",
+              "mail"
+            ]
+          }
+        },
+        "required": ["error"],
+        "additionalProperties": false
+      },
+      "ReportScheduleRun": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "scheduleId": {
+            "type": "string"
+          },
+          "reportId": {
+            "type": "string"
+          },
+          "cadence": {
+            "type": "string",
+            "enum": ["daily", "weekly", "monthly"]
+          },
+          "zone": {
+            "type": "string"
+          },
+          "boundaryKey": {
+            "type": "string"
+          },
+          "wall": {
+            "type": "string"
+          },
+          "scheduledAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dst": {
+            "type": "string",
+            "enum": ["normal", "repeated", "gap"]
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pending", "sent", "partial", "failed"]
+          },
+          "error": {
+            "type": ["string", "null"]
+          },
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string",
+            "description": "Rendered Markdown report body preserved with the run."
+          },
+          "recipients": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportRecipientOutcome"
+            }
+          },
+          "tries": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "scheduleId",
+          "reportId",
+          "cadence",
+          "zone",
+          "boundaryKey",
+          "wall",
+          "scheduledAt",
+          "dst",
+          "from",
+          "to",
+          "status",
+          "error",
+          "subject",
+          "body",
+          "recipients",
+          "tries",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "ReportScheduleRunAnswer": {
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/ReportScheduleRun"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ReportSchedule"
+          }
+        },
+        "required": ["run", "schedule"],
+        "additionalProperties": false
+      },
+      "ReportScheduleRuns": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportScheduleRun"
+            }
+          }
+        },
+        "required": ["runs"],
         "additionalProperties": false
       },
       "ReportSpec": {

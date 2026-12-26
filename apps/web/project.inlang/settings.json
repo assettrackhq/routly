@@ -26,6 +26,7 @@
       "./messages/driverGroups/{locale}.json",
       "./messages/tacho/{locale}.json",
       "./messages/settings/{locale}.json",
+      "./messages/oauth/{locale}.json",
       "./messages/timeAlerts/{locale}.json",
       "./messages/account/{locale}.json",
       "./messages/signin/{locale}.json",

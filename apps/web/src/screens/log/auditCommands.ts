@@ -10,8 +10,9 @@ import {
 import type { Tone } from '@/components/ui/tone';
 import { m } from '@/paraglide/messages.js';
 import { COMMAND_LABEL, kindOf, STATE_META } from '@/screens/unit/commands/meta';
+import type { Names } from './auditPlaces';
 import type { AuditRow } from './auditRuns';
-import { driverDeliveries } from './driverDelivery';
+import { deliveryLabel, driverDeliveries } from './driverDelivery';
 
 /** Every command, whoever or whatever it was for: the filter's prefixes, as the server takes them. */
 export const COMMANDS = 'unit.command,commands.template,drivers.message,driver-groups.message';
@@ -70,13 +71,18 @@ function driverEntry(row: AuditRow, detail: Detail): CommandEntry {
     template: null,
     kind: null,
     models: [],
-    outcomes: driverDeliveries(row.detail).map((one) => ({
-      unitId: unitOf.get(one.driverId) ?? '',
-      unitName: null,
-      state: one.delivery?.state ?? null,
-      error: one.error,
-      refusal: null,
-    })),
+    outcomes: driverDeliveries(row.detail).map((one) => {
+      const state = one.delivery?.state ?? null;
+      const failed = state === null && (!!one.error || one.outcome === 'send_failed');
+      const refused = state === null && !failed && one.outcome !== 'accepted';
+      return {
+        unitId: unitOf.get(one.driverId) ?? '',
+        unitName: null,
+        state: state ?? (failed ? ('failed' as const) : null),
+        error: one.error,
+        refusal: refused ? deliveryLabel(null, null, one.outcome) : null,
+      };
+    }),
   };
 }
 
@@ -191,6 +197,32 @@ export function tally(outcomes: Outcome[]): { label: string; tone: Tone; count: 
 /** Why the one command went no further. */
 export const reasonOf = (outcomes: Outcome[]): string | null =>
   outcomes.length === 1 ? (outcomes[0]?.refusal ?? outcomes[0]?.error ?? null) : null;
+
+const DRIVER = new Set(['drivers.message', 'driver-groups.message']);
+
+/** Each unit or driver delivery of a send, for the export: name and what became of it. */
+export function outcomeDetails(entry: AuditRow, names: Names): [string, string][] {
+  if (DRIVER.has(entry.action)) {
+    return driverDeliveries(entry.detail).map((one) => {
+      const status = deliveryLabel(one.delivery?.state ?? null, one.error, one.outcome);
+      return [one.driverId, [status, one.error].filter(Boolean).join(', ')];
+    });
+  }
+  const command = commandOf(entry);
+  const outcomes = command?.outcomes ?? [];
+  if (outcomes.length === 0 || (outcomes.length === 1 && command?.place?.kind !== 'group'))
+    return [];
+  return outcomes.map((one) => {
+    const name = one.unitName ?? names.units.get(one.unitId) ?? one.unitId;
+    const status = one.refusal
+      ? m.settings_command_term_refused()
+      : one.state
+        ? STATE_META[one.state].label
+        : null;
+    const why = one.refusal ?? one.error;
+    return [name, [status, why].filter(Boolean).join(', ')];
+  });
+}
 
 /** The row in words, as label and value pairs: the page's details and the export's. */
 export function commandDetail(entry: CommandEntry): [string, string][] {

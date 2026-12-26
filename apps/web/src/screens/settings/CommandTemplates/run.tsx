@@ -8,7 +8,6 @@ import { Select } from '@/components/ui/field/select';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
-import { QueueWarning } from '@/screens/unit/commands/QueueWarning';
 
 export function RunTemplate({
   template,
@@ -106,12 +105,6 @@ export function RunTemplate({
                 ))}
           </Select>
         </Row>
-        {kind === 'unit' && unitId ? (
-          <QueueWarning
-            unitId={unitId}
-            next={{ name: template.command, properties: template.properties ?? {} }}
-          />
-        ) : null}
       </div>
     </Modal>
   );

@@ -129,6 +129,7 @@ export function PickManyRow({
   value,
   onChange,
   disabled,
+  emptyLabel,
 }: {
   icon: Icon;
   label: string;
@@ -136,6 +137,8 @@ export function PickManyRow({
   value: string[];
   onChange: (value: string[]) => void;
   disabled?: boolean;
+  /** Most scopes read an empty selection as all; an explicit recipient list names its own none. */
+  emptyLabel?: string;
 }) {
   const shown = options.filter((o) => value.includes(o.value)).map((o) => o.label);
   return (
@@ -143,7 +146,7 @@ export function PickManyRow({
       icon={icon}
       label={label}
       disabled={disabled}
-      value={shown.length === 0 ? m.common_select_all() : shown.join(', ')}
+      value={shown.length === 0 ? (emptyLabel ?? m.common_select_all()) : shown.join(', ')}
     >
       {() => (
         <Options

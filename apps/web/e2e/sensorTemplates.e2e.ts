@@ -236,7 +236,8 @@ test('the template list counts the units of a group it was just applied to', asy
     await expect(page.getByText('No groups match')).toHaveCount(0);
 
     await page.unrouteAll({ behavior: 'ignoreErrors' });
-    await page.getByRole('button', { name: 'Try again' }).click();
+    // Monitoring, behind the settings, reads the same groups and offers to try again too.
+    await page.getByRole('dialog').getByRole('button', { name: 'Try again' }).click();
     await page.getByRole('button', { name: `Counted ${tag}`, exact: true }).click();
     await dialog.getByRole('button', { name: 'Apply to group', exact: true }).click();
     await expect(dialog).toBeHidden();

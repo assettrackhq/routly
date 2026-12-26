@@ -235,6 +235,7 @@ describe('reports catalogue', () => {
   });
 
   it('offers Reports in More without removing any existing entry', () => {
+    probe.allowed = ['report.run', 'tacho.read'];
     probe.rows.length = 0;
     probe.pushes.length = 0;
     renderToStaticMarkup(<More />);
@@ -243,6 +244,7 @@ describe('reports catalogue', () => {
       'Sensor templates',
       'Search records',
       'Zones',
+      'Unit groups',
       'Drivers',
       'Tachograph',
       'Dashboards',
@@ -254,6 +256,8 @@ describe('reports catalogue', () => {
     expect(probe.pushes).toContainEqual({ pathname: '/more/dashboards' });
     probe.rows.find((row) => row.title === 'Reports')?.onPress?.();
     expect(probe.pushes).toContainEqual({ pathname: '/more/reports' });
+    probe.rows.find((row) => row.title === 'Unit groups')?.onPress?.();
+    expect(probe.pushes).toContainEqual({ pathname: '/more/unit-groups' });
   });
 
   it('shows empty, offline and refused catalogue states', () => {
