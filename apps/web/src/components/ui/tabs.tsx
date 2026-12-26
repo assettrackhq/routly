@@ -35,10 +35,14 @@ export function Segmented<T extends string>({
     const measure = () => {
       const on = el.querySelector<HTMLElement>('button[aria-pressed="true"]');
       setPill(on ? { left: on.offsetLeft, width: on.offsetWidth } : null);
-      // In a strip wider than its place the picked one may sit past the edge.
-      if (on && on.offsetLeft < el.scrollLeft) el.scrollLeft = on.offsetLeft;
-      else if (on)
-        el.scrollLeft = Math.max(el.scrollLeft, on.offsetLeft + on.offsetWidth - el.clientWidth);
+      // In a strip wider than its place the picked one may sit past the edge; rects keep the
+      // fractional pixels that offsets round away.
+      if (on) {
+        const strip = el.getBoundingClientRect();
+        const button = on.getBoundingClientRect();
+        if (button.left < strip.left) el.scrollLeft -= Math.ceil(strip.left - button.left);
+        else if (button.right > strip.right) el.scrollLeft += Math.ceil(button.right - strip.right);
+      }
     };
     measure();
     const seen = new ResizeObserver(measure);
