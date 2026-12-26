@@ -105,6 +105,7 @@ export function RowField({
   autoCapitalize = 'none',
   trailing,
   accessibilityLabel,
+  disabled = false,
 }: {
   label?: string;
   value: string;
@@ -113,6 +114,7 @@ export function RowField({
   autoCapitalize?: TextInputProps['autoCapitalize'];
   trailing?: ReactNode;
   accessibilityLabel?: string;
+  disabled?: boolean;
 }) {
   const { c } = useTheme();
   return (
@@ -130,6 +132,8 @@ export function RowField({
         autoCorrect={false}
         clearButtonMode="while-editing"
         accessibilityLabel={accessibilityLabel ?? label}
+        editable={!disabled}
+        accessibilityState={{ disabled }}
         style={{
           flex: 1,
           alignSelf: 'stretch',
