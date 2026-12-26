@@ -201,27 +201,47 @@ test('on a phone the tab row shows the Commands tab and gives the others by scro
   await expect(general).toHaveAttribute('aria-pressed', 'true');
 });
 
-test('removing waiting commands from the keyboard moves focus to the next, then the list', async ({
+test('removing a waiting command from the keyboard focuses the history, then Tab reaches the next', async ({
   page,
 }) => {
   const { unit } = await stand(page);
   const rows = [row('one', 'First'), row('two', 'Second')];
   await history(page, unit.id, rows);
-  for (const id of ['one', 'two']) {
-    await page.route(`**/v1/vehicles/${unit.id}/commands/${id}/cancel`, (route) => {
-      const at = rows.findIndex((c) => c.id === id);
-      const updated = { ...rows[at]!, state: 'cancelled' as const, removedBy: 'Owner' };
-      rows[at] = updated;
-      return route.fulfill({ json: updated });
-    });
-  }
+  await page.route(`**/v1/vehicles/${unit.id}/commands/one/cancel`, (route) => {
+    rows[0] = { ...rows[0]!, state: 'cancelled', removedBy: 'Owner' };
+    return route.fulfill({ json: rows[0] });
+  });
   await page.goto(`/units/${unit.id}?tab=commands`);
   const first = page.getByRole('button', { name: /^Remove — First/ });
   const second = page.getByRole('button', { name: /^Remove — Second/ });
+  const group = page.getByRole('group', { name: 'Commands', exact: true });
   await first.focus();
   await page.keyboard.press('Enter');
+  await expect(group).toBeFocused();
+  await expect(page.getByRole('row').filter({ hasText: 'First' })).toContainText('Removed');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Send command' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(second).toBeFocused();
+});
+
+test('a failed removal keeps focus on the history and the command waits', async ({ page }) => {
+  const { unit } = await stand(page);
+  const rows = [row('one', 'First')];
+  await history(page, unit.id, rows);
+  await page.route(`**/v1/vehicles/${unit.id}/commands/one/cancel`, (route) =>
+    route.fulfill({ status: 500, json: { error: 'No' } }),
+  );
+  await page.goto(`/units/${unit.id}?tab=commands`);
+  const remove = page.getByRole('button', { name: /^Remove — First/ });
+  const group = page.getByRole('group', { name: 'Commands', exact: true });
+  await remove.focus();
   await page.keyboard.press('Enter');
-  const list = page.locator('div[tabindex="-1"]').filter({ has: page.getByRole('table') });
-  await expect(list).toBeFocused();
+  await expect(group).toBeFocused();
+  await expect(page.getByRole('row').filter({ hasText: 'First' })).toContainText('Queued');
+  await expect(remove).toBeEnabled();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Send command' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(remove).toBeFocused();
 });
