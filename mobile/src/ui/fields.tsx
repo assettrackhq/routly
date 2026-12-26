@@ -130,6 +130,7 @@ export function RowField({
         autoCorrect={false}
         clearButtonMode="while-editing"
         accessibilityLabel={accessibilityLabel ?? label}
+        testID={accessibilityLabel ?? label}
         style={{
           flex: 1,
           alignSelf: 'stretch',
