@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useEffect, useRef } from 'react';
+import { type ReactNode, useContext, useRef } from 'react';
 import type { UnitCommand } from '@/api';
 import { Boxes } from '@/components/icons';
 import { FlatHost } from '@/components/layout/ContentContext';
@@ -96,8 +96,6 @@ export function CommandHistory({
   const pane = useContext(FlatHost);
   const phone = usePhone();
   const list = useRef<HTMLDivElement>(null);
-  const removeButtons = useRef(new Map<string, HTMLButtonElement>());
-  const pendingFocus = useRef<{ removedId: string; targets: string[] } | null>(null);
   const count = waiting ? m.commands_text_waiting({ count: waiting, limit }) : undefined;
   const full = maySend && limit > 0 && waiting >= limit ? m.commands_text_full() : null;
   // A failed load has no rows to call none: the line above says why.
@@ -107,69 +105,31 @@ export function CommandHistory({
   const remove = (c: UnitCommand, className?: string) =>
     c.state === 'queued' && mayRemove(c) ? (
       <Button
-        ref={(node) => {
-          if (node) removeButtons.current.set(c.id, node);
-          else removeButtons.current.delete(c.id);
-        }}
         size="sm"
         disabled={busy}
         className={className}
         aria-label={m.commands_button_remove_label({ command: nameOf(c), at: dayAt(c.createdAt) })}
-        onClick={(event) => {
-          if (typeof document !== 'undefined' && document.activeElement === event.currentTarget) {
-            const waitingRows = (commands ?? []).filter(
-              (row) => row.state === 'queued' && mayRemove(row),
-            );
-            const at = waitingRows.findIndex((row) => row.id === c.id);
-            const targets =
-              at < 0
-                ? []
-                : [
-                    ...waitingRows.slice(at + 1).map((row) => row.id),
-                    ...waitingRows
-                      .slice(0, at)
-                      .reverse()
-                      .map((row) => row.id),
-                  ];
-            pendingFocus.current = { removedId: c.id, targets };
-          } else {
-            pendingFocus.current = null;
-          }
+        onClick={() => {
           onRemove(c.id);
+          // The button is disabled and then gone, and focus must not land on another command's
+          // Remove button.
+          list.current?.focus({ preventScroll: true });
         }}
       >
         {m.common_button_remove()}
       </Button>
     ) : null;
 
-  // After a keyboard removal the button is gone: move focus to the next waiting row, else the one
-  // before it, once the reloaded list no longer shows the removed row as waiting, but only if
-  // focus was really lost, not when the person moved elsewhere or the removal failed.
-  useEffect(() => {
-    const asked = pendingFocus.current;
-    if (!asked || busy || loading || !commands) return;
-    const stillWaiting = commands.some(
-      (c) => c.id === asked.removedId && c.state === 'queued' && mayRemove(c),
-    );
-    if (stillWaiting) return;
-    pendingFocus.current = null;
-    if (
-      typeof document === 'undefined' ||
-      (document.activeElement !== null && document.activeElement !== document.body)
-    )
-      return;
-    const next = asked.targets.find((id) => {
-      const row = commands.find((c) => c.id === id);
-      return row !== undefined && row.state === 'queued' && mayRemove(row);
-    });
-    const button = next ? removeButtons.current.get(next) : undefined;
-    if (button) button.focus();
-    else list.current?.focus();
-  }, [commands, loading, busy, mayRemove]);
-
   if (pane || phone)
     return (
-      <div ref={list} tabIndex={-1} className={cn('grid', !pane && 'gap-3')}>
+      // biome-ignore lint/a11y/useSemanticElements: the group is a grid container, not a form fieldset
+      <div
+        ref={list}
+        role="group"
+        aria-label={title}
+        tabIndex={-1}
+        className={cn('grid', !pane && 'gap-3')}
+      >
         {pane ? <CardHead title={title} hint={count} /> : action}
         {!pane && count ? <p className="text-label text-muted-foreground">{count}</p> : null}
         {full ? <Warning className={cn(pane && 'mb-2')}>{full}</Warning> : null}
@@ -233,7 +193,8 @@ export function CommandHistory({
   ];
 
   return (
-    <div ref={list} tabIndex={-1}>
+    // biome-ignore lint/a11y/useSemanticElements: the group wraps the card layout, not a form fieldset
+    <div ref={list} role="group" aria-label={title} tabIndex={-1}>
       <Card className="overflow-hidden">
         <CardHead title={title} hint={count} action={action} />
         {full ? <Warning className="rounded-none px-4">{full}</Warning> : null}
