@@ -267,6 +267,7 @@ describe('unit group screens', () => {
     for (const fleet of [
       { ...loading(null), loading: true },
       { ...loading(null), error: new Error('offline'), cause: new Error('offline') },
+      { ...units, error: new Error('offline'), cause: new Error('offline') },
     ]) {
       probe.load.mockImplementation((path: string) => {
         if (path === '/v1/unit-groups') return loading({ groups: [probe.group] });
@@ -279,7 +280,9 @@ describe('unit group screens', () => {
       expect(shown).not.toContain('No units on this install.');
       expect(probe.rows).toHaveLength(0);
       expect(shown).toContain(
-        fleet.loading ? 'Finding units…' : 'The install could not be reached.',
+        'loading' in fleet && fleet.loading
+          ? 'Finding units…'
+          : 'The install could not be reached.',
       );
       await act(async () => widget.unmount());
     }

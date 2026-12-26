@@ -1,11 +1,15 @@
 ---
 # Local simulator flow with the explicitly named unit-management fixture. This is not physical
 # device or hosted-CI acceptance. The collector sees only sanitized requests, never CSV or bodies.
-# With the fixture-built app on a booted simulator, run these commands from the repository root.
+# With the app already built with these fixture values and on a booted simulator,
+# run the commands from the repository root. EXPO_PUBLIC_* are build-time inlines;
+# exporting them here documents those values rather than reconfiguring the installed app.
 # Maestro and the simulator supply SIMULATOR and take their usual Xcode/runtime prerequisites.
 #
 # export EXPO_PUBLIC_MOBILE_FIXTURE=unit-management
 # export EXPO_PUBLIC_ROUTLY_URL=http://routly-fixture.invalid
+#
+# Runtime evidence configuration:
 # export MOBILE_EVIDENCE_MODE=unit-management
 # evidence="$(mktemp -d)"
 # mkdir -p "$evidence/takeScreenshot"
