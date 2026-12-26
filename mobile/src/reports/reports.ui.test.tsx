@@ -243,6 +243,7 @@ describe('reports catalogue', () => {
       'Sensor templates',
       'Search records',
       'Zones',
+      'Unit groups',
       'Drivers',
       'Tachograph',
       'Dashboards',
@@ -254,6 +255,8 @@ describe('reports catalogue', () => {
     expect(probe.pushes).toContainEqual({ pathname: '/more/dashboards' });
     probe.rows.find((row) => row.title === 'Reports')?.onPress?.();
     expect(probe.pushes).toContainEqual({ pathname: '/more/reports' });
+    probe.rows.find((row) => row.title === 'Unit groups')?.onPress?.();
+    expect(probe.pushes).toContainEqual({ pathname: '/more/unit-groups' });
   });
 
   it('shows empty, offline and refused catalogue states', () => {
