@@ -470,8 +470,16 @@ describe('native zone authoring', () => {
         </ThemeProvider>,
       ),
     );
+    probe.errors['/v1/zones/{id}'] = 'A later read failed';
+    await act(async () =>
+      widget.update(
+        <ThemeProvider>
+          <ZoneScreen />
+        </ThemeProvider>,
+      ),
+    );
+    expect(probe.rows.find((entry) => entry.title === 'Name')?.value).toBe('Newer server port');
     await act(async () => button('Edit zone').onPress?.());
-    expect(field('Name').value).toBe('Newer server port');
     expect(button('Save zone').disabled).toBe(true);
     await act(async () => field('Name').onChangeText('Poll-confirmed port'));
     await act(async () => button('Save zone').onPress?.());

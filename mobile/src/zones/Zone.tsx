@@ -74,6 +74,7 @@ function ZoneDetail({ id, createdAt }: { id: string; createdAt?: string }) {
   const [saved, setSaved] = useState<ZoneRecord | null>(null);
   const receipt = useZoneReceipt(id, createdAt);
   const accepted = saved ?? receipt;
+  const caughtUp = useRef<string | null>(null);
   // A poll keeps its previous answer while the route id changes and after that id's read fails.
   const committed = useRef<string | null>(null);
   if (!zone.pending && zone.data && !zone.error) committed.current = id;
@@ -87,14 +88,20 @@ function ZoneDetail({ id, createdAt }: { id: string; createdAt?: string }) {
       </RecordMissing>
     );
   }
-  const caughtUp =
-    accepted !== null &&
+  // A matching poll retires this accepted answer once; a later failed read does not restore it.
+  if (
+    accepted &&
     !zone.pending &&
     !zone.error &&
     zone.data !== null &&
-    Date.parse(zone.data.updatedAt) >= Date.parse(accepted.updatedAt);
+    Date.parse(zone.data.updatedAt) >= Date.parse(accepted.updatedAt)
+  ) {
+    caughtUp.current = `${id}:${accepted.updatedAt}`;
+  }
   const held =
-    accepted && !caughtUp ? { ...accepted, unitsInside: heldAnswer.unitsInside } : heldAnswer;
+    accepted && caughtUp.current !== `${id}:${accepted.updatedAt}`
+      ? { ...accepted, unitsInside: heldAnswer.unitsInside }
+      : heldAnswer;
   if (editing) {
     return (
       <ZoneEditor
