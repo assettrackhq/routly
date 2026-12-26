@@ -278,7 +278,10 @@ async function perform(
   input: unknown,
   zone: string,
   role?: Role,
-): Promise<{ result: ReportResult; total: number } | { error: string; forbidden?: true }> {
+): Promise<
+  | { result: ReportResult; total: number; requiresDriversRead: boolean }
+  | { error: string; forbidden?: true }
+> {
   const body = asObject(input);
   const id = typeof body.reportId === 'string' ? body.reportId : null;
   const saved = id ? await getSavedReport(id) : undefined;
@@ -310,7 +313,17 @@ async function perform(
   if ('error' in parsed) return { error: parsed.error.replaceAll('window.', '') };
   const { answer, total } = await runSpecCounted(parsed.spec, zone);
   if (id) await db.update(savedReport).set({ lastRunAt: new Date() }).where(eq(savedReport.id, id));
-  return { result: answer, total };
+  return { result: answer, total, requiresDriversRead: hasDriverScope(template) };
+}
+
+export async function prepareSavedReport(
+  input: unknown,
+  zone: string,
+  role: Role,
+): Promise<
+  { result: ReportResult; requiresDriversRead: boolean } | { error: string; forbidden?: true }
+> {
+  return perform(input, zone, role);
 }
 
 export async function runReport(
