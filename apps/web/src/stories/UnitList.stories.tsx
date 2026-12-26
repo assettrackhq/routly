@@ -269,6 +269,7 @@ function CommandsDemo({ offline = false }: { offline?: boolean }) {
         onMedia={() => {}}
         onClose={() => {}}
         onBack={() => {}}
+        onModule={() => {}}
       />
     </div>
   );

@@ -109,6 +109,7 @@ export function UnitPanels({
               onMedia={onMedia}
               onClose={toUnits.onSelect}
               onBack={toCard.onSelect}
+              onModule={url.openModule}
             />
           ) : (
             <UnitCard

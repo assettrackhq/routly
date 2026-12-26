@@ -8,6 +8,7 @@ import { FootageModule, LiveModule, VideoModule } from '@/components/domain/modu
 import { Panel } from '@/components/ui/panel';
 import type { When } from '@/domain/period';
 import { m } from '@/paraglide/messages.js';
+import { CardTabs } from '../CardTabs';
 import { CommandsModule } from './commands.js';
 import { EventsModule, EventsTable } from './events.js';
 import { PositionModule } from './position.js';
@@ -40,6 +41,7 @@ export function ModuleCard({
   onMedia,
   onClose,
   onBack,
+  onModule,
   className,
 }: {
   unit: Unit;
@@ -66,6 +68,8 @@ export function ModuleCard({
   onClose: () => void;
   /** Back to the unit's card. */
   onBack: () => void;
+  /** Switches to another module of this unit from its tab strip. */
+  onModule: (key: ModuleKey) => void;
   className?: string;
 }) {
   const found = MODULES.find((mod) => mod.key === module);
@@ -79,6 +83,7 @@ export function ModuleCard({
       scroll={module !== 'timeline' && module !== 'video'}
       className={className}
     >
+      <CardTabs unit={unit} me={me} module={module} onModule={onModule} />
       <ModuleBody
         unit={unit}
         me={me}
@@ -99,7 +104,10 @@ export function ModuleCard({
   );
 }
 
-type BodyProps = Omit<Parameters<typeof ModuleCard>[0], 'path' | 'onBack' | 'className'>;
+type BodyProps = Omit<
+  Parameters<typeof ModuleCard>[0],
+  'path' | 'onBack' | 'onModule' | 'className'
+>;
 
 /** What a module shows, without its pane. */
 function ModuleBody({

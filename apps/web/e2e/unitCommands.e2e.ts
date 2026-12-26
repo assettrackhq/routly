@@ -14,13 +14,13 @@ const as = (page: Page, role: string) =>
     await route.fulfill({ response: answer, json: { ...json, role } });
   });
 
-test("the card's Commands row opens the pane, and its title the unit's own tab", async ({
+test("the card's Commands tab opens the pane, and its title the unit's own tab", async ({
   page,
 }) => {
   const { unit, send } = await stand(page);
   await page.goto('/');
   await line(page, unit.name).getByRole('button', { name: unit.name, exact: true }).click();
-  await page.getByRole('button', { name: /^Commands/ }).click();
+  await page.getByRole('button', { name: 'Commands', exact: true }).click();
   await expect(page).toHaveURL(/module=commands/);
   await expect(send('First')).toBeVisible();
   await expect(send('Second')).toBeVisible();
@@ -28,6 +28,39 @@ test("the card's Commands row opens the pane, and its title the unit's own tab",
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
   await page.getByRole('link', { name: /^Commands/ }).click();
   await expect(page).toHaveURL(new RegExp(`/units/${unit.id}\\?tab=commands$`));
+});
+
+test('at desk and phone widths the tabs stay on one line, and switch the open module', async ({
+  page,
+}) => {
+  const { unit } = await stand(page);
+  const names = ['Info', 'Timeline', 'Video', 'Commands'];
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/?unit=${unit.id}`);
+    const tab = (name: string) => page.getByRole('button', { name, exact: true });
+    for (const name of names) await expect(tab(name)).toBeVisible();
+
+    const boxes = await Promise.all(names.map((name) => tab(name).boundingBox()));
+    expect(boxes.every((box) => box !== null)).toBe(true);
+    expect(new Set(boxes.map((box) => Math.round(box!.y))).size).toBe(1);
+    const strip = await tab('Info').locator('..').boundingBox();
+    const commands = boxes[3]!;
+    expect(strip).not.toBeNull();
+    expect(commands.x).toBeGreaterThanOrEqual(strip!.x);
+    expect(commands.x + commands.width).toBeLessThanOrEqual(strip!.x + strip!.width);
+
+    await tab('Commands').click();
+    await expect(page).toHaveURL(/module=commands/);
+    await expect(tab('Commands')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+
+    await tab('Info').click();
+    await expect(page).toHaveURL(/module=info/);
+    await expect(tab('Info')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tab('Commands')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('heading', { name: 'History' })).toHaveCount(0);
+  }
 });
 
 test('a command asks first, from Cancel, and says Queue for a unit that is offline', async ({
