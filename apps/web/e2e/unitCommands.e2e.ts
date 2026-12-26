@@ -138,6 +138,7 @@ test('a hidden tab leaves the card at once, an open tab keeps no history step, a
 
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/module=commands/);
+  await expect(commands).toHaveAttribute('aria-pressed', 'true');
   await expect(commands).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page).not.toHaveURL(/module=/);
