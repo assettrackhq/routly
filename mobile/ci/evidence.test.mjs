@@ -33,7 +33,14 @@ const expected = [
   { method: 'POST', path: '/v1/auth/sign-in', query: [], status: 200 },
   { method: 'GET', path: '/v1/events', query: [['page', '1']], status: 200 },
 ];
-async function collector(send, expectSuccess, observe, reads = expected, resetKind) {
+async function collector(
+  send,
+  expectSuccess,
+  observe,
+  reads = expected,
+  resetKind,
+  mode = 'navigation',
+) {
   const dir = mkdtempSync(join(tmpdir(), 'routly-evidence-test-'));
   const wanted = join(dir, 'expected.json');
   writeFileSync(wanted, JSON.stringify(reads));
@@ -44,6 +51,7 @@ async function collector(send, expectSuccess, observe, reads = expected, resetKi
       MOBILE_EVIDENCE_PORT: '0',
       MOBILE_EVIDENCE_EXPECTED: wanted,
       MOBILE_EVIDENCE_JOURNAL: join(dir, 'requests.ndjson'),
+      MOBILE_EVIDENCE_MODE: mode,
       MOBILE_EVIDENCE_TEST_TRACE: '1',
       MOBILE_EVIDENCE_TEST_RESET: resetKind,
     },
@@ -127,6 +135,18 @@ async function collector(send, expectSuccess, observe, reads = expected, resetKi
     child.kill('SIGTERM');
   }
 }
+test('the management collector names its own evidence instead of navigation', async () => {
+  const journal = await collector(
+    expected,
+    true,
+    undefined,
+    undefined,
+    undefined,
+    'unit-management',
+  );
+  assert.equal(journal.evidenceKind, 'hosted-expo-development-unit-management-fixture');
+});
+
 test('the collector completes only after every typed request is observed', async () => {
   const journal = await collector([...expected, ...expected], true);
   assert.equal(journal.requests.length, 4);

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureUnit } from '@/api/navigation.fixture';
-import type { UnitGroup as GroupRecord } from '@/api/schema';
+import type { UnitGroup as GroupRecord, UnitImported } from '@/api/schema';
 import { ThemeProvider } from '@/theme';
 import { UnitGroup } from './UnitGroup';
 import { UnitGroups } from './UnitGroups';
@@ -264,7 +264,7 @@ describe('unit group screens', () => {
 
 describe('CSV import screen', () => {
   it('previews and applies the same typed rows once each, never creating units individually', async () => {
-    const dry: UnitImportedFixture = {
+    const dry: UnitImported = {
       lines: [
         { ident: '007', outcome: 'add', error: null, changes: [], unitId: null, knocking: false },
         {
@@ -279,9 +279,13 @@ describe('CSV import screen', () => {
       newGroups: ['Север'],
       applied: false,
     };
-    const first = deferred<UnitImportedFixture>();
-    const second = deferred<UnitImportedFixture>();
-    probe.send.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const first = deferred<UnitImported>();
+    const second = deferred<UnitImported>();
+    const third = deferred<UnitImported>();
+    probe.send
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise)
+      .mockReturnValueOnce(third.promise);
     const widget = await mount(<UnitImport />);
     await act(async () => probe.fields[0]?.onChangeText('ident,group\n007,Север\n008,Север'));
     await act(async () => button('Read columns').onPress());
@@ -314,6 +318,24 @@ describe('CSV import screen', () => {
       }),
     );
     expect(button('Import units').disabled).toBe(true);
+    await act(async () => button('Clear').onPress());
+    await act(async () => probe.fields[0]?.onChangeText('ident,name\n009,Second'));
+    await act(async () => button('Read columns').onPress());
+    await act(async () => button('Preview import').onPress());
+    expect(probe.send).toHaveBeenCalledTimes(3);
+    expect(probe.send).toHaveBeenLastCalledWith('post', '/v1/vehicles/import', {
+      body: { rows: [{ ident: '009', name: 'Second' }], dryRun: true },
+    });
+    await act(async () =>
+      third.resolve({
+        lines: [
+          { ident: '009', outcome: 'add', error: null, changes: [], unitId: null, knocking: false },
+        ],
+        newGroups: [],
+        applied: false,
+      }),
+    );
+    expect(JSON.stringify(widget.toJSON())).toContain('1. 009');
     await act(async () => widget.unmount());
   });
 
@@ -336,7 +358,7 @@ describe('CSV import screen', () => {
   });
 
   it('does not accept a preview resolved after the pasted CSV changed', async () => {
-    const first = deferred<UnitImportedFixture>();
+    const first = deferred<UnitImported>();
     probe.send.mockReturnValue(first.promise);
     const widget = await mount(<UnitImport />);
     await act(async () => probe.fields[0]?.onChangeText('ident,name\n007,Truck'));
@@ -366,16 +388,3 @@ describe('CSV import screen', () => {
     await act(async () => denied.unmount());
   });
 });
-
-type UnitImportedFixture = {
-  lines: Array<{
-    ident: string;
-    outcome: 'add' | 'update' | 'same' | 'error';
-    error: string | null;
-    changes: string[];
-    unitId: string | null;
-    knocking: boolean;
-  }>;
-  newGroups: string[];
-  applied: boolean;
-};

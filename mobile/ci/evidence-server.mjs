@@ -1,10 +1,11 @@
-// Only the unsigned hosted navigation flow starts this collector. The app's transport sends this
+// Only a named hosted fixture flow starts this collector. The app's transport sends this
 // journal itself, never a request body or a header. It is a collector, never an API stand or proxy.
 
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, resolve } from 'node:path';
+import { evidence } from './evidence-mode.mjs';
 
 const EXPECTED = resolve(process.env.MOBILE_EVIDENCE_EXPECTED ?? '');
 const OUTPUT = resolve(process.env.MOBILE_EVIDENCE_JOURNAL ?? '');
@@ -158,7 +159,7 @@ const finish = async (response, completedResponse = response ? completed(respons
     );
     const extra = served.filter((row) => !allowed(row));
     const manifest = {
-      evidenceKind: 'hosted-expo-development-navigation-fixture',
+      evidenceKind: evidence.kind,
       evidenceVersion: 1,
       expectedSha256: createHash('sha256').update(readFileSync(EXPECTED)).digest('hex'),
       requests: served,

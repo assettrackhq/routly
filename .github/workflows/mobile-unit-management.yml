@@ -107,6 +107,7 @@ jobs:
           IOS_EVIDENCE_DIR: ${{ runner.temp }}/ios-evidence
           MOBILE_EVIDENCE_EXPECTED: ${{ runner.temp }}/management-expected.json
           MOBILE_EVIDENCE_JOURNAL: ${{ runner.temp }}/ios-evidence/requests.ndjson
+          MOBILE_EVIDENCE_MODE: unit-management
         run: |
           set -euo pipefail
           trap 'kill ${evidence:-} 2>/dev/null || true' EXIT

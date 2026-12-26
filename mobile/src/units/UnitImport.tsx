@@ -146,7 +146,6 @@ function ImportForm({ canWrite, accessError }: { canWrite: boolean; accessError:
     const mine = revision.current;
     setProblem(null);
     setPhase('apply');
-    let accepted = false;
     try {
       const result = await write.send({ body: { rows } });
       if (result === null) return feel.refused();
@@ -158,10 +157,9 @@ function ImportForm({ canWrite, accessError }: { canWrite: boolean; accessError:
         return;
       }
       feel.done();
-      accepted = true;
       setAnswer(result);
     } finally {
-      if (!accepted) running.current = false;
+      running.current = false;
       setPhase(null);
     }
   };
