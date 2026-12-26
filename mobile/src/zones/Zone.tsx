@@ -87,7 +87,14 @@ function ZoneDetail({ id, createdAt }: { id: string; createdAt?: string }) {
       </RecordMissing>
     );
   }
-  const held = accepted ? { ...accepted, unitsInside: heldAnswer.unitsInside } : heldAnswer;
+  const caughtUp =
+    accepted !== null &&
+    !zone.pending &&
+    !zone.error &&
+    zone.data !== null &&
+    Date.parse(zone.data.updatedAt) >= Date.parse(accepted.updatedAt);
+  const held =
+    accepted && !caughtUp ? { ...accepted, unitsInside: heldAnswer.unitsInside } : heldAnswer;
   if (editing) {
     return (
       <ZoneEditor

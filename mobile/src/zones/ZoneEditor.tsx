@@ -1,6 +1,6 @@
 // A complete, replacing body: the name is edited without dropping any untouched part or hole.
 import { router, Stack } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { readFailure } from '@/api/failure';
 import { useLoad, useSend } from '@/api/hooks';
@@ -47,6 +47,9 @@ export function ZoneEditor({
   const create = useSend('post', '/v1/zones');
   const replace = useSend('put', '/v1/zones/{id}');
   const [record, setRecord] = useState(original);
+  // A retained create action sees the accepted answer before its replacement render is delivered.
+  const current = useRef(original);
+  current.current = record;
   const [base, setBase] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [saved, setSaved] = useState<Zone | null>(null);
@@ -69,11 +72,13 @@ export function ZoneEditor({
     });
   };
   const done = async () => {
-    if (!checked.body || (record && !dirty)) return;
+    const latest = current.current;
+    if (!checked.body || (latest && !dirty)) return;
     const body = checked.body;
     await write(
-      () => (record ? replace.send({ params: { id: record.id }, body }) : create.send({ body })),
+      () => (latest ? replace.send({ params: { id: latest.id }, body }) : create.send({ body })),
       (answer) => {
+        current.current = answer;
         const accepted = zoneDraft(answer);
         setRecord(answer);
         setBase(accepted);
@@ -81,7 +86,7 @@ export function ZoneEditor({
         setSaved(answer);
         onSaved?.(answer);
         // The destination claims the accepted version, keeping its recompute receipt visible there.
-        if (!record) {
+        if (!latest) {
           saveZoneReceipt(answer);
           leave(() => router.replace(to('zone', { id: answer.id, created: answer.updatedAt })), {
             discard: true,

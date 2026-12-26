@@ -367,7 +367,7 @@ describe('native zone authoring', () => {
     probe.canWrite = false;
     const readonly = await mount(<ZonesScreen />);
     expect(probe.buttons.some((entry) => entry.label === 'New zone')).toBe(false);
-    expect(probe.rows.some((row) => row.title === 'New zone group')).toBe(false);
+    expect(probe.buttons.some((entry) => entry.label === 'New zone group')).toBe(false);
     await act(async () => readonly.unmount());
 
     probe.id = 'fixture-port';
@@ -386,6 +386,18 @@ describe('native zone authoring', () => {
     });
     expect(probe.ask.mock.calls[0]?.[0]).toBe('Delete this zone and its visits?');
     await act(async () => deleting.unmount());
+  });
+
+  it('rejects retained delete actions after the zone screen unmounts', async () => {
+    const widget = await mount(<ZoneScreen />);
+    const open = button('Delete zone').onPress;
+    await act(async () => open?.());
+    const confirm = probe.ask.mock.calls[0]?.[2] as (at: number) => void;
+    await act(async () => widget.unmount());
+    await act(async () => open?.());
+    expect(probe.ask).toHaveBeenCalledTimes(1);
+    await act(async () => confirm(0));
+    expect(probe.send).not.toHaveBeenCalledWith('delete', '/v1/zones/{id}', expect.anything());
   });
 
   it('blocks held text, shape and membership callbacks when edit permission is absent', async () => {
@@ -409,6 +421,55 @@ describe('native zone authoring', () => {
     expect(probe.dirty).toBe(true);
     await act(async () => button('Create zone').onPress?.());
     expect(probe.dirty).toBe(false);
+    await act(async () => widget.unmount());
+  });
+
+  it('uses a newer poll in the next complete zone replacement', async () => {
+    let current: Zone = port;
+    const poll = probe.poll.getMockImplementation();
+    probe.poll.mockImplementation((path: string, options: unknown) =>
+      path === '/v1/zones/{id}' ? reading(current) : poll?.(path, options),
+    );
+    const acceptedAt = new Date(Date.parse(port.updatedAt) + 1000).toISOString();
+    probe.send.mockImplementation(
+      (_method: string, _path: string, request: { body: Partial<Zone> }) => {
+        current = { ...port, ...request.body, updatedAt: acceptedAt };
+        return Promise.resolve(current);
+      },
+    );
+    const widget = await mount(<ZoneScreen />);
+    await act(async () => button('Edit zone').onPress?.());
+    await act(async () => field('Name').onChangeText('Edited port'));
+    await act(async () => button('Save zone').onPress?.());
+    current = {
+      ...current,
+      name: 'Newer server port',
+      shape: yard.shape,
+      unitGroups: [],
+      zoneGroups: [],
+      updatedAt: new Date(Date.parse(acceptedAt) + 1000).toISOString(),
+    };
+    await act(async () =>
+      widget.update(
+        <ThemeProvider>
+          <ZoneScreen />
+        </ThemeProvider>,
+      ),
+    );
+    await act(async () => button('Edit zone').onPress?.());
+    expect(field('Name').value).toBe('Newer server port');
+    expect(button('Save zone').disabled).toBe(true);
+    await act(async () => field('Name').onChangeText('Poll-confirmed port'));
+    await act(async () => button('Save zone').onPress?.());
+    expect(probe.send).toHaveBeenLastCalledWith('put', '/v1/zones/{id}', {
+      params: { id: port.id },
+      body: expect.objectContaining({
+        name: 'Poll-confirmed port',
+        shape: yard.shape,
+        unitGroups: [],
+        zoneGroups: [],
+      }),
+    });
     await act(async () => widget.unmount());
   });
 

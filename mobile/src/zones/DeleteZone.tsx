@@ -19,7 +19,7 @@ export function DeleteZone({ id, canWrite }: { id: string; canWrite: boolean }) 
     [],
   );
   const erase = async () => {
-    if (!writable.current || running.current) return;
+    if (!mounted.current || !writable.current || running.current) return;
     running.current = true;
     try {
       const answer = await remove.send({ params: { id } });
@@ -39,12 +39,12 @@ export function DeleteZone({ id, canWrite }: { id: string; canWrite: boolean }) 
         kind="danger"
         busy={remove.busy}
         onPress={() => {
-          if (!writable.current || running.current) return;
+          if (!mounted.current || !writable.current || running.current) return;
           ask(
             'Delete this zone and its visits?',
             [{ label: 'Delete zone', destructive: true }],
             (at) => {
-              if (at === 0 && writable.current) void erase();
+              if (at === 0 && mounted.current && writable.current) void erase();
             },
             'The zone goes, and its recorded visits go with it. Its groups and units stay.',
           );
