@@ -21,6 +21,7 @@ export * from './mcp.js';
 export * from './measurement.js';
 export * from './media/index.js';
 export * from './notifying.js';
+export * from './oauth.js';
 export * from './passkeys.js';
 export * from './people.js';
 export * from './plain/index.js';
