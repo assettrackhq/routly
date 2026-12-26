@@ -61,12 +61,13 @@ function ImportForm({ canWrite, accessError }: { canWrite: boolean; accessError:
   const [phase, setPhase] = useState<'preview' | 'apply' | null>(null);
   const revision = useRef(0);
   const running = useRef(false);
+  const applying = useRef(false);
   const writable = useRef(canWrite);
   writable.current = canWrite;
   const leave = useUnsavedChanges(Boolean(text) && answer?.applied !== true);
 
   const changeText = (value: string) => {
-    if (!writable.current) return;
+    if (!writable.current || applying.current) return;
     revision.current += 1;
     setText(value);
     setPrepared(unprepared);
@@ -76,7 +77,7 @@ function ImportForm({ canWrite, accessError }: { canWrite: boolean; accessError:
   };
 
   const prepare = () => {
-    if (!writable.current) return;
+    if (!writable.current || applying.current) return;
     try {
       const next = parseCsv(text);
       revision.current += 1;
@@ -93,7 +94,7 @@ function ImportForm({ canWrite, accessError }: { canWrite: boolean; accessError:
   };
 
   const choose = (field: ImportField) => {
-    if (!writable.current || !table || !columns) return;
+    if (!writable.current || applying.current || !table || !columns) return;
     ask(
       IMPORT_LABELS[field],
       [
@@ -101,7 +102,7 @@ function ImportForm({ canWrite, accessError }: { canWrite: boolean; accessError:
         ...table.headers.map((header) => ({ label: header || 'Empty heading' })),
       ],
       (at) => {
-        if (at === null || !writable.current) return;
+        if (at === null || !writable.current || applying.current) return;
         revision.current += 1;
         setPrepared((held) => ({
           ...held,
@@ -143,6 +144,7 @@ function ImportForm({ canWrite, accessError }: { canWrite: boolean; accessError:
     if (!writable.current || running.current || !answer || answer.applied || rows.length === 0)
       return;
     running.current = true;
+    applying.current = true;
     const mine = revision.current;
     setProblem(null);
     setPhase('apply');
@@ -160,6 +162,7 @@ function ImportForm({ canWrite, accessError }: { canWrite: boolean; accessError:
       setAnswer(result);
     } finally {
       running.current = false;
+      applying.current = false;
       setPhase(null);
     }
   };
@@ -177,10 +180,13 @@ function ImportForm({ canWrite, accessError }: { canWrite: boolean; accessError:
             onChangeText={changeText}
             placeholder="ident,name,plate"
             multiline
+            disabled={phase === 'apply'}
           />
         </Inset>
       </Group>
-      {canWrite ? <Button label="Read columns" onPress={prepare} disabled={!text.trim()} /> : null}
+      {canWrite ? (
+        <Button label="Read columns" onPress={prepare} disabled={!text.trim() || phase !== null} />
+      ) : null}
       {table && columns ? (
         <Group title="Column mapping" note="Choose the source column for each imported field.">
           {IMPORT_FIELDS.map((field) => (
@@ -192,7 +198,7 @@ function ImportForm({ canWrite, accessError }: { canWrite: boolean; accessError:
                   ? 'Not imported'
                   : table.headers[columns[field]] || 'Empty heading'
               }
-              onPress={canWrite ? () => choose(field) : undefined}
+              onPress={canWrite && phase !== 'apply' ? () => choose(field) : undefined}
             />
           ))}
         </Group>
@@ -203,7 +209,7 @@ function ImportForm({ canWrite, accessError }: { canWrite: boolean; accessError:
           <Button
             label="Preview import"
             busy={phase === 'preview'}
-            disabled={!table || !columns}
+            disabled={!table || !columns || phase === 'apply'}
             onPress={() => void preview()}
           />
           <Button
@@ -212,7 +218,12 @@ function ImportForm({ canWrite, accessError }: { canWrite: boolean; accessError:
             disabled={!answer || answer.applied}
             onPress={() => void apply()}
           />
-          <Button label="Clear" kind="plain" onPress={() => leave(() => changeText(''))} />
+          <Button
+            label="Clear"
+            kind="plain"
+            disabled={phase === 'apply'}
+            onPress={() => leave(() => changeText(''))}
+          />
         </Inset>
       ) : null}
       {answer ? <ImportLines answer={answer} /> : null}

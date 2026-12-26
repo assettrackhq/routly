@@ -120,9 +120,9 @@ function GroupEditor({
   };
 
   const fleet = (units.data?.vehicles ?? []).filter((unit) => unitMatches(unit, search));
-  const missing = draft.unitIds.filter(
-    (id) => !(units.data?.vehicles ?? []).some((unit) => unit.id === id),
-  );
+  const missing = units.data
+    ? draft.unitIds.filter((id) => !units.data?.vehicles.some((unit) => unit.id === id))
+    : [];
   return (
     <Page>
       <Stack.Screen options={{ title: original.name }} />
@@ -144,7 +144,7 @@ function GroupEditor({
         note={canWrite ? 'Select every unit in this group.' : 'Read-only membership.'}
       >
         {units.loading ? <Busy label="Finding units…" /> : null}
-        {!units.loading && fleet.length + missing.length === 0 ? (
+        {!units.loading && units.data !== null && fleet.length + missing.length === 0 ? (
           <Empty>{search ? 'No units match this search.' : 'No units on this install.'}</Empty>
         ) : null}
         {missing.map((id) => (
