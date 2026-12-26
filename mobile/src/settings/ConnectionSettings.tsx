@@ -1,10 +1,13 @@
 // What the install knows about the camera's connection, read-only for every role. Missing data
 // reads as Unavailable rather than as a healthy state, and the device log keeps its refusals.
-import { useLoad } from '@/api/hooks';
+import { useEffect, useRef, useState } from 'react';
+import { type PagedReader, type PagedState, pagedReader } from '@/api/paging';
 import type { DeviceLogEntry, Unit } from '@/api/schema';
+import { useSession } from '@/api/session';
+import { LIMITS } from '@/config/limits';
 import { SD_STATUS } from '@/domain/meta';
 import { bytes, dateTime } from '@/lib/format';
-import { Group, ListRow } from '@/ui';
+import { Button, Group, ListRow } from '@/ui';
 import { protocolText } from './generalDraft';
 
 const LOG_EVENT: Record<DeviceLogEntry['event'], string> = {
@@ -38,8 +41,39 @@ const logLine = (entry: DeviceLogEntry): string =>
     .filter(Boolean)
     .join(' · ');
 
+type LogRoute = '/v1/vehicles/{id}/log';
+const EMPTY_LOG: PagedState<LogRoute> = {
+  rows: [],
+  page: 0,
+  total: null,
+  end: false,
+  busy: true,
+  error: null,
+};
+
 export function ConnectionSettings({ unit }: { unit: Unit }) {
-  const log = useLoad('/v1/vehicles/{id}/log', { params: { id: unit.id } });
+  const { base, lost } = useSession();
+  const [log, setLog] = useState<PagedState<LogRoute>>(EMPTY_LOG);
+  const reader = useRef<PagedReader<LogRoute> | null>(null);
+
+  // A new unit starts its own device log; the screen's lifetime cancels an in-flight page.
+  useEffect(() => {
+    if (!base) return;
+    const screen = new AbortController();
+    const next = pagedReader(
+      base,
+      '/v1/vehicles/{id}/log',
+      { params: { id: unit.id }, pageSize: LIMITS.pageSize, signal: screen.signal, lost },
+      setLog,
+    );
+    reader.current = next;
+    void next.first();
+    return () => {
+      screen.abort();
+      reader.current = null;
+    };
+  }, [base, unit.id, lost]);
+
   const hasCamera = unit.cameraChannels !== null;
   const sd =
     !hasCamera || unit.cameraSd === 'unknown' ? 'Unavailable' : SD_STATUS[unit.cameraSd].label;
@@ -57,7 +91,10 @@ export function ConnectionSettings({ unit }: { unit: Unit }) {
     : unit.lastActiveAt === null
       ? 'Unavailable'
       : 'Not connected';
-  const entries = log.data?.entries ?? [];
+  const entries = log.rows;
+  const total = log.total ?? 0;
+  const loading = log.busy && entries.length === 0 && !log.error;
+  const remaining = log.total !== null && log.total > entries.length;
 
   return (
     <>
@@ -89,6 +126,13 @@ export function ConnectionSettings({ unit }: { unit: Unit }) {
         <ListRow title="Data total" value={bytes(unit.dataTotalBytes)} chevron={false} />
       </Group>
       <Group title="Device log">
+        {log.total !== null && total > 0 ? (
+          <ListRow
+            title="Device log entries"
+            value={`${entries.length} of ${total}`}
+            chevron={false}
+          />
+        ) : null}
         {log.error ? (
           <ListRow
             title="Device log unavailable"
@@ -98,7 +142,7 @@ export function ConnectionSettings({ unit }: { unit: Unit }) {
             chevron={false}
           />
         ) : null}
-        {log.loading ? (
+        {loading ? (
           <ListRow title="Loading the device log…" chevron={false} />
         ) : !log.error && entries.length === 0 ? (
           <ListRow
@@ -118,6 +162,14 @@ export function ConnectionSettings({ unit }: { unit: Unit }) {
             />
           ))
         )}
+        {remaining ? (
+          <Button
+            label="Load more device log entries"
+            kind="plain"
+            busy={log.busy}
+            onPress={() => void reader.current?.next()}
+          />
+        ) : null}
       </Group>
     </>
   );

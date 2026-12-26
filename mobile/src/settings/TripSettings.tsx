@@ -20,15 +20,18 @@ export function TripSettings({
   onChange,
   canWrite,
   draftMounted,
+  busy = false,
 }: {
   unit: Unit;
   draft: TripDraft;
   onChange: (update: (held: TripDraft) => TripDraft) => void;
   canWrite: boolean;
   draftMounted: boolean;
+  busy?: boolean;
 }) {
-  const writable = useRef(canWrite);
-  writable.current = canWrite;
+  const editable = canWrite && !busy;
+  const writable = useRef(editable);
+  writable.current = editable;
   const showFields = canWrite || draftMounted;
   const detectionOwn = unit.trip.own.includes('detection');
   const detectionProvenance = detectionOwn ? UNIT_SETTING : INSTALL_DEFAULT;
@@ -79,8 +82,8 @@ export function TripSettings({
           title="Detection"
           value={draft.detection === null ? INSTALL_DEFAULT : detectionLabel(draft.detection)}
           subtitle={detectionProvenance}
-          onPress={canWrite ? chooseDetection : undefined}
-          chevron={canWrite}
+          onPress={editable ? chooseDetection : undefined}
+          chevron={editable}
         />
       ) : (
         <ListRow
@@ -94,7 +97,7 @@ export function TripSettings({
         const provenance = tripProvenance(unit, key);
         if (showFields) {
           const clearable =
-            canWrite &&
+            editable &&
             (unit.trip.own.includes(key) || draft.values[key] !== String(unit.trip.settings[key]));
           return (
             <RowField
@@ -104,6 +107,7 @@ export function TripSettings({
               onChangeText={(text) =>
                 change((held) => ({ ...held, values: { ...held.values, [key]: text } }))
               }
+              disabled={busy}
               trailing={
                 <>
                   <Txt face="footnote" tone="muted">

@@ -85,7 +85,7 @@ export function generalPatch(base: Unit, draft: GeneralDraft): UnitPatch {
   const vin = draft.vin.trim();
   const model = draft.model.trim();
   const ident = draft.ident.trim();
-  if (name !== base.name) patch.name = name;
+  if (name !== '' && name !== base.name) patch.name = name;
   if (plate !== (base.plate ?? '')) patch.plate = plate;
   if (vin !== (base.vin ?? '')) patch.vin = vin;
   if (model !== (base.model ?? '')) patch.model = model;
@@ -98,7 +98,8 @@ export function generalPatch(base: Unit, draft: GeneralDraft): UnitPatch {
 }
 
 export const generalDirty = (base: Unit, draft: GeneralDraft): boolean =>
-  Object.keys(generalPatch(base, draft)).length > 0;
+  Object.keys(generalPatch(base, draft)).length > 0 ||
+  (draft.name.trim() === '' && base.name !== '');
 
 /** A non-empty unparseable number is a local refusal; the server owns range checks. */
 export function tripPatch(base: Unit, draft: TripDraft): { trip: TripPatch; error: string | null } {
@@ -126,6 +127,7 @@ export function unitPatchBody(
   general: GeneralDraft,
   trip: TripDraft,
 ): { body: UnitPatch; error: string | null } {
+  if (!general.name.trim()) return { body: {}, error: "Enter the unit's name." };
   const generalChanged = generalPatch(base, general);
   const tripChanged = tripPatch(base, trip);
   if (tripChanged.error) return { body: {}, error: tripChanged.error };

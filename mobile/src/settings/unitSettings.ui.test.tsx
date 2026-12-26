@@ -32,6 +32,8 @@ const probe = vi.hoisted(() => ({
   log: { entries: [], total: 0, page: 1, pageSize: 20 } as DeviceLogPage,
   logFailure: false,
   deferLog: null as Promise<Response> | null,
+  logFor: null as ((url: URL) => Response | Promise<Response> | null) | null,
+  saveBusy: false,
 }));
 type Children = { children?: ReactNode };
 
@@ -39,7 +41,7 @@ vi.mock('@/api/hooks', async (original) => {
   const actual = await original<typeof import('@/api/hooks')>();
   return {
     ...actual,
-    useSend: () => ({ send: probe.send, busy: false, error: probe.error }),
+    useSend: () => ({ send: probe.send, busy: probe.saveBusy, error: probe.error }),
   };
 });
 vi.mock('@/api/session', () => ({
@@ -199,6 +201,8 @@ beforeEach(() => {
   probe.log = { entries: [], total: 0, page: 1, pageSize: 20 };
   probe.logFailure = false;
   probe.deferLog = null;
+  probe.logFor = null;
+  probe.saveBusy = false;
   vi.stubGlobal('fetch', fetched);
   fetched.mockImplementation(async (url) => {
     const path = new URL(String(url)).pathname;
@@ -210,6 +214,8 @@ beforeEach(() => {
     }
     if (path === `/v1/vehicles/${unit.id}`) return Response.json(probe.unit);
     if (path === `/v1/vehicles/${unit.id}/log`) {
+      const scripted = probe.logFor?.(new URL(String(url)));
+      if (scripted) return scripted;
       if (probe.deferLog) return probe.deferLog;
       return probe.logFailure
         ? Response.json({ error: 'device log refused' }, { status: 403 })
@@ -270,6 +276,44 @@ describe('exact settings patch', () => {
     await clickSave();
     expect(probe.send).not.toHaveBeenCalled();
     expect(probe.prevent.at(-1)).toBe(false);
+    await act(async () => widget.unmount());
+  });
+
+  it('disables Save and sends nothing for a blank or whitespace name', async () => {
+    const widget = await mount();
+    await act(async () => {
+      field('Name')?.onChangeText?.('   ');
+    });
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(true);
+    await clickSave();
+    expect(probe.send).not.toHaveBeenCalled();
+    expect(probe.refusals).toContain("Enter the unit's name.");
+    expect(probe.prevent.at(-1)).toBe(true);
+    await act(async () => widget.unmount());
+  });
+
+  it('locks every edit control and sends nothing while a save is in flight', async () => {
+    probe.saveBusy = true;
+    const widget = await mount();
+    expect(field('Name')?.disabled).toBe(true);
+    expect(field('Plate')?.disabled).toBe(true);
+    expect(field('Gap minutes')?.disabled).toBe(true);
+    expect(row('Icon')?.onPress).toBeUndefined();
+    expect(row('Colour')?.onPress).toBeUndefined();
+    expect(row('Teltonika')?.onPress).toBeUndefined();
+    expect(row('Detection')?.onPress).toBeUndefined();
+    await act(async () => {
+      field('Name')?.onChangeText?.('Late change');
+      field('Plate')?.onChangeText?.('LATE');
+      field('Gap minutes')?.onChangeText?.('45');
+    });
+    expect(field('Name')?.value).toBe(unit.name);
+    expect(field('Plate')?.value).toBe(unit.plate ?? '');
+    expect(field('Gap minutes')?.value).toBe('30');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(true);
+    expect(probe.send).not.toHaveBeenCalled();
     await act(async () => widget.unmount());
   });
 
@@ -502,6 +546,106 @@ describe('read-only access and connection', () => {
     expect(failed?.subtitle).toContain('Detail: camera busy');
     expect(failed?.subtitle).toContain('Command: reboot');
     expect(failed?.subtitle).toContain('RTT: 1234 ms');
+    await act(async () => widget.unmount());
+  });
+
+  it('shows an honest device log count and loads further pages explicitly', async () => {
+    const first = {
+      at: MOMENT,
+      event: 'session.opened' as const,
+      reason: null,
+      detail: null,
+      command: null,
+      rttMs: null,
+    };
+    const second = {
+      at: '2026-12-25T05:01:00.000Z',
+      event: 'command.failed' as const,
+      reason: 'refused' as const,
+      detail: 'camera busy',
+      command: 'reboot',
+      rttMs: 1234,
+    };
+    const asked: number[] = [];
+    probe.logFor = (url) => {
+      const page = Number(url.searchParams.get('page'));
+      const pageSize = Number(url.searchParams.get('pageSize'));
+      asked.push(page);
+      return Response.json({
+        entries: page === 2 ? [second] : [first],
+        total: 2,
+        page,
+        pageSize,
+      });
+    };
+    const widget = await mount();
+    expect(row('Device log entries')?.value).toBe('1 of 2');
+    expect(JSON.stringify(widget.toJSON())).toContain('Session opened');
+    expect(JSON.stringify(widget.toJSON())).toContain('Load more device log entries');
+    await act(async () => {
+      button('Load more device log entries')?.onPress?.();
+    });
+    await settle();
+    await settle();
+    expect(asked).toEqual([1, 2]);
+    expect(row('Device log entries')?.value).toBe('2 of 2');
+    expect(JSON.stringify(widget.toJSON())).toContain('Command failed');
+    expect(JSON.stringify(widget.toJSON())).not.toContain('Load more device log entries');
+    await act(async () => widget.unmount());
+  });
+
+  it('keeps loaded entries and reports a later page failure, then retries explicitly', async () => {
+    const first = {
+      at: MOMENT,
+      event: 'session.opened' as const,
+      reason: null,
+      detail: null,
+      command: null,
+      rttMs: null,
+    };
+    const second = {
+      at: '2026-12-25T05:01:00.000Z',
+      event: 'command.failed' as const,
+      reason: 'refused' as const,
+      detail: 'camera busy',
+      command: 'reboot',
+      rttMs: 1234,
+    };
+    const asked: number[] = [];
+    let failSecond = true;
+    probe.logFor = (url) => {
+      const page = Number(url.searchParams.get('page'));
+      const pageSize = Number(url.searchParams.get('pageSize'));
+      asked.push(page);
+      if (page === 2 && failSecond) {
+        return Response.json({ error: 'device log refused' }, { status: 403 });
+      }
+      return Response.json({
+        entries: page === 2 ? [second] : [first],
+        total: 2,
+        page,
+        pageSize,
+      });
+    };
+    const widget = await mount();
+    await act(async () => {
+      button('Load more device log entries')?.onPress?.();
+    });
+    await settle();
+    await settle();
+    expect(row('Device log unavailable')?.subtitle).toContain('Device log refused');
+    expect(row('Device log entries')?.value).toBe('1 of 2');
+    expect(JSON.stringify(widget.toJSON())).toContain('Session opened');
+    expect(JSON.stringify(widget.toJSON())).toContain('Load more device log entries');
+    failSecond = false;
+    await act(async () => {
+      button('Load more device log entries')?.onPress?.();
+    });
+    await settle();
+    await settle();
+    expect(asked).toEqual([1, 2, 2]);
+    expect(row('Device log entries')?.value).toBe('2 of 2');
+    expect(JSON.stringify(widget.toJSON())).toContain('Command failed');
     await act(async () => widget.unmount());
   });
 

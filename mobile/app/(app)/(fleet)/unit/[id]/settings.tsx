@@ -114,7 +114,7 @@ function UnitSettingsForm({
                   label="Save"
                   kind="plain"
                   busy={save.busy}
-                  disabled={!dirty}
+                  disabled={!dirty || !general.name.trim()}
                   onPress={() => void done()}
                 />
               )
@@ -127,6 +127,7 @@ function UnitSettingsForm({
         onChange={setGeneral}
         canWrite={canWrite}
         draftMounted={draftMounted}
+        busy={save.busy}
       />
       <TripSettings
         unit={base}
@@ -134,6 +135,7 @@ function UnitSettingsForm({
         onChange={setTrip}
         canWrite={canWrite}
         draftMounted={draftMounted}
+        busy={save.busy}
       />
       <Refusal inset>{localError ?? save.error ?? accessError}</Refusal>
       {accessError ? <Button label="Try again" kind="plain" onPress={retryAccess} /> : null}

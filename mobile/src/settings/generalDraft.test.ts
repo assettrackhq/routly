@@ -124,6 +124,19 @@ describe('exact top-level unit patch', () => {
     const draft = { ...generalDraft(unit), name: ` ${unit.name} ` };
     expect(generalPatch(unit, draft)).toEqual({});
   });
+
+  it('refuses a blank or whitespace name without emitting it or any other change', () => {
+    const unit = makeUnit();
+    for (const name of ['', '   ']) {
+      const draft = { ...generalDraft(unit), name, plate: 'NEW-1' };
+      expect(generalPatch(unit, draft)).toEqual({ plate: 'NEW-1' });
+      expect(unitPatchBody(unit, draft, tripDraft(unit))).toEqual({
+        body: {},
+        error: "Enter the unit's name.",
+      });
+      expect(settingsDirty(unit, draft, tripDraft(unit))).toBe(true);
+    }
+  });
 });
 
 describe('trip patch, clearing and provenance', () => {

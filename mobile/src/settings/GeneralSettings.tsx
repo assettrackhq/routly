@@ -23,15 +23,18 @@ export function GeneralSettings({
   onChange,
   canWrite,
   draftMounted,
+  busy = false,
 }: {
   unit: Unit;
   draft: GeneralDraft;
   onChange: (update: (held: GeneralDraft) => GeneralDraft) => void;
   canWrite: boolean;
   draftMounted: boolean;
+  busy?: boolean;
 }) {
-  const writable = useRef(canWrite);
-  writable.current = canWrite;
+  const editable = canWrite && !busy;
+  const writable = useRef(editable);
+  writable.current = editable;
   const showFields = canWrite || draftMounted;
   const identChanged = generalPatch(unit, draft).ident !== undefined;
   const typed = protocolOf(unit) !== null;
@@ -78,36 +81,41 @@ export function GeneralSettings({
               value={draft.name}
               onChangeText={(name) => change({ name })}
               autoCapitalize="words"
+              disabled={busy}
             />
             <RowField
               label="Plate"
               value={draft.plate}
               onChangeText={(plate) => change({ plate })}
               autoCapitalize="characters"
+              disabled={busy}
             />
             <RowField
               label="VIN"
               value={draft.vin}
               onChangeText={(vin) => change({ vin })}
               autoCapitalize="characters"
+              disabled={busy}
             />
             <RowField
               label="Model"
               value={draft.model}
               onChangeText={(model) => change({ model })}
               autoCapitalize="words"
+              disabled={busy}
             />
             <RowField
               label="Device ID"
               value={draft.ident}
               onChangeText={(ident) => change({ ident })}
               autoCapitalize="characters"
+              disabled={busy}
             />
             <ListRow
               title="Icon"
               value={unitIconLabel(draft.icon)}
               onPress={
-                canWrite
+                editable
                   ? () =>
                       pick(
                         'Icon',
@@ -118,13 +126,13 @@ export function GeneralSettings({
                       )
                   : undefined
               }
-              chevron={canWrite}
+              chevron={editable}
             />
             <ListRow
               title="Colour"
               value={unitColorLabel(draft.color)}
               onPress={
-                canWrite
+                editable
                   ? () =>
                       pick(
                         'Colour',
@@ -135,7 +143,7 @@ export function GeneralSettings({
                       )
                   : undefined
               }
-              chevron={canWrite}
+              chevron={editable}
             />
           </>
         ) : (
@@ -160,7 +168,7 @@ export function GeneralSettings({
               <ListRow
                 title="Not specified"
                 value={draft.protocol === null ? 'Current' : undefined}
-                onPress={canWrite ? () => change({ protocol: null }) : undefined}
+                onPress={editable ? () => change({ protocol: null }) : undefined}
                 chevron={false}
               />
             ) : null}
@@ -169,7 +177,7 @@ export function GeneralSettings({
                 key={protocol}
                 title={PROTOCOL_NAMES[protocol]}
                 value={draft.protocol === protocol ? 'Current' : undefined}
-                onPress={canWrite ? () => change({ protocol }) : undefined}
+                onPress={editable ? () => change({ protocol }) : undefined}
                 chevron={false}
               />
             ))}
