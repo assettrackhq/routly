@@ -132,6 +132,7 @@ export function RowField({
         autoCorrect={false}
         clearButtonMode="while-editing"
         accessibilityLabel={accessibilityLabel ?? label}
+        testID={accessibilityLabel ?? label}
         editable={!disabled}
         accessibilityState={{ disabled }}
         style={{
