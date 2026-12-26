@@ -98,12 +98,18 @@ export function TripSettings({
         if (showFields) {
           const clearable =
             editable &&
+            draft.values[key] !== '' &&
             (unit.trip.own.includes(key) || draft.values[key] !== String(unit.trip.settings[key]));
           return (
             <RowField
               key={key}
               label={label}
               value={draft.values[key]}
+              placeholder={
+                draft.values[key] === '' && provenance === INSTALL_DEFAULT
+                  ? INSTALL_DEFAULT
+                  : undefined
+              }
               onChangeText={(text) =>
                 change((held) => ({ ...held, values: { ...held.values, [key]: text } }))
               }
