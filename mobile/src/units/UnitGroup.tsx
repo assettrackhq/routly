@@ -1,6 +1,6 @@
 // A group's name and whole membership are edited together; its units are never deleted with it.
 import { Stack } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { accessDecision, useAccess } from '@/api/access';
 import { readFailure } from '@/api/failure';
 import type { Load } from '@/api/hooks';
@@ -24,7 +24,10 @@ import {
   RowField,
   Search,
 } from '@/ui';
-import { groupPatch, unitMatches } from './groupDraft';
+import { groupPatch, sameMembers, unitMatches } from './groupDraft';
+
+type Draft = { name: string; unitIds: string[] };
+const draftOf = (group: GroupRecord): Draft => ({ name: group.name, unitIds: group.unitIds });
 
 function GroupEditor({
   group: received,
@@ -43,9 +46,30 @@ function GroupEditor({
   const running = useRef(false);
   const writable = useRef(canWrite);
   writable.current = canWrite;
+  const seen = useRef(received);
   const checked = groupPatch(original, draft);
-  const leave = useUnsavedChanges(checked.patch !== null);
+  const dirty = !sameMembers(draft.unitIds, original.unitIds) || draft.name !== original.name;
+  const leave = useUnsavedChanges(dirty);
   const back = useBack(to('unitGroups'));
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
+  // Saving is a local transition, not a new poll answer. Adopt only a genuinely new response: the
+  // list still holds the pre-save record when a save's first clean render runs.
+  useEffect(() => {
+    if (dirty) {
+      seen.current = received;
+      return;
+    }
+    if (seen.current === received) return;
+    seen.current = received;
+    setOriginal(received);
+    setDraft(draftOf(received));
+  }, [received, dirty]);
 
   const done = async () => {
     if (!writable.current || running.current || !checked.patch || checked.error) return;
@@ -55,7 +79,7 @@ function GroupEditor({
       if (answer === null) return feel.refused();
       feel.done();
       setOriginal(answer);
-      setDraft({ name: answer.name, unitIds: answer.unitIds });
+      setDraft(draftOf(answer));
     } finally {
       running.current = false;
     }
@@ -66,8 +90,10 @@ function GroupEditor({
     try {
       const answer = await remove.send({ params: { id: original.id } });
       if (answer === null) return feel.refused();
+      if (!mounted.current) return;
       feel.done();
-      back();
+      // The record is gone: no unsaved-change prompt may keep the user editing a deleted group.
+      leave(back, { discard: true });
     } finally {
       running.current = false;
     }
@@ -84,7 +110,7 @@ function GroupEditor({
     );
   };
   const toggle = (id: string) => {
-    if (!writable.current) return;
+    if (!writable.current || running.current) return;
     setDraft((held) => ({
       ...held,
       unitIds: held.unitIds.includes(id)
@@ -105,7 +131,7 @@ function GroupEditor({
           label="Name"
           value={draft.name}
           onChangeText={(name) => {
-            if (writable.current) setDraft((held) => ({ ...held, name }));
+            if (writable.current && !running.current) setDraft((held) => ({ ...held, name }));
           }}
           autoCapitalize="words"
         />
@@ -127,7 +153,7 @@ function GroupEditor({
             title="Unit not in the fleet list"
             subtitle={id}
             value="Member"
-            onPress={canWrite ? () => toggle(id) : undefined}
+            onPress={canWrite && !save.busy && !remove.busy ? () => toggle(id) : undefined}
             chevron={false}
           />
         ))}
@@ -138,13 +164,14 @@ function GroupEditor({
             subtitle={`${unit.ident}${unit.plate ? ` · ${unit.plate}` : ''}`}
             value={draft.unitIds.includes(unit.id) ? 'Member' : undefined}
             selected={draft.unitIds.includes(unit.id)}
-            onPress={canWrite ? () => toggle(unit.id) : undefined}
+            onPress={canWrite && !save.busy && !remove.busy ? () => toggle(unit.id) : undefined}
             chevron={false}
           />
         ))}
       </Group>
       {units.error ? <Refusal inset>{readFailure(units.error, units.cause)}</Refusal> : null}
-      <Refusal inset>{checked.error ?? save.error ?? remove.error}</Refusal>
+      <Refusal inset>{checked.error ?? save.error}</Refusal>
+      <Refusal inset>{remove.error}</Refusal>
       {canWrite ? (
         <Inset gap={8}>
           <Button
@@ -171,7 +198,9 @@ export function UnitGroup({ id }: { id: string }) {
   if (!group) {
     return (
       <RecordMissing fallback={to('unitGroups')}>
-        {readFailure(read.error ?? 'This unit group is no longer available.', read.cause)}
+        {read.error
+          ? readFailure(read.error, read.cause)
+          : 'This unit group is no longer available.'}
       </RecordMissing>
     );
   }

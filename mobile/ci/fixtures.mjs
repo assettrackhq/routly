@@ -5,16 +5,22 @@ import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '../..');
 const document = JSON.parse(readFileSync(resolve(root, 'packages/contract/openapi.json'), 'utf8'));
-const request = (method, path, status = 200, contractPath = path) => {
+const request = (method, path, status = 200, contractPath = path, query = []) => {
   const answer = document.paths[contractPath]?.[method.toLowerCase()]?.responses[String(status)];
   if (!answer) throw new Error('The management manifest does not follow the contract.');
-  return { method, path, query: [], status };
+  return { method, path, query, status };
 };
 // One preview and one apply are the same real import route. Their two UI states are asserted
 // separately; these observations deliberately never include either request's body.
 const expected = [
   request('GET', '/v1/auth/me', 401),
   request('POST', '/v1/auth/sign-in'),
+  // The shared tab layout polls this read on relaunch, before management is opened.
+  request('GET', '/v1/events', 200, '/v1/events', [
+    ['review', 'new'],
+    ['page', '1'],
+    ['pageSize', '25'],
+  ]),
   request('GET', '/v1/vehicles'),
   request('GET', '/v1/auth/me'),
   request('GET', '/v1/users/allowed'),

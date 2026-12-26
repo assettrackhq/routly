@@ -37,6 +37,7 @@ function delimiterOf(text: string): ',' | ';' {
       else quoted = !quoted;
     } else if (!quoted && char === ',') commas += 1;
     else if (!quoted && char === ';') semicolons += 1;
+    else if (!quoted && (char === '\n' || char === '\r')) break;
   }
   return semicolons > commas ? ';' : ',';
 }

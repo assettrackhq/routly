@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { Agent, request as httpRequest } from 'node:http';
 import { connect } from 'node:net';
@@ -17,6 +17,28 @@ test('hosted navigation preserves native acceptance and a persisted session', ()
   );
   assert.match(flow, /tapOn:\n {4}text: Events/);
   assert.match(flow, /visible: "Review state"\n {4}timeout: 30000/);
+});
+
+test('hosted management relaunches before its writes and expects the shared tab poll', () => {
+  const flow = readFileSync(new URL('unit-management.yaml', import.meta.url), 'utf8');
+  assert.deepEqual(
+    [...flow.matchAll(/clearState: (true|false)/g)].map((match) => match[1]),
+    ['true', 'false'],
+  );
+  assert.equal(flow.indexOf('clearState: false') < flow.indexOf('text: Unit groups'), true);
+  const output = execFileSync(process.execPath, ['fixtures.mjs'], {
+    cwd: import.meta.dirname,
+    encoding: 'utf8',
+  });
+  const filename = output.trim().split(' ').at(-1);
+  const manifest = JSON.parse(readFileSync(filename, 'utf8'));
+  const poll = manifest.find((row) => row.path === '/v1/events');
+  assert.deepEqual(poll.query, [
+    ['review', 'new'],
+    ['page', '1'],
+    ['pageSize', '25'],
+  ]);
+  assert.equal(poll.status, 200);
 });
 
 test('a nonblank PNG is decoded, and one uniform color or malformed payload fails', () => {

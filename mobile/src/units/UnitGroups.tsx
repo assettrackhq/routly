@@ -1,6 +1,6 @@
 // Groups stay readable when editing is not allowed; each write still checks the live capability.
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { accessDecision, useAccess } from '@/api/access';
 import { readFailure } from '@/api/failure';
 import { useLoad, useSend } from '@/api/hooks';
@@ -16,7 +16,14 @@ function NewGroup({ canWrite, onAdded }: { canWrite: boolean; onAdded: () => voi
   const sending = useRef(false);
   const writable = useRef(canWrite);
   writable.current = canWrite;
-  useUnsavedChanges(Boolean(name.trim()));
+  const leave = useUnsavedChanges(Boolean(name.trim()));
+  const mounted = useRef(true);
+  useEffect(
+    () => () => {
+      mounted.current = false;
+    },
+    [],
+  );
   const done = async () => {
     if (!writable.current || sending.current || !name.trim()) return;
     sending.current = true;
@@ -26,7 +33,10 @@ function NewGroup({ canWrite, onAdded }: { canWrite: boolean; onAdded: () => voi
       feel.done();
       setName('');
       onAdded();
-      router.push(to('unitGroup', { id: answer.id }));
+      // Cancelling a form never undoes an accepted write, but cannot navigate the next screen.
+      if (mounted.current) {
+        leave(() => router.push(to('unitGroup', { id: answer.id })), { discard: true });
+      }
     } finally {
       sending.current = false;
     }
@@ -38,7 +48,7 @@ function NewGroup({ canWrite, onAdded }: { canWrite: boolean; onAdded: () => voi
       <Button
         label="Create group"
         busy={save.busy}
-        disabled={!name.trim()}
+        disabled={!name.trim() || save.busy}
         onPress={() => void done()}
       />
     </Group>

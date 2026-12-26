@@ -28,6 +28,14 @@ appId: app.routly.mobile
     visible:
       text: More
     timeout: 90000
+# Reload the persisted cookie before writes: /v1/auth/me must come from an authenticated relaunch.
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      text: More
+    timeout: 90000
 - tapOn:
     text: More
 - extendedWaitUntil:

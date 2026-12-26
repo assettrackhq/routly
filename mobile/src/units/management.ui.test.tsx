@@ -25,6 +25,8 @@ const probe = vi.hoisted(() => ({
     createdAt: '2026-01-01T00:00:00Z',
   } as GroupRecord,
   errors: {} as Record<string, string | null>,
+  dirty: false,
+  discarded: 0,
 }));
 
 type Children = { children?: ReactNode };
@@ -84,7 +86,17 @@ vi.mock('@/api/access', () => ({
       ? { state: 'ready', message: null }
       : { state: 'denied', message: 'Editing needs settings.write.' },
 }));
-vi.mock('@/navigation/unsaved', () => ({ useUnsavedChanges: () => (then: () => void) => then() }));
+vi.mock('@/navigation/unsaved', () => ({
+  useUnsavedChanges: (dirty: boolean) => {
+    probe.dirty = dirty;
+    return (then: () => void, options?: { discard?: boolean }) => {
+      if (options?.discard) {
+        probe.discarded += 1;
+        then();
+      }
+    };
+  },
+}));
 vi.mock('@/navigation/back', () => ({ useBack: () => probe.back }));
 vi.mock('@/navigation/RecordMissing', () => ({ RecordMissing: box }));
 vi.mock('@/lib/feel', () => ({
@@ -133,6 +145,8 @@ beforeEach(() => {
   probe.fields.length = 0;
   probe.canWrite = true;
   probe.errors = {};
+  probe.dirty = false;
+  probe.discarded = 0;
   probe.group = {
     id: 'g1',
     name: 'Northern fleet',
@@ -239,11 +253,119 @@ describe('unit group screens', () => {
     await act(async () => widget.unmount());
   });
 
+  it('adopts a refreshed membership when no local edit has begun', async () => {
+    const widget = await mount(<UnitGroup id="g1" />);
+    probe.group = { ...probe.group, unitIds: ['fixture-1', 'fixture-2'] };
+    await act(async () =>
+      widget.update(
+        <ThemeProvider>
+          <UnitGroup id="g1" />
+        </ThemeProvider>,
+      ),
+    );
+    const remove = probe.rows.findLast((row) => row.title === 'Evidence vehicle 1');
+    await act(async () => remove?.onPress?.());
+    await act(async () => button('Save group').onPress());
+    expect(probe.send).toHaveBeenCalledWith('patch', '/v1/unit-groups/{id}', {
+      params: { id: 'g1' },
+      body: { unitIds: ['fixture-2'] },
+    });
+    await act(async () => widget.unmount());
+  });
+
+  it('preserves invalid unsaved drafts under the navigation guard and mid-save edits are inert', async () => {
+    const pending = deferred<GroupRecord>();
+    probe.send.mockImplementation((method: string) =>
+      method === 'delete' ? Promise.resolve(null) : pending.promise,
+    );
+    const widget = await mount(<UnitGroup id="g1" />);
+    const name = probe.fields[0];
+    const member = probe.rows.find((row) => row.title === 'Evidence vehicle 2');
+    await act(async () => name?.onChangeText(''));
+    expect(probe.dirty).toBe(true);
+    await act(async () => member?.onPress?.());
+    await act(async () => button('Delete group').onPress());
+    probe.errors['delete:/v1/unit-groups/{id}'] = 'A zone applies to this group alone.';
+    await act(async () => probe.ask.mock.calls[0]?.[2]?.(0));
+    await act(async () =>
+      widget.update(
+        <ThemeProvider>
+          <UnitGroup id="g1" />
+        </ThemeProvider>,
+      ),
+    );
+    const shown = JSON.stringify(widget.toJSON());
+    expect(shown).toContain('Enter a group name.');
+    expect(shown).toContain('A zone applies to this group alone.');
+    // A stale poll observed during editing must not replace an accepted save on its clean render.
+    probe.group = { ...probe.group, unitIds: ['fixture-1', 'fixture-2'] };
+    await act(async () =>
+      widget.update(
+        <ThemeProvider>
+          <UnitGroup id="g1" />
+        </ThemeProvider>,
+      ),
+    );
+    await act(async () => name?.onChangeText('Unsaved fleet'));
+    await act(async () => button('Save group').onPress());
+    await act(async () => name?.onChangeText('Typed during send'));
+    expect(probe.send).toHaveBeenLastCalledWith('patch', '/v1/unit-groups/{id}', {
+      params: { id: 'g1' },
+      body: { name: 'Unsaved fleet', unitIds: ['fixture-1', 'fixture-2'] },
+    });
+    await act(async () =>
+      pending.resolve({
+        ...probe.group,
+        name: 'Unsaved fleet',
+        unitIds: ['fixture-1', 'fixture-2'],
+      }),
+    );
+    expect(probe.fields.at(-1)?.value).toBe('Unsaved fleet');
+    await act(async () => widget.unmount());
+  });
+
+  it('leaves an accepted deleted group without asking to discard its prior edits', async () => {
+    probe.send.mockResolvedValue({ id: 'g1' });
+    const widget = await mount(<UnitGroup id="g1" />);
+    await act(async () => probe.fields[0]?.onChangeText('Unsaved fleet'));
+    await act(async () => button('Delete group').onPress());
+    await act(async () => probe.ask.mock.calls[0]?.[2]?.(0));
+    expect(probe.back).toHaveBeenCalledOnce();
+    expect(probe.discarded).toBe(1);
+    await act(async () => widget.unmount());
+  });
+
+  it('distinguishes a missing record from a reachable-install error', async () => {
+    probe.load.mockImplementation((path: string) => {
+      if (path === '/v1/unit-groups') return loading({ groups: [] });
+      if (path === '/v1/vehicles') return loading(units);
+      return loading(null);
+    });
+    const widget = await mount(<UnitGroup id="g1" />);
+    expect(JSON.stringify(widget.toJSON())).toContain('This unit group is no longer available.');
+    expect(JSON.stringify(widget.toJSON())).not.toContain('The install could not be reached.');
+    await act(async () => widget.unmount());
+  });
+
+  it('does not navigate after a cancelled creation form later accepts its write', async () => {
+    const pending = deferred<GroupRecord>();
+    probe.send.mockReturnValue(pending.promise);
+    const widget = await mount(<UnitGroups />);
+    await act(async () => button('New group').onPress());
+    await act(async () => probe.fields[0]?.onChangeText('Late group'));
+    await act(async () => button('Create group').onPress());
+    await act(async () => button('Cancel new group').onPress());
+    await act(async () => pending.resolve({ ...probe.group, id: 'g2' }));
+    expect(probe.push).not.toHaveBeenCalled();
+    await act(async () => widget.unmount());
+  });
+
   it('a permission loss makes even an old edit callback inert', async () => {
     const widget = await mount(<UnitGroup id="g1" />);
     const oldCallback = probe.fields[0]?.onChangeText;
     const member = probe.rows.find((row) => row.title === 'Evidence vehicle 2');
     probe.canWrite = false;
+    probe.buttons.length = 0;
     await act(async () =>
       widget.update(
         <ThemeProvider>

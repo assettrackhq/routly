@@ -22,6 +22,14 @@ describe('unit CSV import', () => {
     ]);
   });
 
+  it('selects the delimiter from the header, not separators in later values', () => {
+    const table = parseCsv('ident,name\n007,North;East;South;West');
+    expect(table).toEqual({ headers: ['ident', 'name'], rows: [['007', 'North;East;South;West']] });
+    expect(importRows(table, columns(table.headers))).toEqual([
+      { ident: '007', name: 'North;East;South;West' },
+    ]);
+  });
+
   it('maps common device labels and all supported typed fields', () => {
     const table = parseCsv(
       'IMEI,Protocol,Unit,Registration plate,Model,Cameras,Unit group\n123456789012345,teltonika,Truck,AA1,FMB,0,Дальний',
