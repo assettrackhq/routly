@@ -79,6 +79,17 @@ export const ROUTES = {
     file: '(app)/(more)/more/zone/[id].tsx',
     parameters: ['id'],
   },
+  newZone: { pathname: '/more/zone/new', file: '(app)/(more)/more/zone/new.tsx', parameters: [] },
+  newZoneGroup: {
+    pathname: '/more/zone-group/new',
+    file: '(app)/(more)/more/zone-group/new.tsx',
+    parameters: [],
+  },
+  zoneGroup: {
+    pathname: '/more/zone-group/[id]',
+    file: '(app)/(more)/more/zone-group/[id].tsx',
+    parameters: ['id'],
+  },
   drivers: { pathname: '/more/drivers', file: '(app)/(more)/more/drivers.tsx', parameters: [] },
   alertRules: {
     pathname: '/more/alert-rules',
@@ -187,6 +198,9 @@ export interface RouteParams {
   unitGroup: { id: string };
   unitImport: None;
   zone: { id: string };
+  newZone: None;
+  newZoneGroup: None;
+  zoneGroup: { id: string };
   drivers: None;
   alertRules: None;
   alertRule: { id: string };

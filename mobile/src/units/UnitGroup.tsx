@@ -6,7 +6,7 @@ import { readFailure } from '@/api/failure';
 import type { Load } from '@/api/hooks';
 import { useLoad, useSend } from '@/api/hooks';
 import type { UnitGroup as GroupRecord, Units } from '@/api/schema';
-import { feel } from '@/lib/feel';
+import { useWriteGuard } from '@/api/writeGuard';
 import { useBack } from '@/navigation/back';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { to } from '@/navigation/routes';
@@ -43,21 +43,12 @@ function GroupEditor({
   const [original, setOriginal] = useState(received);
   const [draft, setDraft] = useState({ name: received.name, unitIds: received.unitIds });
   const [search, setSearch] = useState('');
-  const running = useRef(false);
-  const writable = useRef(canWrite);
-  writable.current = canWrite;
+  const { running, writable, write } = useWriteGuard(canWrite);
   const seen = useRef(received);
   const checked = groupPatch(original, draft);
   const dirty = !sameMembers(draft.unitIds, original.unitIds) || draft.name !== original.name;
   const leave = useUnsavedChanges(dirty);
   const back = useBack(to('unitGroups'));
-  const mounted = useRef(true);
-  useEffect(
-    () => () => {
-      mounted.current = false;
-    },
-    [],
-  );
   // Saving is a local transition, not a new poll answer. Adopt only a genuinely new response: the
   // list still holds the pre-save record when a save's first clean render runs.
   useEffect(() => {
@@ -72,31 +63,25 @@ function GroupEditor({
   }, [received, dirty]);
 
   const done = async () => {
-    if (!writable.current || running.current || !checked.patch || checked.error) return;
-    running.current = true;
-    try {
-      const answer = await save.send({ params: { id: original.id }, body: checked.patch });
-      if (answer === null) return feel.refused();
-      feel.done();
-      setOriginal(answer);
-      setDraft(draftOf(answer));
-    } finally {
-      running.current = false;
-    }
+    if (!checked.patch || checked.error) return;
+    await write(
+      () => {
+        const patch = checked.patch;
+        if (!patch) return Promise.resolve(null);
+        return save.send({ params: { id: original.id }, body: patch });
+      },
+      (answer) => {
+        setOriginal(answer);
+        setDraft(draftOf(answer));
+      },
+    );
   };
   const erase = async () => {
-    if (!writable.current || running.current) return;
-    running.current = true;
-    try {
-      const answer = await remove.send({ params: { id: original.id } });
-      if (answer === null) return feel.refused();
-      if (!mounted.current) return;
-      feel.done();
+    await write(
+      () => remove.send({ params: { id: original.id } }),
       // The record is gone: no unsaved-change prompt may keep the user editing a deleted group.
-      leave(back, { discard: true });
-    } finally {
-      running.current = false;
-    }
+      () => leave(back, { discard: true }),
+    );
   };
   const confirmDelete = () => {
     if (!writable.current || running.current) return;
