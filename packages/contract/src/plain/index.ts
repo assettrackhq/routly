@@ -13,6 +13,7 @@ export * from './fleet.js';
 export * from './letter-html.js';
 export * from './measurement.js';
 export * from './notifying.js';
+export * from './oauth.js';
 export * from './sensors.js';
 export * from './timeZone.js';
 export * from './towns.js';

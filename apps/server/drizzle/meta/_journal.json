@@ -498,6 +498,13 @@
       "when": 1798275095724,
       "tag": "0070_lively_solo",
       "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1798294963729,
+      "tag": "0071_small_kronos",
+      "breakpoints": true
     }
   ]
 }

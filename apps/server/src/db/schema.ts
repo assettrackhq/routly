@@ -9,6 +9,7 @@ export * from './schema/drivers.js';
 export * from './schema/events.js';
 export * from './schema/fleet.js';
 export * from './schema/media.js';
+export * from './schema/oauth.js';
 export * from './schema/ops.js';
 export * from './schema/reports.js';
 export * from './schema/sensorChanges.js';
