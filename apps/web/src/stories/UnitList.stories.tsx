@@ -4,7 +4,7 @@
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import type { Sensor, Unit } from '@/api';
+import type { Sensor, Unit, UnitGroup } from '@/api';
 import { useDay } from '@/domain/period';
 import { me, units } from '@/mock/fixtures';
 import { unit as made } from '@/mock/fixtures/units';
@@ -101,17 +101,20 @@ function List({
   badges = BADGES,
   units = UNITS,
   loading = false,
+  groups,
 }: {
   width: number;
   badges?: string[];
   units?: Unit[];
   loading?: boolean;
+  groups?: UnitGroup[];
 }) {
   return (
     <div className="flex" style={{ width }}>
       <Worklist
         className="w-full sm:w-full"
         units={units}
+        groups={groups}
         chosen="v3"
         onPick={() => {}}
         lines={{
@@ -140,6 +143,31 @@ export const Phone: StoryObj = { name: 'Phone 390', render: () => <List width={3
 /** What a list opens with: the Events badge alone. */
 export const Default: StoryObj = { render: () => <List width={340} badges={['open_tasks']} /> };
 export const LoadingReadings: StoryObj = { render: () => <List width={400} loading /> };
+
+const group = (id: string, name: string, unitIds: string[]): UnitGroup => ({
+  id,
+  name,
+  unitIds,
+  createdAt: '2026-01-12T09:00:00.000Z',
+});
+const GROUPS = [
+  group('g1', 'Cold chain', ['v1', 'v2']),
+  group('g2', 'North depot', ['v1', 'v4']),
+  group('g3', 'Spare', []),
+];
+const LONG = group('g4', 'Refrigerated deliveries for the north and west districts', ['v1', 'v3']);
+
+/** A unit in two groups is under both, and those in none come last. */
+export const Grouped: StoryObj = { render: () => <List width={340} groups={GROUPS} /> };
+/** Only the name is cut: the numbers after it always show. */
+export const LongGroupName: StoryObj = { render: () => <List width={280} groups={[LONG]} /> };
+/** A click on the header folds the section, and is kept in this browser like any fold. */
+export const FoldedSection: StoryObj = {
+  render: () => <List width={340} groups={[group('story', 'Night shift', ['v1', 'v2'])]} />,
+  play: async ({ canvasElement }) => {
+    canvasElement.querySelector<HTMLElement>('h3 button[aria-expanded="true"]')?.click();
+  },
+};
 
 function Editor({ keys: start }: { keys: string[] }) {
   const [keys, setKeys] = useState(start);

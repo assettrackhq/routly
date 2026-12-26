@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { expect, it } from 'vitest';
-import type { Sensor } from '@/api';
+import { afterEach, expect, it, vi } from 'vitest';
+import type { Sensor, UnitGroup } from '@/api';
 import { ClipStack } from '@/components/icons';
 import { unit } from '@/mock/fixtures/units';
 import { chosenChips, EVENTS } from './badges';
@@ -66,4 +66,51 @@ it('shows no reading of a card or lens for a unit without a camera', () => {
   expect(badge(2)).toContain('61 %');
   expect(badge(null)).not.toContain('61 %');
   expect(badge(null)).toContain('>–<');
+});
+
+const van = (id: string, openEvents: number) => unit(id, `Van ${id}`, id, 'moving', { openEvents });
+const GROUPS: UnitGroup[] = [
+  { id: 'a', name: 'North', unitIds: ['v1', 'v2'], createdAt: '' },
+  { id: 'b', name: 'South', unitIds: ['v2'], createdAt: '' },
+  { id: 'c', name: 'Empty', unitIds: [], createdAt: '' },
+];
+const sections = (over: Partial<Parameters<typeof Worklist>[0]> = {}) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <Worklist
+        units={[van('v1', 3), van('v2', 9), van('v3', 0)]}
+        groups={GROUPS}
+        chosen={null}
+        onPick={() => {}}
+        {...over}
+      />
+    </MemoryRouter>,
+  );
+const names = (html: string) =>
+  [...html.matchAll(/<h3[\s\S]*?title="([^"]*)"/g)].map((match) => match[1]);
+afterEach(() => vi.unstubAllGlobals());
+
+it('splits into a section for each group, an empty one too, with its units and tasks counted', () => {
+  const html = sections();
+  expect(names(html)).toEqual(['North', 'South', 'Empty', 'No group']);
+  expect(html.match(/>Van v2</g)).toHaveLength(2);
+  expect(html.match(/aria-label="\d+ open tasks?"/g)).toEqual([
+    'aria-label="12 open tasks"',
+    'aria-label="9 open tasks"',
+  ]);
+  expect(html).toContain('>1 unit<');
+  expect(html).toContain('>0 units<');
+  expect(names(sections({ skipEmpty: true }))).toEqual(['North', 'South', 'No group']);
+  expect(names(sections({ groups: [] }))).toEqual([]);
+});
+
+it('draws no line of a section left folded in this browser', () => {
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => (key === 'fs.list.folded' ? 'a,none' : null),
+  });
+  const html = sections();
+  expect(html.match(/aria-expanded="(true|false)"[^>]*><svg/g)).toHaveLength(4);
+  expect(html).not.toContain('>Van v1<');
+  expect(html).not.toContain('>Van v3<');
+  expect(html.match(/>Van v2</g)).toHaveLength(1);
 });

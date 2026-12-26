@@ -26,6 +26,7 @@ const line = (names: string[], sensors: Sensor[] | undefined, of = van()) =>
     <MemoryRouter>
       <UnitLine
         unit={of}
+        seen="now"
         chosen={false}
         onPick={() => {}}
         chips={chosenChips(names.map(keyOf), [])}

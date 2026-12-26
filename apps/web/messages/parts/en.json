@@ -130,21 +130,6 @@
   "parts_text_time_of": "{at} of {total}",
   "parts_text_towns_credit": "Place names by GeoNames",
   "parts_text_towns_licence": "CC BY 4.0",
-  "parts_text_units": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} unit",
-        "countPlural=*": "{count} units"
-      }
-    }
-  ],
   "parts_text_units_selected": [
     {
       "declarations": [

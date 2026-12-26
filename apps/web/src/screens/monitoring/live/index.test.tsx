@@ -48,3 +48,31 @@ it('says that no unit has a camera online when that leaves the list empty', () =
   expect(live([quiet, tracker])).toContain('No unit has a camera online');
   expect(live([camera])).not.toContain('No unit has a camera online');
 });
+
+it('counts and groups only the units it can list', () => {
+  const units = [camera, quiet, tracker];
+  const group = (id: string, unitIds: string[]) => ({
+    id,
+    name: `Group ${id}`,
+    unitIds,
+    createdAt: '',
+  });
+  const counted: string[][] = [];
+  const html = renderToStaticMarkup(
+    <MemoryRouter>
+      <LiveView
+        me={me}
+        units={units}
+        fleet={units}
+        groups={[group('a', ['v1', 'v2']), group('b', ['v2', 'v3'])]}
+        menu={(listed) => {
+          counted.push(listed.map((u) => u.name));
+          return null;
+        }}
+      />
+    </MemoryRouter>,
+  );
+  expect(counted).toEqual([['Van 1']]);
+  expect(html).toContain('Group a');
+  expect(html).not.toContain('Group b');
+});

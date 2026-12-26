@@ -75,7 +75,7 @@ export function unitsLabel(
         : many({ count: ids.length });
   const parts = [
     one(groups, groupIds, m.parts_text_groups),
-    one(units, unitIds, m.parts_text_units),
+    one(units, unitIds, m.common_text_units),
   ].filter(Boolean);
   return parts.length === 0 ? m.common_select_all() : parts.join(' + ');
 }
