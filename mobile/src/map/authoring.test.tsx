@@ -98,9 +98,13 @@ describe('native map zone authoring', () => {
     await act(async () => widget.unmount());
   });
   it('taps a circle centre and moves the selected centre identically to coordinate text', async () => {
-    const widget = await mount({ ...newZoneDraft(), name: 'One yard' });
+    const initial = { ...newZoneDraft(), name: 'One yard' };
+    const widget = await mount(initial);
     await tap([12.4, 57.9]);
     expect(probe.draft?.coordinates).toBe('57.9, 12.4');
+    expect(zoneBody(probe.draft as ZoneDraft).body).toEqual(
+      zoneBody({ ...initial, coordinates: '57.9, 12.4' }).body,
+    );
     probe.query.mockResolvedValue([{ properties: { id: '0:outer:0' } }]);
     await tap([12.4, 57.9]);
     expect(probe.changed).toHaveLength(1);
@@ -108,7 +112,7 @@ describe('native map zone authoring', () => {
     await tap([12.5, 58]);
     const mapped = probe.draft as ZoneDraft;
     expect(mapped.coordinates).toBe('58, 12.5');
-    expect(zoneBody(mapped).body).toEqual(zoneBody({ ...mapped, coordinates: '58, 12.5' }).body);
+    expect(zoneBody(mapped).body).toEqual(zoneBody({ ...initial, coordinates: '58, 12.5' }).body);
     await act(async () => widget.unmount());
   });
 

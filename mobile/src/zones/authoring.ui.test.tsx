@@ -82,6 +82,7 @@ vi.mock('@/api/session', () => ({
   }),
 }));
 vi.mock('@/map', () => ({
+  PROVEN_GESTURE_PLATFORMS: new Set<string>(),
   ZoneMap: box,
   ZoneDraftMap: (props: { draft: ZoneDraft; onChange: (draft: ZoneDraft) => void }) => {
     probe.drafts.push(props.draft);
@@ -95,8 +96,9 @@ vi.mock('@/flows/go', () => ({ go: vi.fn() }));
 vi.mock('@/navigation/unsaved', () => ({
   useUnsavedChanges: (dirty: boolean) => {
     probe.dirty = dirty;
-    return (_: () => void, options?: { discard?: boolean }) => {
+    return (then: () => void, options?: { discard?: boolean }) => {
       if (options?.discard) probe.discard += 1;
+      if (options?.discard || !dirty) then();
     };
   },
 }));
@@ -111,6 +113,7 @@ vi.mock('@/lib/feel', () => ({
 }));
 vi.mock('react-native', () => ({
   View: box,
+  Platform: { OS: 'ios' },
   StyleSheet: { hairlineWidth: 0.5 },
   useColorScheme: () => 'light',
 }));
@@ -255,6 +258,9 @@ describe('native zone authoring', () => {
     });
     await act(async () => pending.resolve({ ...yard, name: 'Quay approach' }));
     expect(JSON.stringify(widget.toJSON())).toContain('Visits are being recomputed');
+    expect(button('Save zone').disabled).toBe(true);
+    await act(async () => button('Save zone').onPress?.());
+    expect(probe.send).toHaveBeenCalledTimes(1);
     await act(async () => widget.unmount());
   });
 
@@ -278,22 +284,16 @@ describe('native zone authoring', () => {
     await act(async () => widget.unmount());
   });
 
-  it('produces the same circle through a typed or tapped coordinate', async () => {
-    const typed = await mount(<NewZone />);
-    await act(async () => field('Name').onChangeText('Depot'));
+  it('shows only typed coordinates without native platform gesture evidence', async () => {
+    const widget = await mount(<NewZone />);
+    expect(probe.drafts).toHaveLength(0);
+    expect(probe.onDraft).toBeUndefined();
+    const text = JSON.stringify(widget.toJSON());
+    expect(text).toContain('Type latitude, longitude coordinates below');
+    expect(text).not.toContain('Tap the map');
     await act(async () => field('Typed coordinates').onChangeText('57.71, 12.01'));
-    await act(async () => button('Create zone').onPress?.());
-    const textBody = probe.send.mock.calls[0]?.[2];
-    await act(async () => typed.unmount());
-
-    const mapped = await mount(<NewZone />);
-    const centre = probe.drafts.at(-1) as ZoneDraft;
-    await act(async () =>
-      probe.onDraft?.({ ...centre, name: 'Depot', coordinates: '57.71, 12.01' }),
-    );
-    await act(async () => button('Create zone').onPress?.());
-    expect(probe.send.mock.calls[1]?.[2]).toEqual(textBody);
-    await act(async () => mapped.unmount());
+    expect(probe.dirty).toBe(true);
+    await act(async () => widget.unmount());
   });
 
   it('keeps validation and server errors visible without sending an invalid shape', async () => {
@@ -315,6 +315,10 @@ describe('native zone authoring', () => {
       ),
     );
     expect(JSON.stringify(widget.toJSON())).toContain('The polygon edges cross.');
+    expect(field('Typed coordinates').value).toBe('57.71, 12.01');
+    expect(field('Name').value).toBe('Depot');
+    expect(probe.dirty).toBe(true);
+    expect(button('Create zone').disabled).toBe(false);
     await act(async () => widget.unmount());
   });
 
@@ -343,15 +347,12 @@ describe('native zone authoring', () => {
     await act(async () => deleting.unmount());
   });
 
-  it('blocks held text, shape and map callbacks when edit permission is absent', async () => {
+  it('blocks held text, shape and membership callbacks when edit permission is absent', async () => {
     const widget = await mount(<NewZoneEditor canWrite={false} />);
     await act(async () => field('Name').onChangeText('Not permitted'));
     await act(async () => probe.segments[0]?.onChoose('line'));
-    await act(async () =>
-      probe.onDraft?.({ ...(probe.drafts.at(-1) as ZoneDraft), name: 'Not permitted' }),
-    );
-    expect(probe.drafts.at(-1)?.name).toBe('');
-    expect(probe.drafts.at(-1)?.kind).toBe('circle');
+    expect(field('Name').value).toBe('');
+    expect(probe.segments[0]?.chosen).toBe('circle');
     expect(probe.rows.find((row) => row.title === 'Vans')?.onPress).toBeUndefined();
     expect(probe.buttons.some((entry) => entry.label === 'Create zone')).toBe(false);
     expect(probe.send).not.toHaveBeenCalled();

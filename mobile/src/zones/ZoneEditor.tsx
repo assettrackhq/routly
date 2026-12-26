@@ -1,11 +1,12 @@
 // A complete, replacing body: the name is edited without dropping any untouched part or hole.
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useState } from 'react';
+import { Platform } from 'react-native';
 import { readFailure } from '@/api/failure';
 import { useLoad, useSend } from '@/api/hooks';
 import type { Zone } from '@/api/schema';
 import { useWriteGuard } from '@/api/writeGuard';
-import { ZoneDraftMap } from '@/map';
+import { PROVEN_GESTURE_PLATFORMS, ZoneDraftMap } from '@/map';
 import { useBack } from '@/navigation/back';
 import { to } from '@/navigation/routes';
 import { useUnsavedChanges } from '@/navigation/unsaved';
@@ -44,12 +45,13 @@ export function ZoneEditor({
   const initial = original ? zoneDraft(original) : newZoneDraft();
   const create = useSend('post', '/v1/zones');
   const replace = useSend('put', '/v1/zones/{id}');
+  const [record, setRecord] = useState(original);
   const [base, setBase] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [saved, setSaved] = useState<Zone | null>(null);
   const dirty = !sameZoneDraft(base, draft);
   const checked = zoneBody(draft);
-  const active = original ? replace : create;
+  const active = record ? replace : create;
   const { running, writable, write } = useWriteGuard(canWrite);
   const leave = useUnsavedChanges(dirty);
   const back = useBack(to('zones'));
@@ -66,20 +68,23 @@ export function ZoneEditor({
     });
   };
   const done = async () => {
-    if (!checked.body || (original && !dirty)) return;
+    if (!checked.body || (record && !dirty)) return;
     const body = checked.body;
     await write(
-      () =>
-        original ? replace.send({ params: { id: original.id }, body }) : create.send({ body }),
+      () => (record ? replace.send({ params: { id: record.id }, body }) : create.send({ body })),
       (answer) => {
         const accepted = zoneDraft(answer);
+        setRecord(answer);
         setBase(accepted);
         setDraft(accepted);
         setSaved(answer);
         onSaved?.(answer);
+        // A held create callback now runs against the accepted record, so it cannot create a twin.
+        if (!record) leave(() => router.replace(to('zone', { id: answer.id })), { discard: true });
       },
     );
   };
+  const mayDraw = PROVEN_GESTURE_PLATFORMS.has(Platform.OS);
   const groups = useZoneMemberships();
 
   return (
@@ -115,20 +120,32 @@ export function ZoneEditor({
             setDraft((held) => chooseKind(held, kind));
           }}
         />
-        <Txt face="subhead" tone="muted">
-          Tap the map to place a point. Tap a point, then its new place, to move it. Or edit the
-          same coordinates below.
-        </Txt>
       </Inset>
-      <ZoneDraftMap
-        draft={draft}
-        onChange={(next) => {
-          if (!writable.current || running.current) return;
-          setSaved(null);
-          setDraft(next);
-        }}
-        canWrite={canWrite}
-      />
+      {mayDraw ? (
+        <Inset gap={12}>
+          <Txt face="subhead" tone="muted">
+            Tap the map to place a point. Tap a point, then its new place, to move it.
+          </Txt>
+        </Inset>
+      ) : (
+        <Inset gap={12}>
+          <Txt face="subhead" tone="muted">
+            Type latitude, longitude coordinates below until native map gestures are verified on
+            this platform.
+          </Txt>
+        </Inset>
+      )}
+      {mayDraw ? (
+        <ZoneDraftMap
+          draft={draft}
+          onChange={(next) => {
+            if (!writable.current || running.current) return;
+            setSaved(null);
+            setDraft(next);
+          }}
+          canWrite={canWrite}
+        />
+      ) : null}
       <Inset gap={12}>
         <ZoneCoordinates draft={draft} onChange={change} />
       </Inset>
@@ -170,9 +187,9 @@ export function ZoneEditor({
       {canWrite ? (
         <Inset gap={8}>
           <Button
-            label={original ? 'Save zone' : 'Create zone'}
+            label={record ? 'Save zone' : 'Create zone'}
             busy={active.busy}
-            disabled={!checked.body || (original !== null && !dirty)}
+            disabled={!checked.body || (record !== null && !dirty)}
             onPress={() => void done()}
           />
           <Button label="Cancel" kind="plain" onPress={() => leave(back)} />
