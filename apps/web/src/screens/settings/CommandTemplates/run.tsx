@@ -8,6 +8,8 @@ import { Select } from '@/components/ui/field/select';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
+import { QueueWarning } from '@/screens/unit/commands/QueueWarning';
+import { fitsUnit } from '@/screens/unit/commands/templates';
 
 export function RunTemplate({
   template,
@@ -31,6 +33,7 @@ export function RunTemplate({
   const members = units?.vehicles ?? [];
   const choices = groups?.groups ?? [];
   const value = kind === 'unit' ? unitId : groupId;
+  const unit = kind === 'unit' ? members.find((one) => one.id === unitId) : undefined;
   const go = async () => {
     setBusy(true);
     setError(null);
@@ -105,6 +108,12 @@ export function RunTemplate({
                 ))}
           </Select>
         </Row>
+        {unit && fitsUnit(unit, template) ? (
+          <QueueWarning
+            unitId={unit.id}
+            next={{ name: template.command, properties: template.properties ?? {} }}
+          />
+        ) : null}
       </div>
     </Modal>
   );
