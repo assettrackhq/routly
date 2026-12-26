@@ -119,10 +119,13 @@ function GroupEditor({
     }));
   };
 
-  const fleet = (units.data?.vehicles ?? []).filter((unit) => unitMatches(unit, search));
-  const missing = draft.unitIds.filter(
-    (id) => !(units.data?.vehicles ?? []).some((unit) => unit.id === id),
-  );
+  const fleetReady = !units.loading && units.data !== null && !units.error && !units.pending;
+  const fleet = fleetReady
+    ? (units.data?.vehicles ?? []).filter((unit) => unitMatches(unit, search))
+    : [];
+  const missing = fleetReady
+    ? draft.unitIds.filter((id) => !units.data?.vehicles.some((unit) => unit.id === id))
+    : [];
   return (
     <Page>
       <Stack.Screen options={{ title: original.name }} />
@@ -144,7 +147,7 @@ function GroupEditor({
         note={canWrite ? 'Select every unit in this group.' : 'Read-only membership.'}
       >
         {units.loading ? <Busy label="Finding units…" /> : null}
-        {!units.loading && fleet.length + missing.length === 0 ? (
+        {fleetReady && fleet.length + missing.length === 0 ? (
           <Empty>{search ? 'No units match this search.' : 'No units on this install.'}</Empty>
         ) : null}
         {missing.map((id) => (

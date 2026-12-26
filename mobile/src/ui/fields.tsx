@@ -29,6 +29,7 @@ export interface FieldProps {
   returnKey?: TextInputProps['returnKeyType'];
   onSubmitEditing?: () => void;
   multiline?: boolean;
+  disabled?: boolean;
 }
 
 /**
@@ -48,6 +49,7 @@ export function Field({
   returnKey,
   onSubmitEditing,
   multiline,
+  disabled = false,
 }: FieldProps) {
   const { c } = useTheme();
   const [focused, setFocused] = useState(false);
@@ -72,6 +74,8 @@ export function Field({
         multiline={multiline}
         accessibilityLabel={label}
         testID={label}
+        editable={!disabled}
+        accessibilityState={{ disabled }}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
         style={{

@@ -11,7 +11,12 @@ import { UnitImport } from './UnitImport';
 const probe = vi.hoisted(() => ({
   rows: [] as Array<{ title?: string; subtitle?: string; value?: string; onPress?: () => void }>,
   buttons: [] as Array<{ label: string; onPress: () => void; disabled?: boolean; busy?: boolean }>,
-  fields: [] as Array<{ label: string; value: string; onChangeText: (value: string) => void }>,
+  fields: [] as Array<{
+    label: string;
+    value: string;
+    onChangeText: (value: string) => void;
+    disabled?: boolean;
+  }>,
   send: vi.fn(),
   load: vi.fn(),
   ask: vi.fn(),
@@ -39,7 +44,12 @@ vi.mock('react-native', () => ({
 }));
 vi.mock('@/ui', () => ({
   Page: box,
-  Group: box,
+  Group: ({ children, title }: Children & { title?: string }) => (
+    <div>
+      {title}
+      {children}
+    </div>
+  ),
   Inset: box,
   Missing: box,
   Refusal: box,
@@ -253,6 +263,31 @@ describe('unit group screens', () => {
     await act(async () => widget.unmount());
   });
 
+  it('keeps membership unknown while the fleet list is unavailable', async () => {
+    for (const fleet of [
+      { ...loading(null), loading: true },
+      { ...loading(null), error: new Error('offline'), cause: new Error('offline') },
+      { ...units, error: new Error('offline'), cause: new Error('offline') },
+    ]) {
+      probe.load.mockImplementation((path: string) => {
+        if (path === '/v1/unit-groups') return loading({ groups: [probe.group] });
+        if (path === '/v1/vehicles') return fleet;
+        return loading(null);
+      });
+      const widget = await mount(<UnitGroup id="g1" />);
+      const shown = JSON.stringify(widget.toJSON());
+      expect(shown).not.toContain('Unit not in the fleet list');
+      expect(shown).not.toContain('No units on this install.');
+      expect(probe.rows).toHaveLength(0);
+      expect(shown).toContain(
+        'loading' in fleet && fleet.loading
+          ? 'Finding units…'
+          : 'The install could not be reached.',
+      );
+      await act(async () => widget.unmount());
+    }
+  });
+
   it('adopts a refreshed membership when no local edit has begun', async () => {
     const widget = await mount(<UnitGroup id="g1" />);
     probe.group = { ...probe.group, unitIds: ['fixture-1', 'fixture-2'] };
@@ -457,6 +492,74 @@ describe('CSV import screen', () => {
       }),
     );
     expect(JSON.stringify(widget.toJSON())).toContain('1. 009');
+    await act(async () => widget.unmount());
+  });
+
+  it('locks edits during apply and retains the accepted import', async () => {
+    const preview = deferred<UnitImported>();
+    const applied = deferred<UnitImported>();
+    probe.send.mockReturnValueOnce(preview.promise).mockReturnValueOnce(applied.promise);
+    const widget = await mount(<UnitImport />);
+    await act(async () => probe.fields[0]?.onChangeText('ident,name\n007,Truck'));
+    await act(async () => button('Read columns').onPress());
+    await act(async () => button('Preview import').onPress());
+    await act(async () =>
+      preview.resolve({
+        lines: [
+          { ident: '007', outcome: 'add', error: null, changes: [], unitId: null, knocking: false },
+        ],
+        newGroups: [],
+        applied: false,
+      }),
+    );
+    const staleEdit = probe.fields.at(-1)?.onChangeText;
+    await act(async () => probe.rows.find((row) => row.title === 'Device ID')?.onPress?.());
+    const staleMapping = probe.ask.mock.calls[0]?.[2];
+    await act(async () => button('Import units').onPress());
+    await act(async () =>
+      widget.update(
+        <ThemeProvider>
+          <UnitImport />
+        </ThemeProvider>,
+      ),
+    );
+    expect(probe.fields.at(-1)?.disabled).toBe(true);
+    expect(probe.rows.findLast((row) => row.title === 'Device ID')?.onPress).toBeUndefined();
+    expect(button('Read columns').disabled).toBe(true);
+    expect(button('Clear').disabled).toBe(true);
+    await act(async () => {
+      staleEdit?.('ident,name\n008,Lorry');
+      staleMapping?.(0);
+    });
+    await act(async () =>
+      applied.resolve({
+        lines: [
+          {
+            ident: '007',
+            outcome: 'add',
+            error: null,
+            changes: [],
+            unitId: 'fixture-id',
+            knocking: false,
+          },
+        ],
+        newGroups: [],
+        applied: true,
+      }),
+    );
+    const staleApply = button('Import units').onPress;
+    expect(probe.fields.at(-1)?.disabled).toBe(true);
+    expect(probe.rows.findLast((row) => row.title === 'Device ID')?.onPress).toBeUndefined();
+    await act(async () => {
+      staleEdit?.('ident,name\n008,Lorry');
+      staleMapping?.(0);
+      staleApply();
+    });
+    expect(probe.fields.at(-1)?.value).toBe('ident,name\n007,Truck');
+    expect(JSON.stringify(widget.toJSON())).toContain('Import applied');
+    expect(button('Import units').disabled).toBe(true);
+    await act(async () => button('Import units').onPress());
+    expect(probe.send).toHaveBeenCalledTimes(2);
     await act(async () => widget.unmount());
   });
 
