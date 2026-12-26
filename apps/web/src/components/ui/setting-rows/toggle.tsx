@@ -70,7 +70,7 @@ export function SegmentRow<T extends string>({
     >
       <Head icon={icon} label={label} />
       <Segmented
-        className="ml-auto h-control-sm"
+        className="ml-auto h-control-sm shrink-0"
         value={value}
         onChange={onChange}
         options={options}

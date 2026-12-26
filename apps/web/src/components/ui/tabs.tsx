@@ -45,7 +45,7 @@ export function Segmented<T extends string>({
     <div
       ref={box}
       className={cn(
-        `relative inline-flex h-control shrink-0 items-stretch overflow-hidden rounded-md ${FILL}`,
+        `relative inline-flex h-control items-stretch overflow-hidden rounded-md ${FILL}`,
         className,
       )}
     >
