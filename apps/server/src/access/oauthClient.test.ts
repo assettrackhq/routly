@@ -263,9 +263,9 @@ it('refuses a document whose declared length is over the byte ceiling', async ()
   expect(res.resume).not.toHaveBeenCalled();
 });
 
-it('cuts off a body that streams past the byte ceiling', async () => {
+it('destroys a body streaming past the byte ceiling and aborts the request behind it', async () => {
   const res = fakeResponse(200);
-  const { send } = fakeSend(res, () =>
+  const { send, state } = fakeSend(res, () =>
     res.emit('data', Buffer.alloc(limits.oauthClient.bytes + 1)),
   );
   const answer = await fetchClientDocument(
@@ -277,6 +277,7 @@ it('cuts off a body that streams past the byte ceiling', async () => {
   );
   expect(answer).toEqual({ refused: 'the metadata document is too large' });
   expect(res.destroy).toHaveBeenCalled();
+  expect(state.signal?.aborted).toBe(true);
 });
 
 it('gives up on a transport that never answers once the deadline passes', async () => {
@@ -328,7 +329,7 @@ it('reports a transport that fails for another reason as unreadable', async () =
   expect(answer).toEqual({ refused: 'the metadata document could not be read' });
 });
 
-it('returns a 3xx as it is, without asking a second time', async () => {
+it('returns a 3xx as it is, without asking a second time, and destroys its body', async () => {
   const res = fakeResponse(302, { location: 'https://elsewhere.example.com/client.json' });
   const { send, state } = fakeSend(res);
   const answer = await fetchClientDocument(
@@ -340,6 +341,27 @@ it('returns a 3xx as it is, without asking a second time', async () => {
   );
   expect(answer).toEqual({ status: 302 });
   expect(state.calls).toBe(1);
+  expect(res.destroy).toHaveBeenCalled();
+  expect(res.resume).not.toHaveBeenCalled();
+  expect(state.signal?.aborted).toBe(true);
+});
+
+it('destroys a non-200 answer whose body never ends, without waiting for its deadline', async () => {
+  const res = fakeResponse(404);
+  const { send, state } = fakeSend(res);
+  const before = Date.now();
+  const answer = await fetchClientDocument(
+    'https://chat.example.com/client.json',
+    limits.oauthClient.bytes,
+    60000,
+    noDns,
+    send,
+  );
+  expect(answer).toEqual({ status: 404 });
+  expect(Date.now() - before).toBeLessThan(1000);
+  expect(res.destroy).toHaveBeenCalled();
+  expect(res.resume).not.toHaveBeenCalled();
+  expect(state.signal?.aborted).toBe(true);
 });
 
 it('refuses a literal private address before the transport is asked', async () => {

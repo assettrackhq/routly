@@ -102,15 +102,19 @@ export function fetchClientDocument(
       },
       (res) => {
         const status = res.statusCode ?? 0;
+        /// A non-200 body is never read: the response is destroyed and the request aborted, so a
+        /// server that answers 302 and streams forever cannot hold the socket past the refusal.
         if (status !== 200) {
-          res.resume();
+          res.destroy();
           finish({ status });
+          control.abort();
           return;
         }
         const declared = Number(res.headers['content-length']);
         if (Number.isFinite(declared) && declared > maxBytes) {
           res.destroy();
           finish({ refused: TOO_LARGE });
+          control.abort();
           return;
         }
         const chunks: Buffer[] = [];
@@ -120,12 +124,16 @@ export function fetchClientDocument(
           if (size > maxBytes) {
             res.destroy();
             finish({ refused: TOO_LARGE });
+            control.abort();
             return;
           }
           chunks.push(chunk);
         });
         res.on('end', () => finish({ status, body: Buffer.concat(chunks).toString('utf8') }));
-        res.on('error', () => finish({ refused: UNREADABLE }));
+        res.on('error', () => {
+          finish({ refused: UNREADABLE });
+          control.abort();
+        });
       },
     );
     req.on('error', (err: NodeJS.ErrnoException) => {

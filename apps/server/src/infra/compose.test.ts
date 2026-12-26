@@ -24,6 +24,20 @@ it('keeps the raw role password out of URL interpolation', () => {
     expect(decodeURIComponent(new URL(databaseUrl(url ?? '', password)).password)).toBe(password);
 });
 
+it('gives the server its public origin from the domain Caddy serves', () => {
+  const text = server.replace(
+    /\$\{(\w+)(?::[-?]([^}]*))?\}/g,
+    (_, name: string, fallback = '') => ({ FS_DOMAIN: 'fleet.example.com' })[name] ?? fallback,
+  );
+  const settings = Object.fromEntries(
+    [...text.matchAll(/^ {6}(FS_\w+): (.*)$/gm)].map(([, name, value]) => [name, value]),
+  );
+  expect(settings).toMatchObject({
+    FS_CONSOLE_URL: 'https://fleet.example.com',
+    FS_PUBLIC_URL: 'https://fleet.example.com',
+  });
+});
+
 function gateway(env: Record<string, string>) {
   const text = service.replace(
     /\$\{(\w+)(?::[-?]([^}]*))?\}/g,

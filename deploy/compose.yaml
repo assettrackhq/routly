@@ -119,6 +119,9 @@ services:
       FS_PUBLIC_HOST: ${FS_PUBLIC_HOST}
       # The domain Caddy serves is also where a link in a letter points, so it is not asked twice.
       FS_CONSOLE_URL: https://${FS_DOMAIN}
+      # The same domain is the public origin the OAuth documents name, so a standard install needs no
+      # second setting; the server refuses any other Host rather than echoing a caller's.
+      FS_PUBLIC_URL: https://${FS_DOMAIN}
       # The superuser password stays out of the server's environment: env_file would pass it, and
       # with it a way past row-level security.
       FS_DB_PASSWORD: ""

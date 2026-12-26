@@ -428,12 +428,13 @@ Caddy request-body ceiling is `FS_MOST_BODY_MB` (64 by default), which compose p
 `FS_HTTP_REQUEST_TIMEOUT_SECONDS` (300 seconds) for the whole request to arrive, and
 `FS_HTTP_KEEP_ALIVE_TIMEOUT_SECONDS` (75 seconds) before an idle kept-alive connection closes.
 
-The documents a client reads before it has a key name this install's public address, and a public
-install names it once with `FS_PUBLIC_URL`: an origin only, `https://` unless it is localhost. Set
-it behind Caddy or any other proxy: a request's Host and `X-Forwarded-Proto` reach the server as
-whatever the client and the proxy sent, so the server does not take them as its own address. A
-deployment without `FS_PUBLIC_URL` publishes the OAuth documents for its loopback name only and
-refuses every other Host with 400 rather than echoing a caller's name into an issuer.
+The documents a client reads before it has a key name this install's public address. The compose
+file sets `FS_PUBLIC_URL` to `https://${FS_DOMAIN}`, the same domain Caddy serves, so a standard
+install needs no second setting; a deployment outside that compose file names it once by hand: an
+origin only, `https://` unless it is localhost. A request's Host and `X-Forwarded-Proto` reach the
+server as whatever the client and the proxy sent, so the server never takes them as its own
+address. Without `FS_PUBLIC_URL` the server publishes the OAuth documents for its loopback name
+only and refuses every other Host with 400 rather than echoing a caller's name into an issuer.
 
 ## The country database
 
