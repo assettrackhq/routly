@@ -6,6 +6,7 @@ test('command templates edit, run on one unit and keep a partial group result', 
   page,
 }, testInfo) => {
   test.slow();
+  page.setDefaultTimeout(testInfo.project.timeout);
   const stamp = Date.now().toString(36);
   const name = `Output template ${stamp}`;
   const units: Units['vehicles'] = [];
@@ -23,7 +24,9 @@ test('command templates edit, run on one unit and keep a partial group result', 
   };
   const choose = async (label: string, option: string) => {
     await page.getByRole('combobox', { name: label, exact: true }).click();
-    await page.getByRole('option', { name: option, exact: true }).click();
+    const item = page.getByRole('option', { name: option, exact: true });
+    await expect(item).toBeVisible();
+    await item.click();
   };
   try {
     await page.goto('/settings/templates/commands/new');
@@ -34,7 +37,7 @@ test('command templates edit, run on one unit and keep a partial group result', 
     await capture('create', 1280);
     await capture('create', 375);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page).toHaveURL(/\/settings\/templates\/commands\/[^/]+$/);
+    await expect(page).toHaveURL(/\/settings\/templates\/commands\/(?!new$)[^/]+$/);
     templateId = page.url().split('/').at(-1);
     if (!templateId) throw new Error('The new template has no id');
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`${name} revised`);
@@ -63,6 +66,7 @@ test('command templates edit, run on one unit and keep a partial group result', 
     expect(madeGroup.ok(), await madeGroup.text()).toBe(true);
     group = (await madeGroup.json()) as UnitGroup;
 
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/units/${units[0].id}?tab=commands`);
     await choose(
       'Choose a command template',
@@ -75,6 +79,7 @@ test('command templates edit, run on one unit and keep a partial group result', 
     await capture('single-unit-profile-refusal', 1280);
     await capture('single-unit-profile-refusal', 375);
 
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/units/${units[1].id}?tab=commands`);
     await choose(
       'Choose a command template',

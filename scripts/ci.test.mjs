@@ -95,7 +95,7 @@ const LANE = {
   check: 'node',
   web: 'tests',
   server: 'tests',
-  e2e: 'console',
+  playwright: 'console',
   gateway: 'gateway',
   'mobile-scope': 'mobile',
 };
@@ -219,7 +219,7 @@ test('a scoped job skips step by step and never as a whole', () => {
  * turn this into an empty upload.
  */
 test('a completed console run uploads the command-template screenshots', () => {
-  const step = jobs.e2e.steps.find((one) => one.with?.name === 'command-template-evidence');
+  const step = jobs.playwright.steps.find((one) => one.with?.name === 'command-template-evidence');
   assert.ok(step);
   assert.equal(
     step.if,
@@ -238,7 +238,9 @@ test('a completed console run uploads the command-template screenshots', () => {
     true,
   );
   assert.equal(evaluate(step.if, { steps: { scope: { outputs: { console: 'false' } } } }), false);
-  const traces = jobs.e2e.steps.find((one) => one.with?.name === 'e2e-traces');
+  const traces = jobs.playwright.steps.find(
+    (one) => one.with?.name === `e2e-traces-\${{ matrix.suite }}`,
+  );
   assert.equal(traces.if, 'failure()');
   assert.equal(traces.with.path, 'apps/web/test-results/');
   assert.equal(step.uses, traces.uses);
@@ -351,6 +353,17 @@ test('the mobile verdict passes only a selected run or an intended skip', () => 
   ]) {
     assert.equal(verdict(selected, results), false, `${selected}: ${results}`);
   }
+});
+
+test('both Playwright projects gate the required e2e check', () => {
+  assert.deepEqual(jobs.playwright.strategy.matrix.suite, ['console', 'screens']);
+  assert.equal(jobs.playwright.env.E2E_SUITE, `\${{ matrix.suite }}`);
+  assert.ok(
+    jobs.playwright.steps.some((step) => step.run?.endsWith(`e2e --project=\${{ matrix.suite }}`)),
+  );
+  assert.equal(jobs.e2e.needs, 'playwright');
+  assert.match(jobs.e2e.if, /^always\(\) && /);
+  assert.equal(jobs.e2e.steps[0].run, `test "\${{ needs.playwright.result }}" = success`);
 });
 
 test('max-lines counts the mobile client', () => {

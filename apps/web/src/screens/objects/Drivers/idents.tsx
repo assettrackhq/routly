@@ -7,9 +7,8 @@ import { CreditCard, Fingerprint, KeyRound, Plus } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input, Row, Select } from '@/components/ui/field';
 import { DateField } from '@/components/ui/field/date';
-import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
-import { ActionRow, RowGroup } from '@/components/ui/setting-rows';
+import { ActionRow, EditDialog, RowGroup } from '@/components/ui/setting-rows';
 import { at, date } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { identKind } from './look';
@@ -69,7 +68,6 @@ function NewIdent({
   onClose: () => void;
   onMade: () => void;
 }) {
-  const { send, busy, error } = useSend();
   const [kind, setKind] = useState<DriverIdent['kind']>('tacho_card');
   const [value, setValue] = useState('');
   const [state, setState] = useState('');
@@ -85,75 +83,54 @@ function NewIdent({
       issuingState: card ? state.trim().toUpperCase() : null,
       expiresOn: card ? expires || null : null,
     };
-    if (await send(() => api.post<DriverIdent>(`${path}/idents`, body))) onMade();
+    await api.post<DriverIdent>(`${path}/idents`, body);
+    onMade();
   };
 
   return (
-    <Modal
-      open
+    <EditDialog
       onClose={onClose}
       title={m.objects_dialog_new_ident_title()}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose}>
-            {m.common_button_cancel()}
-          </Button>
-          <Button variant="accent" disabled={busy || !ready} onClick={() => void save()}>
-            {m.common_button_save()}
-          </Button>
-        </>
-      }
+      ready={ready}
+      onSave={save}
     >
-      <form
-        className="grid gap-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (ready && !busy) void save();
-        }}
-      >
-        <Problem error={error} />
-        <Row label={m.common_term_type()}>
-          <Select
-            value={kind}
-            aria-label={m.common_term_type()}
-            onChange={(e) => setKind(e.currentTarget.value as DriverIdent['kind'])}
-          >
-            {KINDS.map((k) => (
-              <option key={k} value={k}>
-                {identKind(k)}
-              </option>
-            ))}
-          </Select>
-        </Row>
-        <Row label={m.objects_field_ident_value()}>
-          <Input
-            autoFocus
-            className="font-mono"
-            value={value}
-            onChange={(e) => setValue(e.currentTarget.value)}
-          />
-        </Row>
-        {card ? (
-          <>
-            <Row label={m.objects_field_issuing_state()} hint={m.objects_tip_issuing_state()}>
-              <Input
-                maxLength={3}
-                value={state}
-                onChange={(e) => setState(e.currentTarget.value)}
-              />
-            </Row>
-            <Row label={m.objects_field_expires_on()}>
-              <DateField
-                clearable
-                placeholder={m.common_badge_none()}
-                value={expires}
-                onChange={(e) => setExpires(e.currentTarget.value)}
-              />
-            </Row>
-          </>
-        ) : null}
-      </form>
-    </Modal>
+      <Row label={m.common_term_type()}>
+        <Select
+          value={kind}
+          aria-label={m.common_term_type()}
+          onChange={(e) => setKind(e.currentTarget.value as DriverIdent['kind'])}
+        >
+          {KINDS.map((k) => (
+            <option key={k} value={k}>
+              {identKind(k)}
+            </option>
+          ))}
+        </Select>
+      </Row>
+      <Row label={m.objects_field_ident_value()}>
+        <Input
+          autoFocus
+          className="font-mono"
+          value={value}
+          onChange={(e) => setValue(e.currentTarget.value)}
+        />
+      </Row>
+      {card ? (
+        <>
+          <Row label={m.objects_field_issuing_state()} hint={m.objects_tip_issuing_state()}>
+            <Input maxLength={3} value={state} onChange={(e) => setState(e.currentTarget.value)} />
+          </Row>
+          <Row label={m.objects_field_expires_on()}>
+            <DateField
+              clearable
+              placeholder={m.common_badge_none()}
+              value={expires}
+              onChange={(e) => setExpires(e.currentTarget.value)}
+            />
+          </Row>
+        </>
+      ) : null}
+    </EditDialog>
   );
 }
 
@@ -204,16 +181,7 @@ export function DriverIdents({
           onClick={() => setAdding(true)}
         />
       ) : null}
-      {adding ? (
-        <NewIdent
-          path={path}
-          onClose={() => setAdding(false)}
-          onMade={() => {
-            setAdding(false);
-            onChanged();
-          }}
-        />
-      ) : null}
+      {adding ? <NewIdent path={path} onClose={() => setAdding(false)} onMade={onChanged} /> : null}
     </RowGroup>
   );
 }
