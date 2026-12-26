@@ -306,7 +306,7 @@ function ReportBody({
                 />
               ) : !fresh && scheduleOpen ? (
                 <div className="h-full overflow-y-auto rounded-md border border-border bg-card p-4">
-                  <Schedules reportId={id} me={me} />
+                  <Schedules reportId={id} me={me} onClose={openSchedule} />
                 </div>
               ) : null
             }

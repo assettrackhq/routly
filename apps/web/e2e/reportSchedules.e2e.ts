@@ -95,8 +95,12 @@ for (const width of [1280, 375] as const) {
     test('creates, edits, pauses, resumes and deletes a schedule', async ({ page }, info) => {
       const report = await prepare(page, `Schedule cadence ${width}`);
       await open(page, report, width);
-      await page.getByRole('button', { name: 'Settings', exact: true }).click();
-      await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+      if (width === 375) {
+        await page.getByRole('button', { name: 'Close', exact: true }).click();
+      } else {
+        await page.getByRole('button', { name: 'Settings', exact: true }).click();
+        await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+      }
       await expect(page.getByTestId('report-schedules')).toBeHidden();
       expect(page.url()).not.toContain('schedule=');
       await page.getByRole('button', { name: 'Settings', exact: true }).click();

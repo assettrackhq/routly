@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, ReportSchedule, ReportScheduleBody, ReportScheduleRun } from '@/api';
-import { Button } from '@/components/ui/button';
+import { Button, CloseButton } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/modal';
 import { m } from '@/paraglide/messages.js';
 import { ReportScheduleHistory } from './History';
@@ -161,6 +161,16 @@ describe('Schedules', () => {
       enabled: true,
     });
     await act(async () => resumed.unmount());
+  });
+
+  it('lets a phone close its full-screen schedule pane', async () => {
+    const onClose = vi.fn();
+    const root = await render(createElement(Schedules, { reportId: 'report', me, onClose }));
+    const close = root.root.findByType(CloseButton);
+    expect(close.props.className).toBe('lg:hidden');
+    await act(async () => close.props.onClose());
+    expect(onClose).toHaveBeenCalledOnce();
+    await act(async () => root.unmount());
   });
 
   it('deletes the selected schedule only after the delete confirmation', async () => {

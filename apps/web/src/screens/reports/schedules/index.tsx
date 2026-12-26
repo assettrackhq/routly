@@ -12,7 +12,7 @@ import {
   useLoad,
   useSend,
 } from '@/api';
-import { Button } from '@/components/ui/button';
+import { Button, CloseButton } from '@/components/ui/button';
 import { FailedState, Skeletons } from '@/components/ui/feedback';
 import { Confirm } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
@@ -32,7 +32,15 @@ function Detail({ label, children }: { label: string; children: React.ReactNode 
   );
 }
 
-export function Schedules({ reportId, me }: { reportId: string; me: Me }) {
+export function Schedules({
+  reportId,
+  me,
+  onClose,
+}: {
+  reportId: string;
+  me: Me;
+  onClose?: () => void;
+}) {
   const path = `/reports/saved/${reportId}/schedule`;
   const saved = useLoad<ScheduleAnswer>(path, undefined, undefined, async (requestPath) => {
     try {
@@ -96,8 +104,9 @@ export function Schedules({ reportId, me }: { reportId: string; me: Me }) {
   };
   return (
     <div className="grid gap-5 border-t border-border pt-5" data-testid="report-schedules">
-      <div>
+      <div className="flex items-center justify-between gap-2">
         <h3 className="text-heading font-medium">{m.report_schedule_title_schedules()}</h3>
+        {onClose ? <CloseButton className="lg:hidden" onClose={onClose} /> : null}
       </div>
       {schedule && !editing ? (
         <section data-testid="schedule-summary">
