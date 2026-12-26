@@ -1,45 +1,126 @@
-// What a unit is called stays separate from its camera preferences, whose save answers stay visible.
+// A unit's settings: identity and map appearance, trip detection, camera preferences and the
+// read-only connection log. Only changed fields travel; a revoked writer keeps every draft visible.
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { accessDecision, useAccess } from '@/api/access';
 import { useLoad, useSend } from '@/api/hooks';
-import type { Unit } from '@/api/schema';
+import type { TripSettings as TripSettingKey, Unit, UnitPatch } from '@/api/schema';
 import { feel } from '@/lib/feel';
-import { useBack } from '@/navigation/back';
+import { useUnsavedChanges } from '@/navigation/unsaved';
 import { CameraSettings } from '@/settings/CameraSettings';
-import { Busy, Button, Group, ListRow, Missing, Page, Refusal, RowField } from '@/ui';
+import { ConnectionSettings } from '@/settings/ConnectionSettings';
+import { GeneralSettings } from '@/settings/GeneralSettings';
+import {
+  applyUnitAnswer,
+  type GeneralDraft,
+  generalDraft,
+  mergeGeneralDraft,
+  mergeTripDraft,
+  pendingAfterRead,
+  settingsDirty,
+  TRIP_NUMBER_FIELDS,
+  type TripDraft,
+  tripDraft,
+  tripDraftAfterPatch,
+  unitPatchBody,
+} from '@/settings/generalDraft';
+import { TripSettings } from '@/settings/TripSettings';
+import { ask, Busy, Button, Missing, Page, Refusal } from '@/ui';
 
-function Form({
+function UnitSettingsForm({
   unit,
   canWrite,
   draftMounted,
   accessError,
   retryAccess,
+  reloadUnit,
 }: {
   unit: Unit;
   canWrite: boolean;
   draftMounted: boolean;
   accessError: string | null;
   retryAccess: () => void;
+  reloadUnit: () => void;
 }) {
   const save = useSend('patch', '/v1/vehicles/{id}');
-  const [name, setName] = useState(unit.name);
-  const [plate, setPlate] = useState(unit.plate ?? '');
-  const [vin, setVin] = useState(unit.vin ?? '');
+  const [base, setBase] = useState(unit);
+  const [general, setGeneral] = useState<GeneralDraft>(() => generalDraft(unit));
+  const [trip, setTrip] = useState<TripDraft>(() => tripDraft(unit));
+  const [localError, setLocalError] = useState<string | null>(null);
   const writable = useRef(canWrite);
+  const sending = useRef(false);
   // Detached callbacks must see the failure before any detached event can use the draft.
   writable.current = canWrite;
-  const back = useBack('/');
+  const baseRef = useRef(base);
+  baseRef.current = base;
+  const tripRef = useRef(trip);
+  tripRef.current = trip;
+  // Accepted clears keep their stale baseline unknown until the fresh unit read answers; editing
+  // the field does not forget that the baseline is stale.
+  const awaiting = useRef(new Set<keyof TripSettingKey>());
+  const dirty = settingsDirty(base, general, trip, awaiting.current);
+  const seen = useRef(unit);
+  useUnsavedChanges(dirty);
+
+  // A fresh server read fills accepted clears and untouched fields without discarding another
+  // dirty draft; only still-blank clears resolve, while explicit post-clear values stay pending.
+  useEffect(() => {
+    if (unit === seen.current) return;
+    seen.current = unit;
+    const previous = baseRef.current;
+    const pending = new Set(awaiting.current);
+    awaiting.current = pendingAfterRead(pending, tripRef.current);
+    setBase(unit);
+    setGeneral((held) => mergeGeneralDraft(previous, held, unit));
+    setTrip((held) => mergeTripDraft(previous, held, unit, pending));
+  }, [unit]);
+
+  const submit = async (body: UnitPatch) => {
+    if (!writable.current || sending.current) return;
+    sending.current = true;
+    try {
+      const answer = await save.send({ params: { id: base.id }, body });
+      if (answer === null) return feel.refused();
+      const tripPatch = body.trip ?? {};
+      if (tripPatch.detection === null) awaiting.current.add('detection');
+      else if (tripPatch.detection !== undefined) awaiting.current.delete('detection');
+      for (const { key } of TRIP_NUMBER_FIELDS) {
+        if (tripPatch[key] === null) awaiting.current.add(key);
+        else if (tripPatch[key] !== undefined) awaiting.current.delete(key);
+      }
+      const next = applyUnitAnswer(base, answer, tripPatch);
+      setBase(next);
+      setGeneral(generalDraft(next));
+      setTrip(tripDraftAfterPatch(next, tripPatch, awaiting.current));
+      setLocalError(null);
+      feel.done();
+      reloadUnit();
+    } finally {
+      sending.current = false;
+    }
+  };
 
   const done = async () => {
-    if (!writable.current) return;
-    const went = await save.send({
-      params: { id: unit.id },
-      body: { name: name.trim(), plate: plate.trim(), vin: vin.trim() },
-    });
-    if (went === null) return feel.refused();
-    feel.done();
-    back();
+    if (!writable.current || sending.current) return;
+    const checked = unitPatchBody(base, general, trip, awaiting.current);
+    if (checked.error) {
+      setLocalError(checked.error);
+      return;
+    }
+    setLocalError(null);
+    if (Object.keys(checked.body).length === 0) return;
+    if (checked.body.ident !== undefined) {
+      ask(
+        'Change the device ID?',
+        [{ label: 'Change device ID' }],
+        (at) => {
+          if (at === 0) void submit(checked.body);
+        },
+        'History stays with this unit when its device ID changes.',
+      );
+      return;
+    }
+    await submit(checked.body);
   };
 
   return (
@@ -52,52 +133,33 @@ function Form({
                   label="Save"
                   kind="plain"
                   busy={save.busy}
-                  disabled={!name.trim()}
+                  disabled={!dirty || !general.name.trim()}
                   onPress={() => void done()}
                 />
               )
             : undefined,
         }}
       />
-      <Group>
-        {canWrite || draftMounted ? (
-          <>
-            <RowField
-              label="Name"
-              value={name}
-              onChangeText={(next) => {
-                if (writable.current) setName(next);
-              }}
-              autoCapitalize="words"
-            />
-            <RowField
-              label="Plate"
-              value={plate}
-              onChangeText={(next) => {
-                if (writable.current) setPlate(next);
-              }}
-              autoCapitalize="characters"
-            />
-            <RowField
-              label="VIN"
-              value={vin}
-              onChangeText={(next) => {
-                if (writable.current) setVin(next);
-              }}
-              autoCapitalize="characters"
-            />
-          </>
-        ) : (
-          <>
-            <ListRow title="Name" value={unit.name} chevron={false} />
-            <ListRow title="Plate" value={unit.plate || 'None'} chevron={false} />
-            <ListRow title="VIN" value={unit.vin || 'None'} chevron={false} />
-          </>
-        )}
-      </Group>
-      <Refusal inset>{accessError ?? save.error}</Refusal>
+      <GeneralSettings
+        unit={base}
+        draft={general}
+        onChange={setGeneral}
+        canWrite={canWrite}
+        draftMounted={draftMounted}
+        busy={save.busy}
+      />
+      <TripSettings
+        unit={base}
+        draft={trip}
+        onChange={setTrip}
+        canWrite={canWrite}
+        draftMounted={draftMounted}
+        busy={save.busy}
+      />
+      <Refusal inset>{localError ?? save.error ?? accessError}</Refusal>
       {accessError ? <Button label="Try again" kind="plain" onPress={retryAccess} /> : null}
-      <CameraSettings unit={unit} canWrite={canWrite} draftMounted={draftMounted} />
+      <CameraSettings unit={base} canWrite={canWrite} draftMounted={draftMounted} />
+      <ConnectionSettings unit={base} />
     </Page>
   );
 }
@@ -114,17 +176,22 @@ function SettingsForm({
   retryAccess: () => void;
 }) {
   const { id } = useLocalSearchParams<{ id: string }>();
-  // Read once, not polled: the form's fields are seeded from this answer when it mounts.
-  const { data: unit, error, loading } = useLoad('/v1/vehicles/{id}', { params: { id } });
+  const {
+    data: unit,
+    error,
+    loading,
+    reload: reloadUnit,
+  } = useLoad('/v1/vehicles/{id}', { params: { id } });
   if (loading) return <Busy label="Asking the install for this unit…" />;
   if (!unit) return <Missing>{error ?? 'This unit is not on the install.'}</Missing>;
   return (
-    <Form
+    <UnitSettingsForm
       unit={unit}
       canWrite={canWrite}
       draftMounted={draftMounted}
       accessError={accessError}
       retryAccess={retryAccess}
+      reloadUnit={reloadUnit}
     />
   );
 }
@@ -135,7 +202,7 @@ export default function Settings() {
   const [opened, setOpened] = useState(decision.state === 'ready');
   if (!opened) {
     if (decision.state === 'loading') return <Busy label="Reading your access…" />;
-    // A denied action removes editing, not the unit's readable camera preferences and health.
+    // A denied action removes editing, not the unit's readable settings and connection data.
     if (decision.state === 'unavailable') {
       return (
         <Page>

@@ -2,7 +2,7 @@
 // Map or table, the same filters and the same selection, all of it kept in the URL so a view is a link.
 
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Me, Media, SensorSeries, TrackPoint, Units, Zones } from '@/api';
+import type { Me, Media, SensorSeries, TrackPoint, Unit, Units, Zones } from '@/api';
 import { useLoad } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
 import { useEventClock } from '@/components/domain/event';
@@ -15,14 +15,16 @@ import { Dot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { Segmented } from '@/components/ui/tabs';
-import { CAMERAS, camerasToLook, hasCamera } from '@/domain/camera';
+import { hasCamera } from '@/domain/camera';
 import { useDay } from '@/domain/period';
 import { forgetReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
 import { useCardChips } from './monitoring/chips';
 import { useCovered } from './monitoring/covered';
 import { DockPane, useDock } from './monitoring/dock';
+import { useGrouping } from './monitoring/grouping';
 import { HotspotPane, useHotspots } from './monitoring/hotspots';
+import { ListMenu } from './monitoring/ListMenu';
 import { LiveView } from './monitoring/live';
 import { useMoment } from './monitoring/moment';
 import { NO_TRACK, useMapOverlay } from './monitoring/overlay';
@@ -30,13 +32,13 @@ import { UnitPanels } from './monitoring/Panels';
 import { PlaybackView } from './monitoring/replay';
 import { UnitList } from './monitoring/UnitList';
 import { CLOSE_MODULE, useEscapeStack, useMonitoringUrl, useUnitUrl } from './monitoring/url';
-import { StateMenu, unitsTitle } from './monitoring/Worklist';
 
 const NO_MARKS: Mark[] = [];
+const NO_UNITS: Unit[] = [];
 
 export function Monitoring({ me }: { me: Me }) {
   const address = useMonitoringUrl();
-  const { view, status, unitId, sensorKeys, set } = address;
+  const { view, unitId, sensorKeys, set } = address;
   const recs = useRecordings();
   const [sensorTrack, setSensorTrack] = useState<TrackPoint[]>(NO_TRACK);
   const [cursor, setCursor] = useState<{ lat: number; lon: number } | null>(null);
@@ -57,21 +59,18 @@ export function Monitoring({ me }: { me: Me }) {
   const zones = useLoad<Zones>('/zones').data?.zones;
   const units = data?.vehicles ?? null;
 
-  const looking = useMemo(() => camerasToLook(units ?? []), [units]);
-  const shown = useMemo(
-    () =>
-      status === CAMERAS
-        ? looking
-        : (units ?? []).filter((unit) => status === 'all' || unit.status === status),
-    [status, looking, units],
-  );
-  const title = unitsTitle(status, looking.length);
+  const list = useGrouping(units, address.groupId);
+  const { shown } = list;
+  const title = list.picked?.name ?? m.common_term_units();
   const [badging, setBadging] = useState(false);
-  const stateMenu = (
-    <StateMenu
-      status={status}
-      cameras={looking.length}
-      onStatus={(value) => set({ status: value === 'all' ? null : value }, true)}
+  const menu = (listed: Unit[]) => (
+    <ListMenu
+      units={listed}
+      groups={list.groups}
+      groupId={list.picked?.id ?? null}
+      onGroup={(id) => set({ group: id }, true)}
+      grouped={list.grouped}
+      onGrouped={list.setGrouped}
       onBadges={view === 'map' ? () => setBadging(true) : undefined}
     />
   );
@@ -173,10 +172,10 @@ export function Monitoring({ me }: { me: Me }) {
           />
         }
       />
-      {unitsError ? (
+      {unitsError || list.error ? (
         <div className="flex items-center gap-2 border-b border-border px-4 py-2">
-          <Problem error={unitsError} />
-          <Button variant="outline" size="sm" onClick={reloadUnits}>
+          <Problem error={unitsError ?? list.error} />
+          <Button variant="outline" size="sm" onClick={unitsError ? reloadUnits : list.reload}>
             {m.common_button_try_again()}
           </Button>
         </div>
@@ -187,17 +186,18 @@ export function Monitoring({ me }: { me: Me }) {
         ) : view === 'live' ? (
           <LiveView
             me={me}
-            units={units ? shown : null}
+            units={shown}
+            groups={list.split}
             fleet={units}
             asked={chosen && hasCamera(chosen) ? chosen.id : null}
             title={title}
-            menu={stateMenu}
+            menu={menu}
             zones={zones}
           />
         ) : (
           <>
             <FleetMap
-              units={shown}
+              units={shown ?? NO_UNITS}
               selectedId={unitId}
               onSelect={select}
               track={track}
@@ -223,9 +223,9 @@ export function Monitoring({ me }: { me: Me }) {
                     onSensor={openSensor}
                     className={className}
                     title={title}
-                    menu={stateMenu}
-                    health={status === CAMERAS}
-                    units={units ? shown : null}
+                    menu={menu(units ?? NO_UNITS)}
+                    groups={list.split}
+                    units={shown}
                     error={unitsError}
                     onRetry={reloadUnits}
                     chosen={unitId}

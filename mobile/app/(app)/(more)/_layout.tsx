@@ -13,6 +13,12 @@ export default function MoreStack() {
       <Stack.Screen name="more/index" options={{ title: 'More', headerLargeTitle: true }} />
       <Stack.Screen name="more/zones" options={{ title: 'Zones', headerLeft: back }} />
       <Stack.Screen name="more/zone/[id]" options={{ title: 'Zone', headerLeft: back }} />
+      <Stack.Screen name="more/unit-groups" options={{ title: 'Unit groups', headerLeft: back }} />
+      <Stack.Screen
+        name="more/unit-group/[id]"
+        options={{ title: 'Unit group', headerLeft: back }}
+      />
+      <Stack.Screen name="more/unit-import" options={{ title: 'Import units', headerLeft: back }} />
       <Stack.Screen name="more/drivers" options={{ title: 'Drivers', headerLeft: back }} />
       <Stack.Screen name="more/alert-rules" options={{ title: 'Alert rules', headerLeft: back }} />
       <Stack.Screen
@@ -32,6 +38,10 @@ export default function MoreStack() {
       <Stack.Screen name="more/help" options={{ title: 'Help & About', headerLeft: back }} />
       <Stack.Screen name="more/about" options={{ title: 'Legal notice', headerLeft: back }} />
       <Stack.Screen name="more/tacho" options={{ title: 'Tachograph', headerLeft: back }} />
+      <Stack.Screen
+        name="more/tacho-due/[subject]/[id]"
+        options={{ title: 'Download due', headerLeft: back }}
+      />
       <Stack.Screen name="more/reports" options={{ title: 'Reports', headerLeft: back }} />
       <Stack.Screen name="more/report/[id]" options={{ title: 'Report', headerLeft: back }} />
       <Stack.Screen name="more/dashboards" options={{ title: 'Dashboards', headerLeft: back }} />

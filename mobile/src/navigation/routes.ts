@@ -59,6 +59,21 @@ export const ROUTES = {
     parameters: ['id'],
   },
   zones: { pathname: '/more/zones', file: '(app)/(more)/more/zones.tsx', parameters: [] },
+  unitGroups: {
+    pathname: '/more/unit-groups',
+    file: '(app)/(more)/more/unit-groups.tsx',
+    parameters: [],
+  },
+  unitGroup: {
+    pathname: '/more/unit-group/[id]',
+    file: '(app)/(more)/more/unit-group/[id].tsx',
+    parameters: ['id'],
+  },
+  unitImport: {
+    pathname: '/more/unit-import',
+    file: '(app)/(more)/more/unit-import.tsx',
+    parameters: [],
+  },
   zone: {
     pathname: '/more/zone/[id]',
     file: '(app)/(more)/more/zone/[id].tsx',
@@ -114,6 +129,11 @@ export const ROUTES = {
     file: '(app)/(more)/more/tacho.tsx',
     parameters: [],
   },
+  tachoDue: {
+    pathname: '/more/tacho-due/[subject]/[id]',
+    file: '(app)/(more)/more/tacho-due/[subject]/[id].tsx',
+    parameters: ['subject', 'id'],
+  },
   reports: { pathname: '/more/reports', file: '(app)/(more)/more/reports.tsx', parameters: [] },
   report: {
     pathname: '/more/report/[id]',
@@ -163,6 +183,9 @@ export interface RouteParams {
   firings: None;
   media: { id: string };
   zones: None;
+  unitGroups: None;
+  unitGroup: { id: string };
+  unitImport: None;
   zone: { id: string };
   drivers: None;
   alertRules: None;
@@ -178,6 +201,7 @@ export interface RouteParams {
   help: None;
   about: None;
   tachograph: None;
+  tachoDue: { subject: string; id: string };
   reports: None;
   report: { id: string };
   dashboards: None;

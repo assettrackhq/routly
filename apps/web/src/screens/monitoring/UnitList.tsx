@@ -20,10 +20,11 @@ export function UnitList({ editing, onEditing, onSensor, ...list }: Props) {
     () => data && new Map(data.units.map((one) => [one.unitId, one.sensors])),
     [data],
   );
+  const chips = useMemo(() => chosenChips(keys, offer), [keys, offer]);
   return (
     <Worklist
       {...list}
-      lines={{ chips: chosenChips(keys, offer), readings, error, onSensor }}
+      lines={{ chips, readings, error, onSensor }}
       above={
         editing ? (
           <BadgeEditor

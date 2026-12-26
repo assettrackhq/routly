@@ -4,6 +4,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { OAUTH_SCOPES } from '@routly/contract';
 import { expect, it } from 'vitest';
 
 const store = mkdtempSync(join(tmpdir(), 'routly-'));
@@ -439,11 +440,11 @@ it('publishes what a key may carry, and points a caller without one at it', asyn
       scopes_supported: string[];
       authorization_servers?: unknown;
     };
-    expect(doc.scopes_supported).toEqual([...KEY_ACTIONS]);
+    expect(doc.scopes_supported).toEqual([...OAUTH_SCOPES]);
     expect(doc.resource).toContain('/v1/mcp');
-    /// There is no authorization server to name: this install mints its own keys, and a client
-    /// that found a server here would start a flow nothing answers.
-    expect(doc.authorization_servers).toBeUndefined();
+    /// The authorization server named is this install itself, so a chat app knows where to send
+    /// the person; the metadata document at that address names the endpoints.
+    expect(doc.authorization_servers).toEqual([new URL(doc.resource).origin]);
   }
 
   const challenged = await app.request('/v1/mcp');

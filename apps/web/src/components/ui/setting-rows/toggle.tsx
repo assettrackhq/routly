@@ -63,11 +63,14 @@ export function SegmentRow<T extends string>({
     <fieldset
       aria-label={label}
       disabled={disabled}
-      className={cn(useRowClass(false), 'min-w-0 disabled:opacity-50')}
+      className={cn(
+        useRowClass(false),
+        'h-auto min-h-row min-w-0 flex-wrap py-1 pointer-coarse:h-auto pointer-coarse:min-h-11 disabled:opacity-50',
+      )}
     >
       <Head icon={icon} label={label} />
       <Segmented
-        className="ml-auto h-control-sm"
+        className="ml-auto h-control-sm shrink-0"
         value={value}
         onChange={onChange}
         options={options}
