@@ -188,9 +188,10 @@ test('the names the ruleset requires, and the mobile ones, are reported', () => 
   });
   const servers = [1, 2, 3, 4].map((shard) => `server (${shard})`);
   const required = ['check', 'web', ...servers, 'commits', 'gateway', 'e2e'];
-  for (const name of [...required, 'Mobile / Linux', 'Mobile / iOS', 'Mobile']) {
+  for (const name of [...required, 'Mobile / Linux', 'Mobile']) {
     assert.equal(names.filter((one) => one === name).length, 1, name);
   }
+  assert.equal(names.includes('Mobile / iOS'), false);
   assert.equal(jobs.server.name, undefined);
 });
 
@@ -274,25 +275,6 @@ test('the mobile job installs clean and runs every gate on exact versions', () =
   }
 });
 
-test('the signed native fixture ships production JavaScript without development support', () => {
-  const build = jobs['mobile-ios'].steps.find((step) =>
-    step.run?.includes('xcodebuild -workspace'),
-  ).run;
-  assert.match(build, /-configuration Release/);
-  assert.match(build, /Release-iphonesimulator/);
-  assert.match(build, /test -s "\$app\/main.jsbundle"/);
-  assert.match(build, /codesign --verify --strict/);
-  assert.match(build, /node mobile\/ci\/ios-entitlements.mjs/);
-  const flow = jobs['mobile-ios'].steps.find((step) =>
-    step.run?.includes('node mobile/ci/assert-evidence.mjs'),
-  ).run;
-  assert.doesNotMatch(flow, /expo start|entry.bundle|dev=true/);
-});
-
-test('a cold Release cannot time out before the native navigation evidence', () => {
-  assert.equal(jobs['mobile-ios']['timeout-minutes'], 90);
-});
-
 test('hosted navigation restores its persisted session before opening the tabs', () => {
   const flow = loadAll(readFileSync(join(root, 'mobile/ci/navigation.yaml'), 'utf8')).at(-1);
   assert.deepEqual(flow[0], { launchApp: { clearState: true } });
@@ -318,60 +300,54 @@ test('hosted navigation finds the current passage action below the first viewpor
   assert.equal(flow[scroll + 1].extendedWaitUntil.visible, 'Find passages');
 });
 
-test('hosted navigation cannot fetch a basemap', () => {
-  assert.equal(jobs['mobile-ios'].env.EXPO_PUBLIC_HOSTED_MAP_OFFLINE, 'true');
+test('no macOS runner is requested by any job', () => {
+  for (const [id, job] of Object.entries(jobs)) {
+    assert.doesNotMatch(job['runs-on'] ?? '', /^macos-/, id);
+  }
+  assert.equal(jobs['mobile-ios'], undefined);
 });
 
-test('Linux decides whether either mobile host needs to start', () => {
+test('Linux decides whether the mobile host needs to start', () => {
   assert.equal(jobs['mobile-scope']['runs-on'], 'ubuntu-latest');
   assert.equal(jobs['mobile-scope'].outputs.mobile, `\${{ steps.scope.outputs.mobile }}`);
-  for (const id of ['mobile-linux', 'mobile-ios']) {
-    const job = jobs[id];
-    assert.deepEqual(job.needs, ['mobile-scope'], id);
-    assert.equal(
-      job.steps.some((step) => step.uses === './.github/actions/scope'),
-      false,
-      id,
-    );
-    for (const selected of ['true', 'false', undefined]) {
-      const context = { needs: { 'mobile-scope': { outputs: { mobile: selected } } } };
-      assert.equal(evaluate(job.if, context), selected === 'true', `${id}: ${selected}`);
-    }
-    for (const step of job.steps) assert.doesNotMatch(step.if ?? '', /steps\.scope/);
+  const job = jobs['mobile-linux'];
+  assert.deepEqual(job.needs, ['mobile-scope']);
+  assert.equal(
+    job.steps.some((step) => step.uses === './.github/actions/scope'),
+    false,
+  );
+  for (const selected of ['true', 'false', undefined]) {
+    const context = { needs: { 'mobile-scope': { outputs: { mobile: selected } } } };
+    assert.equal(evaluate(job.if, context), selected === 'true', selected);
   }
+  for (const step of job.steps) assert.doesNotMatch(step.if ?? '', /steps\.scope/);
 });
 
 test('the mobile verdict passes only a selected run or an intended skip', () => {
   const { needs, if: when, steps } = jobs.mobile;
-  assert.deepEqual(needs, ['mobile-scope', 'mobile-linux', 'mobile-ios']);
+  assert.deepEqual(needs, ['mobile-scope', 'mobile-linux']);
   assert.match(when, /^always\(\) && /);
   assert.equal(steps.length, 1);
   assert.equal(steps[0].env.SCOPE, `\${{ needs.mobile-scope.result }}`);
   assert.equal(steps[0].env.LINUX, `\${{ needs.mobile-linux.result }}`);
-  assert.equal(steps[0].env.IOS, `\${{ needs.mobile-ios.result }}`);
   assert.equal(steps[0].env.SELECTED, `\${{ needs.mobile-scope.outputs.mobile }}`);
+  assert.equal(steps[0].env.IOS, undefined);
   const verdict = (scope, results) => {
-    const [scopeResult, linux, ios] = results.split(' ');
-    return (
-      run(steps[0].run, { SELECTED: scope, SCOPE: scopeResult, LINUX: linux, IOS: ios }).status ===
-      0
-    );
+    const [scopeResult, linux] = results.split(' ');
+    return run(steps[0].run, { SELECTED: scope, SCOPE: scopeResult, LINUX: linux }).status === 0;
   };
-  assert.equal(verdict('true', 'success success success'), true);
-  assert.equal(verdict('false', 'success skipped skipped'), true);
+  assert.equal(verdict('true', 'success success'), true);
+  assert.equal(verdict('false', 'success skipped'), true);
   for (const bad of ['failure', 'cancelled']) {
     for (const selected of ['true', 'false', '']) {
-      assert.equal(verdict(selected, `${bad} skipped skipped`), false, `${selected}: ${bad}`);
+      assert.equal(verdict(selected, `${bad} skipped`), false, `${selected}: ${bad}`);
     }
   }
   for (const [selected, results] of [
-    ['true', 'success success skipped'],
-    ['true', 'success skipped success'],
-    ['false', 'success success success'],
-    ['false', 'success success skipped'],
-    ['false', 'success skipped success'],
-    ['', 'success skipped skipped'],
-    ['unknown', 'success skipped skipped'],
+    ['true', 'success skipped'],
+    ['false', 'success success'],
+    ['', 'success skipped'],
+    ['unknown', 'success skipped'],
   ]) {
     assert.equal(verdict(selected, results), false, `${selected}: ${results}`);
   }
