@@ -48,6 +48,7 @@ const Settings = lazy(() => chunk.settings().then((m) => ({ default: m.SettingsR
 const UnitScreen = lazy(() => chunk.unit().then((m) => ({ default: m.UnitScreen })));
 const Library = lazy(() => chunk.library().then((m) => ({ default: m.Library })));
 const Device = lazy(() => chunk.device().then((m) => ({ default: m.DevicePage })));
+const OAuthConsent = lazy(() => chunk.oauth().then((m) => ({ default: m.OAuthConsentPage })));
 
 export function App() {
   return (
@@ -66,6 +67,8 @@ export function App() {
           <Route path="/dashboards/:id/print" element={<PrintScreen />} />
           {/* Where `routly login` points: a door of its own that asks for a session itself. */}
           <Route path="/device" element={<Device />} />
+          {/* Where a chat app sends a person to approve the connection: a door of its own too. */}
+          <Route path="/oauth/authorize" element={<OAuthConsent />} />
           <Route path="*" element={<Console />} />
         </Routes>
       </Suspense>

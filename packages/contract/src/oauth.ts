@@ -35,39 +35,50 @@ export type AuthorizationServer = z.infer<typeof authorizationServer>;
 /// missing or nonsense value is the refusal the route describes rather than a schema error. The
 /// standard parameters this install does not implement are named too: a request carrying one is
 /// refused with an OAuth error, never answered as if it had not been sent.
-export const oauthRequestQuery = z.object({
-  response_type: z.string().optional().describe('Only `code` is supported.'),
-  client_id: z.string().optional().describe('The app’s Client ID Metadata Document URL.'),
-  redirect_uri: z
-    .string()
-    .optional()
-    .describe('Must match one the document lists, character for character.'),
-  scope: z
-    .string()
-    .optional()
-    .describe('Space-separated: `read`, `write`, `offline_access`; `read` when left out.'),
-  state: z.string().optional().describe('The app’s own value, handed back on the redirect.'),
-  code_challenge: z
-    .string()
-    .optional()
-    .describe('PKCE S256: base64url SHA-256 of the verifier, 43 characters.'),
-  code_challenge_method: z
-    .string()
-    .optional()
-    .describe('Only `S256` is accepted; a missing method or `plain` is refused.'),
-  resource: z
-    .string()
-    .optional()
-    .describe('Required: this install’s MCP endpoint, `<origin>/v1/mcp`.'),
-  prompt: z
-    .string()
-    .optional()
-    .describe('Not supported: only `consent` is accepted, others refused.'),
-  response_mode: z.string().optional().describe('Not supported: only `query` is accepted.'),
-  request: z.string().optional().describe('Not supported: request objects are refused.'),
-  request_uri: z.string().optional().describe('Not supported: request objects are refused.'),
-  nonce: z.string().optional().describe('Not supported: this is OAuth, not OpenID Connect.'),
-});
+export const OAUTH_REQUEST_PARAMS = [
+  'response_type',
+  'client_id',
+  'redirect_uri',
+  'scope',
+  'state',
+  'code_challenge',
+  'code_challenge_method',
+  'resource',
+  'prompt',
+  'response_mode',
+  'request',
+  'request_uri',
+  'nonce',
+] as const;
+export type OAuthRequestParam = (typeof OAUTH_REQUEST_PARAMS)[number];
+
+/// What each parameter is, for the schema and the generated OpenAPI document.
+const OAUTH_REQUEST_ABOUT: Record<OAuthRequestParam, string> = {
+  response_type: 'Only `code` is supported.',
+  client_id: 'The app’s Client ID Metadata Document URL.',
+  redirect_uri: 'Must match one the document lists, character for character.',
+  scope: 'Space-separated: `read`, `write`, `offline_access`; `read` when left out.',
+  state: 'The app’s own value, handed back on the redirect.',
+  code_challenge: 'PKCE S256: base64url SHA-256 of the verifier, 43 characters.',
+  code_challenge_method: 'Only `S256` is accepted; a missing method or `plain` is refused.',
+  resource: 'Required: this install’s MCP endpoint, `<origin>/v1/mcp`.',
+  prompt: 'Not supported: only `consent` is accepted, others refused.',
+  response_mode: 'Not supported: only `query` is accepted.',
+  request: 'Not supported: request objects are refused.',
+  request_uri: 'Not supported: request objects are refused.',
+  nonce: 'Not supported: this is OAuth, not OpenID Connect.',
+};
+
+/// Built from the names above, so the schema, the server's query reader and the pending request's
+/// reader cannot drift apart on a parameter name.
+export const oauthRequestQuery = z.object(
+  Object.fromEntries(
+    OAUTH_REQUEST_PARAMS.map((key) => [
+      key,
+      z.string().optional().describe(OAUTH_REQUEST_ABOUT[key]),
+    ]),
+  ) as Record<OAuthRequestParam, z.ZodOptional<z.ZodString>>,
+);
 
 /// What the consent page shows for one authorization request. `pending` names the server-side
 /// request the person answers; `redirect` is set instead when the request was refused in a way the

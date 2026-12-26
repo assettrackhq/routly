@@ -1,7 +1,7 @@
 // The browser's half of OAuth: a signed-in person is shown what an app asks for at the consent
 // page, then the app is sent back with a code or the refusal. The code is exchanged at the token
 // endpoint, which is a later route; nothing here hands out an access token.
-import { type OAuthAccess, oauthConsentDecision } from '@routly/contract';
+import { OAUTH_REQUEST_PARAMS, type OAuthAccess, oauthConsentDecision } from '@routly/contract';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import {
@@ -18,29 +18,15 @@ const NO_ORIGIN = 'this install cannot name its public address: set FS_PUBLIC_UR
 const SUPPORT = { error: 'a support session cannot connect apps' };
 const SPENT = { error: 'no such request: it may have expired or been used' };
 
-/// Every parameter the authorization endpoint reads, including the standard ones this install
-/// refuses rather than ignores. A parameter sent twice is ambiguous — two `redirect_uri`s would let
-/// one side trust one value and the browser see another — so it is refused before anything is read.
-const PARAMS = [
-  'response_type',
-  'client_id',
-  'redirect_uri',
-  'scope',
-  'state',
-  'code_challenge',
-  'code_challenge_method',
-  'resource',
-  'prompt',
-  'response_mode',
-  'request',
-  'request_uri',
-  'nonce',
-] as const;
-
-/** The query string as the authorisation request, or the sentence naming a repeated parameter. */
+/**
+ * The query string as the authorisation request, or the sentence naming a repeated parameter. A
+ * parameter sent twice is ambiguous — two `redirect_uri`s would let one side trust one value and
+ * the browser see another — so it is refused before anything is read. The names are the contract's,
+ * including the standard ones this install refuses rather than ignores.
+ */
 function requestParams(c: Context<Vars>): AuthorizeParams | { error: string } {
   const params: AuthorizeParams = {};
-  for (const key of PARAMS) {
+  for (const key of OAUTH_REQUEST_PARAMS) {
     const all = c.req.queries(key);
     if (!all || all.length === 0) continue;
     if (all.length > 1) return { error: `${key} was sent more than once` };

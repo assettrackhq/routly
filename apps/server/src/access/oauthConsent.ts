@@ -4,7 +4,7 @@
 // creates the grant and its short-lived code. A request the app must hear about is refused through
 // its redirect URI; only a client or redirect URI this install cannot trust gets a bare refusal.
 import { randomBytes } from 'node:crypto';
-import { OAUTH_SCOPES, type OAuthAccess } from '@routly/contract';
+import { OAUTH_SCOPES, type OAuthAccess, type OAuthRequestParam } from '@routly/contract';
 import { eq, lt } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';
@@ -15,22 +15,8 @@ import { resolveOAuthClient } from './oauthClient.js';
 import { createGrant } from './oauthGrant.js';
 import { issueAuthorizationCode } from './oauthToken.js';
 
-/** The authorisation request's parameters, straight off the query string. */
-export interface AuthorizeParams {
-  response_type?: string;
-  client_id?: string;
-  redirect_uri?: string;
-  scope?: string;
-  state?: string;
-  code_challenge?: string;
-  code_challenge_method?: string;
-  resource?: string;
-  prompt?: string;
-  response_mode?: string;
-  request?: string;
-  request_uri?: string;
-  nonce?: string;
-}
+/** The authorisation request's parameters, straight off the query string; the names are the contract's. */
+export type AuthorizeParams = Partial<Record<OAuthRequestParam, string>>;
 
 /** The app as the consent page names it: its metadata name and the host of its `client_id`. */
 export interface ClientView {

@@ -116,3 +116,11 @@ it('has words for sign-in, sign-out, preference changes and email change request
   expect(actionLabel('users.notifying')).toBe('Notifications changed');
   expect(actionLabel('users.email.request')).toBe('Sign-in email change requested');
 });
+
+it('names a connection by the app rather than its client URL or grant id', () => {
+  const app = { app: 'Example Chat', clientId: 'https://chat.example.com/client.json' };
+  expect(targetLabel(row('oauth.deny', app.clientId, app), names)).toBe('Example Chat');
+  expect(targetLabel(row('oauth.allow', 'g1', { ...app, access: 'read' }), names)).toBe(
+    'Example Chat',
+  );
+});

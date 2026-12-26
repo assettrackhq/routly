@@ -1,0 +1,16 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "oauth_button_allow": "Allow",
+  "oauth_button_deny": "Deny",
+  "oauth_panel_connection": "Connection",
+  "oauth_select_read": "Read only",
+  "oauth_select_write": "Read and change",
+  "oauth_term_access": "Access",
+  "oauth_term_app": "App",
+  "oauth_term_domain": "Domain",
+  "oauth_text_intro": "It will act as you until you disconnect it.",
+  "oauth_text_redirecting": "Sending you back to the app…",
+  "oauth_tip_trust": "Only connect an app you trust.",
+  "oauth_title_connect": "Connect {app} to {fleet}?",
+  "oauth_title_request": "App connection"
+}
