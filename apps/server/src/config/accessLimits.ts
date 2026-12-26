@@ -20,6 +20,9 @@ export const accessLimits = {
     /// Protects the server: redirect URIs one document may list, each one a string stored in the
     /// client row. An app needs a handful; a document with more is refused.
     redirectUrisMost: num('FS_OAUTH_CLIENT_REDIRECTS_MOST', 20),
+    /// Protects the server: the longest client name kept in the client row and shown on the
+    /// consent page. An app name is a handful of words; a document claiming a book is refused.
+    nameChars: num('FS_OAUTH_CLIENT_NAME_CHARS', 120),
   },
   /// Letting a person in.
   access: {

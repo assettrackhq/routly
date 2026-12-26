@@ -4,6 +4,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { OAUTH_SCOPES } from '@routly/contract';
 import { expect, it } from 'vitest';
 
 const store = mkdtempSync(join(tmpdir(), 'routly-'));
@@ -439,7 +440,7 @@ it('publishes what a key may carry, and points a caller without one at it', asyn
       scopes_supported: string[];
       authorization_servers?: unknown;
     };
-    expect(doc.scopes_supported).toEqual(['read', 'write', 'offline_access']);
+    expect(doc.scopes_supported).toEqual([...OAUTH_SCOPES]);
     expect(doc.resource).toContain('/v1/mcp');
     /// The authorization server named is this install itself, so a chat app knows where to send
     /// the person; the metadata document at that address names the endpoints.

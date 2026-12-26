@@ -37,6 +37,18 @@ it.each([
   );
 });
 
+it('refuses a plain-http FS_PUBLIC_URL for a public host', async () => {
+  process.env.FS_PUBLIC_URL = 'http://fleet.example.com';
+  vi.resetModules();
+  await expect(import('./env.js')).rejects.toThrow(
+    'FS_PUBLIC_URL must be an https:// origin, or http:// on localhost',
+  );
+
+  process.env.FS_PUBLIC_URL = 'http://localhost:5181';
+  vi.resetModules();
+  expect((await import('./env.js')).env.publicOrigin).toBe('http://localhost:5181');
+});
+
 it('accepts an unset FS_PUBLIC_URL and keeps a set one as its origin', async () => {
   delete process.env.FS_PUBLIC_URL;
   vi.resetModules();

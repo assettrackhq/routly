@@ -32,16 +32,44 @@ const UNREADABLE = 'the metadata document could not be read';
 const TOO_LARGE = 'the metadata document is too large';
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 
+/** The response fields this module reads. A node:https IncomingMessage fits it; tests pass fakes. */
+export interface ClientResponse {
+  statusCode?: number;
+  headers: Record<string, string | string[] | number | undefined>;
+  resume(): void;
+  destroy(): void;
+  on(event: string, listener: (...args: never[]) => void): unknown;
+}
+
+export interface ClientRequestLike {
+  on(event: string, listener: (...args: never[]) => void): unknown;
+  end(): void;
+}
+
+/** One GET of a document over the wire, and the request it started, to cancel or watch. */
+export type SendRequest = (
+  url: string,
+  options: {
+    method: string;
+    headers: Record<string, string>;
+    signal: AbortSignal;
+    lookup?: unknown;
+  },
+  onResponse: (res: ClientResponse) => void,
+) => ClientRequestLike;
+
 /**
  * The one GET this module makes. A literal private host is refused before DNS is asked; a name is
  * resolved through `pinned`, which refuses any private answer and connects to the checked one, so
  * a name that flips between a public and a private address between check and connect goes nowhere.
+ * Exported so its ceilings can be tested against an injected transport; no route calls it directly.
  */
-function getDocument(
+export function fetchClientDocument(
   url: string,
   maxBytes: number,
   timeoutMs: number,
   resolve: LookupFn,
+  send: SendRequest = request as unknown as SendRequest,
 ): ReturnType<FetchDocument> {
   const literal = refusedHost(new URL(url).hostname);
   // Node skips `lookup` for an IP literal, so the name check is the only one such a URL gets.
@@ -53,13 +81,13 @@ function getDocument(
       settled = true;
       done(answer);
     };
-    const req = request(
+    const req = send(
       url,
       {
         method: 'GET',
         headers: { accept: 'application/json' },
         signal: AbortSignal.timeout(timeoutMs),
-        lookup: pinned(resolve) as never,
+        lookup: pinned(resolve),
       },
       (res) => {
         const status = res.statusCode ?? 0;
@@ -122,6 +150,8 @@ export function redirectUriProblem(uri: string): string | null {
     return 'a redirect URI is not a URL';
   }
   if (url.hash !== '') return 'a redirect URI carries a fragment';
+  if (url.username !== '' || url.password !== '') return 'a redirect URI carries credentials';
+  if (url.hostname.includes('*')) return 'a redirect URI uses a wildcard host';
   if (url.protocol === 'https:') return null;
   if (url.protocol === 'http:' && LOOPBACK.test(url.hostname)) return null;
   return 'a redirect URI must be https, or http on the loopback address';
@@ -141,6 +171,13 @@ function readDocument(body: string, clientId: string): ClientLookup {
   if (doc.client_id !== clientId) return { error: 'the metadata document names another client_id' };
   if (typeof doc.client_name !== 'string' || doc.client_name.trim() === '') {
     return { error: 'the metadata document names no client_name' };
+  }
+  if (doc.client_name.trim().length > limits.oauthClient.nameChars) {
+    return { error: 'the metadata document names too long a client_name' };
+  }
+  /// A public client: it holds no secret, so it authenticates with none.
+  if (doc.token_endpoint_auth_method !== undefined && doc.token_endpoint_auth_method !== 'none') {
+    return { error: 'the metadata document names another token_endpoint_auth_method' };
   }
   const uris = doc.redirect_uris;
   if (!Array.isArray(uris) || uris.length === 0 || !uris.every((u) => typeof u === 'string')) {
@@ -196,7 +233,7 @@ export async function resolveOAuthClient(
       },
     };
   }
-  const fetched = await (options.fetch ?? getDocument)(
+  const fetched = await (options.fetch ?? fetchClientDocument)(
     clientId,
     limits.oauthClient.bytes,
     limits.oauthClient.timeout,
