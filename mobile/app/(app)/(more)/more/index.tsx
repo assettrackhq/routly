@@ -45,6 +45,21 @@ const ENTRIES: {
     href: to('zones'),
   },
   {
+    name: 'unitGroups',
+    title: 'Unit groups',
+    subtitle: 'Members, fleet imports and the lists they cover',
+    icon: 'rectangle.3.group',
+    href: to('unitGroups'),
+  },
+  {
+    name: 'unitImport',
+    title: 'Import units',
+    subtitle: 'Preview a spreadsheet before changing the fleet',
+    icon: 'square.and.arrow.down',
+    href: to('unitImport'),
+    action: 'settings.write',
+  },
+  {
     name: 'drivers',
     title: 'Drivers',
     subtitle: 'People and the vehicles assigned to them',

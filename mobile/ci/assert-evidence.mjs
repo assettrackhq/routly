@@ -1,10 +1,11 @@
-// Validate and compose the retained record of one hosted navigation run. It is not a device or a
+// Validate and compose the retained record of one named hosted fixture run. It is not a device or a
 // visual-regression attestation: the later theme/orientation and pushed-route matrix has its own gate.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { evidence } from './evidence-mode.mjs';
 import { inspectPng } from './evidence-png.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
@@ -19,7 +20,7 @@ function file(at, wanted) {
   if (paths.length !== 1) throw new Error(`Expected exactly one ${wanted}; found ${paths.length}.`);
   return paths[0];
 }
-const flow = readFileSync(join(root, 'mobile/ci/navigation.yaml'), 'utf8');
+const flow = readFileSync(join(root, 'mobile/ci', evidence.flow), 'utf8');
 const names = [...flow.matchAll(/takeScreenshot:\s*([\w-]+)/g)].map((match) => `${match[1]}.png`);
 names.push('final-screen.png');
 const images = names.map((name) => {
@@ -39,7 +40,7 @@ if (!results.includes('<testsuite') || tests < 1 || /(?:failures|errors)="[1-9]/
   throw new Error('The retained native UI result is missing or failed.');
 }
 const journal = JSON.parse(readFileSync(join(directory, 'requests.json'), 'utf8'));
-if (journal.evidenceKind !== 'hosted-expo-development-navigation-fixture') {
+if (journal.evidenceKind !== evidence.kind) {
   throw new Error('The requests were not collected from the named fixture mode.');
 }
 if (journal.missing.length || journal.failures.length)
@@ -99,11 +100,17 @@ const source = execFileSync('git', ['status', '--porcelain'], {
 }).trim();
 if (source) throw new Error(`Evidence is only composed from a clean source checkout:\n${source}`);
 const manifest = {
-  schema: 'routly.mobile.hosted-navigation.v1',
+  schema: evidence.schema,
   commit,
-  transport: { mode: 'navigation', origin: 'http://routly-fixture.invalid', realApiServer: false },
+  transport: {
+    mode: evidence.mode,
+    origin: 'http://routly-fixture.invalid',
+    realApiServer: false,
+  },
   scope:
-    'Fleet, Events, Find, Videos and More roots, plus Tachograph due list, filters, vehicle and driver details, an empty install and the final screen; simulator only',
+    evidence.mode === 'navigation'
+      ? 'Fleet, Events, Find, Videos and More roots, plus Tachograph due list, filters, vehicle and driver details, an empty install and the final screen; simulator only'
+      : evidence.scope,
   dependencies: {
     'packages/contract/openapi.json': {
       sha256: hash(readFileSync(join(root, 'packages/contract/openapi.json'))),
@@ -114,13 +121,11 @@ const manifest = {
     'mobile/src/api/schema.ts': {
       sha256: hash(readFileSync(join(root, 'mobile/src/api/schema.ts'))),
     },
-    'mobile/src/api/navigation.fixture.ts': {
-      sha256: hash(readFileSync(join(root, 'mobile/src/api/navigation.fixture.ts'))),
-    },
+    [evidence.fixture]: { sha256: hash(readFileSync(join(root, evidence.fixture))) },
     'mobile/src/api/tacho.fixture.ts': {
       sha256: hash(readFileSync(join(root, 'mobile/src/api/tacho.fixture.ts'))),
     },
-    'mobile/ci/navigation.yaml': { sha256: hash(flow) },
+    [`mobile/ci/${evidence.flow}`]: { sha256: hash(flow) },
   },
   runtime: relative(directory, runtimeFile),
   uiTests: tests,

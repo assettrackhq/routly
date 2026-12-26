@@ -721,8 +721,13 @@ describe('add driver form', () => {
   });
 });
 
-const UnsavedHarness = () => {
-  useUnsavedChanges(true);
+const UnsavedHarness = ({
+  onReady,
+}: {
+  onReady?: (leave: ReturnType<typeof useUnsavedChanges>) => void;
+}) => {
+  const leave = useUnsavedChanges(true);
+  onReady?.(leave);
   return null;
 };
 
@@ -743,5 +748,25 @@ describe('unsaved navigation', () => {
     );
     probe.preventCallback?.({ repeat });
     expect(repeat).toHaveBeenCalledOnce();
+  });
+
+  it('allows an accepted destructive write to leave its former draft', async () => {
+    let leave: ReturnType<typeof useUnsavedChanges> | undefined;
+    let widget: ReactTestRenderer | undefined;
+    await act(async () => {
+      widget = create(
+        <UnsavedHarness
+          onReady={(next) => {
+            leave = next;
+          }}
+        />,
+      );
+    });
+    const then = vi.fn();
+    await act(async () => leave?.(then, { discard: true }));
+    expect(then).toHaveBeenCalledOnce();
+    expect(probe.ask).not.toHaveBeenCalled();
+    expect(probe.preventRemove).toBe(false);
+    await act(async () => widget?.unmount());
   });
 });
