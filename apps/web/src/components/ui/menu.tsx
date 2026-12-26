@@ -6,7 +6,7 @@ import { POPUP, POPUP_HEIGHT, useLayer } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { Button } from './button';
-import { Check } from './field';
+import { Check, SwitchTrack } from './field';
 
 /** One row of a menu, for a popover that lists more than MoreMenu's items can carry. */
 export const MENU_ROW =
@@ -28,6 +28,16 @@ export function MenuCheck(props: ComponentProps<typeof Check>) {
 
 export type MenuItem = {
   label: string;
+  /** Tells the row apart where another may have the same label, such as a name people type. */
+  key?: string;
+  /** Whether the choice the row stands for is the one made; left out for an action. */
+  pressed?: boolean;
+  /** Turns something on or off: a switch at the right, and the menu stays open. */
+  on?: boolean;
+  /** Small, at the right, such as how many a group holds; the label before it is cut to fit. */
+  value?: string;
+  /** A rule over the row. */
+  divided?: boolean;
   icon?: ReactNode;
   onSelect: () => void;
   danger?: boolean;
@@ -81,7 +91,12 @@ export function MoreMenu({
           aria-label={label}
           sideOffset={4}
           collisionPadding={8}
-          className={cn(POPUP, POPUP_HEIGHT, 'w-48 overflow-y-auto p-1')}
+          className={cn(
+            POPUP,
+            POPUP_HEIGHT,
+            'overflow-y-auto p-1',
+            items.some((item) => item.value !== undefined) ? 'w-60' : 'w-48',
+          )}
         >
           <MenuRows items={items} onPicked={() => setOpen(false)} />
         </Popover.Content>
@@ -90,24 +105,41 @@ export function MoreMenu({
   );
 }
 
-/** The rows of a menu: a pick closes it, then does what the row says. */
+/** The rows of a menu: a pick closes it, then does what the row says; a switch leaves it open. */
 function MenuRows({ items, onPicked }: { items: MenuItem[]; onPicked: () => void }) {
   return items.map((item, i) => (
-    <Fragment key={item.label}>
+    <Fragment key={item.key ?? item.label}>
+      {item.divided ? <div className="-mx-1 my-1 h-px bg-border" /> : null}
       {item.group && item.group !== items[i - 1]?.group ? (
         <h3 className="px-2.5 pt-2 pb-1 text-label text-muted-foreground">{item.group}</h3>
       ) : null}
       <button
         type="button"
         disabled={item.disabled}
+        aria-pressed={item.pressed}
+        {...(item.on === undefined ? {} : { role: 'switch', 'aria-checked': item.on })}
         onClick={() => {
-          onPicked();
+          if (item.on === undefined) onPicked();
           item.onSelect();
         }}
-        className={cn(MENU_ROW, item.danger ? 'text-danger' : '[&_svg]:text-muted-foreground')}
+        className={cn(
+          MENU_ROW,
+          'pointer-coarse:min-h-11',
+          item.danger ? 'text-danger' : '[&_svg]:text-muted-foreground',
+        )}
       >
         {item.icon}
-        {item.label}
+        {item.value === undefined ? (
+          <span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span>
+        ) : (
+          <>
+            <span className="min-w-0 flex-1 truncate" title={item.label}>
+              {item.label}
+            </span>
+            <span className="text-label text-muted-foreground">{item.value}</span>
+          </>
+        )}
+        {item.on === undefined ? null : <SwitchTrack checked={item.on} />}
       </button>
     </Fragment>
   ));

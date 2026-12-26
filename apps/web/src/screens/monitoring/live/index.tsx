@@ -10,6 +10,7 @@ import {
   type Layouts,
   type Me,
   type Unit,
+  type UnitGroup,
   useLoad,
   useSend,
   type Zone,
@@ -34,12 +35,13 @@ import { Worklist } from '../Worklist';
 import { LayoutBar } from './layout-bar';
 import { type Box, fitBox, nextBox } from './place';
 import { SaveLayoutDialog } from './save-layout-dialog';
-import { ASK_AFTER_MS, type Cam, onWallOf, tilesOf } from './wall';
+import { ASK_AFTER_MS, type Cam, camerasOf, onWallOf, tilesOf } from './wall';
 import { UnitWindow } from './window';
 
 export function LiveView({
   me,
   units: listed,
+  groups,
   fleet,
   asked,
   title,
@@ -47,14 +49,16 @@ export function LiveView({
   zones,
 }: {
   me: Me;
-  /** The units of the list, by its status filter. */
+  /** The units of the list: every one, or the picked group's. */
   units: Unit[] | null;
+  groups?: UnitGroup[];
   /** Every unit: what is watched counts whether the list has it or not. */
   fleet: Unit[] | null;
   /** The unit with a camera the address names, once the units have loaded. */
   asked?: string | null;
   title?: string;
-  menu?: ReactNode;
+  /** The list's ⋯, given every unit the list can show whichever group is picked. */
+  menu?: (units: Unit[]) => ReactNode;
   zones?: Zone[];
 }) {
   const units = listed?.filter(hasCamera) ?? null;
@@ -111,7 +115,8 @@ export function LiveView({
   const onWall = onWallOf(boxes, fleet);
   // A camera that is not online cannot be asked for a picture, so it is not offered; one that was
   // being watched stays in the list, marked Offline, until it is taken down.
-  const live = units?.filter((u) => u.connected || boxes[u.id]) ?? null;
+  const canList = (u: Unit) => hasCamera(u) && (u.connected || u.id in boxes);
+  const live = units?.filter(canList) ?? null;
   const camsOf = (id: string) =>
     mayRecord
       ? (running(id)?.channels ?? [])
@@ -214,13 +219,6 @@ export function LiveView({
   }
 
   function applyLayout(layout: Layout) {
-    const grouped = new Map<string, { channels: number[]; span: 1 | 2 }>();
-    for (const tile of layout.tiles) {
-      const group = grouped.get(tile.vehicleId) ?? { channels: [], span: 1 };
-      if (!group.channels.includes(tile.channel)) group.channels.push(tile.channel);
-      if (tile.span > group.span) group.span = tile.span;
-      grouped.set(tile.vehicleId, group);
-    }
     for (const id of Object.keys(boxes)) {
       const rec = running(id);
       if (rec) stop(rec.key);
@@ -231,7 +229,7 @@ export function LiveView({
     const nextWatched: Cam[] = [];
     const nextRecords: { unit: Unit; channels: number[] }[] = [];
     let taken: Box[] = [];
-    for (const [id, group] of grouped) {
+    for (const [id, group] of camerasOf(layout.tiles)) {
       const unit = byId.get(id);
       if (!unit) continue;
       const box = nextBox(taken, area.w, group.span);
@@ -262,7 +260,9 @@ export function LiveView({
               picked={onWall}
               empty={m.monitoring_empty_no_camera_online()}
               title={title}
-              menu={menu}
+              menu={menu?.(fleet?.filter(canList) ?? [])}
+              groups={groups}
+              skipEmpty
             />
           )}
         </DockPane>

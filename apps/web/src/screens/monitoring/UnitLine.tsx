@@ -2,18 +2,20 @@
 // where it is and the badges chosen for the list. The name's button covers the whole line; every
 // badge is its sibling lying over it, so none is nested in another.
 
-import { useId } from 'react';
+import { memo, useId } from 'react';
 import type { Sensor, Unit } from '@/api';
+import { useMeasurement } from '@/app/measurement';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
-import { Circle, ClipStack } from '@/components/icons';
+import { Circle } from '@/components/icons';
 import { Link } from '@/components/nav';
 import { Badge } from '@/components/ui/badge';
+import { sensorsOf } from '@/domain/camera';
 import { UNIT_META } from '@/domain/meta';
-import { ago } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { EVENTS, readingFor } from './badges';
 import { type Chip, readingText } from './chips';
+import { OpenTasks } from './OpenTasks';
 import { LINE_TARGET } from './target';
 
 /**
@@ -25,28 +27,29 @@ import { LINE_TARGET } from './target';
 const FITS = ['flex', 'flex', 'hidden @min-[338px]/list:flex'];
 const VALUE = 'max-w-18 @min-[398px]/list:max-w-22 @min-[518px]/list:max-w-28';
 
-export function UnitLine({
+/** Memoised, for a list of thousands: a poll draws again only the lines it changed. */
+export const UnitLine = memo(function UnitLine({
   unit,
+  seen,
   chosen,
   marked = false,
   onPick,
-  place,
   chips = [],
   sensors,
   onSensor,
 }: {
   unit: Unit;
+  /** How long ago it last spoke; given, so that it moves on while the unit stays the same. */
+  seen: string;
   chosen: boolean;
   /** One of several picked: an accent tint and bar, so the set reads at a glance. */
   marked?: boolean;
-  onPick: () => void;
-  /** Stands where the location is, such as what is wrong with the camera. */
-  place?: string;
+  onPick: (unitId: string) => void;
   /** The badges chosen for the list, in order, and this unit's readings; undefined while loading. */
   chips?: Chip[];
   sensors?: Sensor[];
   /** The unit with this sensor's chart; null when the unit has no such sensor. */
-  onSensor?: (key: string | null) => void;
+  onSensor?: (unitId: string, key: string | null) => void;
 }) {
   const where = useId();
   const offline = unit.status === 'offline';
@@ -71,25 +74,22 @@ export function UnitLine({
         <div className="flex h-5 items-center gap-2">
           <button
             type="button"
-            onClick={onPick}
+            onClick={() => onPick(unit.id)}
             aria-current={chosen}
             aria-describedby={where}
             className="min-w-0 flex-1 truncate text-left text-body font-medium outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
           >
             {unit.name}
           </button>
-          <span className="shrink-0 text-caption tabular-nums text-muted-foreground">
-            {ago(unit.lastSeenAt)}
-          </span>
+          <span className="shrink-0 text-caption tabular-nums text-muted-foreground">{seen}</span>
         </div>
         <div className="mt-0.5 flex h-6 items-center gap-1">
           <span id={where} className="min-w-0 flex-1 truncate text-label text-muted-foreground">
-            {place ??
-              (!unit.address
-                ? UNIT_META[unit.status].label
-                : offline
-                  ? m.monitoring_text_offline_at({ address: unit.address })
-                  : unit.address)}
+            {!unit.address
+              ? UNIT_META[unit.status].label
+              : offline
+                ? m.monitoring_text_offline_at({ address: unit.address })
+                : unit.address}
           </span>
           {shown.map((chip, i) =>
             chip.key === EVENTS.key ? (
@@ -98,9 +98,9 @@ export function UnitLine({
               <Reading
                 key={chip.key}
                 chip={chip}
-                sensors={sensors}
+                sensors={sensors && sensorsOf(unit, sensors)}
                 offline={offline}
-                onOpen={(key) => onSensor?.(key)}
+                onOpen={(key) => onSensor?.(unit.id, key)}
                 className={FITS[i]}
               />
             ),
@@ -109,7 +109,7 @@ export function UnitLine({
       </div>
     </div>
   );
-}
+});
 
 const TARGET = cn(LINE_TARGET, 'justify-center tabular-nums pointer-coarse:min-w-11');
 
@@ -124,10 +124,7 @@ function Events({ unit, className }: { unit: Unit; className?: string }) {
       title={label}
       className={cn(TARGET, className)}
     >
-      <Badge tone="accent">
-        <ClipStack className="size-3.25" />
-        {unit.openEvents}
-      </Badge>
+      <OpenTasks count={unit.openEvents} />
     </Link>
   );
 }
@@ -150,6 +147,8 @@ function Reading({
   onOpen: (key: string | null) => void;
   className?: string;
 }) {
+  // The value is in the reader's units, and a memoised line is not drawn again with the shell.
+  useMeasurement();
   const reading = readingFor(sensors, chip.key);
   const value = reading?.at ? readingText(reading) : sensors ? '–' : '';
   const alarm = Boolean(reading?.at) && reading?.tone === 'red' && !offline;
