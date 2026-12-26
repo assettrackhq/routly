@@ -100,10 +100,8 @@ vi.mock('@/navigation/unsaved', () => ({
   useUnsavedChanges: (dirty: boolean) => {
     probe.dirty = dirty;
     return (then: () => void, options?: { discard?: boolean }) => {
-      if (options?.discard) {
-        probe.discarded += 1;
-        then();
-      }
+      if (options?.discard) probe.discarded += 1;
+      if (options?.discard || !dirty) then();
     };
   },
 }));
@@ -267,7 +265,7 @@ describe('unit group screens', () => {
     for (const fleet of [
       { ...loading(null), loading: true },
       { ...loading(null), error: new Error('offline'), cause: new Error('offline') },
-      { ...units, error: new Error('offline'), cause: new Error('offline') },
+      { ...loading(units), error: 'offline', cause: new Error('offline') },
     ]) {
       probe.load.mockImplementation((path: string) => {
         if (path === '/v1/unit-groups') return loading({ groups: [probe.group] });
@@ -475,6 +473,9 @@ describe('CSV import screen', () => {
     );
     expect(button('Import units').disabled).toBe(true);
     await act(async () => button('Clear').onPress());
+    expect(probe.dirty).toBe(false);
+    expect(probe.fields.at(-1)?.value).toBe('');
+    expect(JSON.stringify(widget.toJSON())).not.toContain('Import applied');
     await act(async () => probe.fields[0]?.onChangeText('ident,name\n009,Second'));
     await act(async () => button('Read columns').onPress());
     await act(async () => button('Preview import').onPress());
@@ -515,7 +516,8 @@ describe('CSV import screen', () => {
     const staleEdit = probe.fields.at(-1)?.onChangeText;
     await act(async () => probe.rows.find((row) => row.title === 'Device ID')?.onPress?.());
     const staleMapping = probe.ask.mock.calls[0]?.[2];
-    await act(async () => button('Import units').onPress());
+    const staleApply = button('Import units').onPress;
+    await act(async () => staleApply());
     await act(async () =>
       widget.update(
         <ThemeProvider>
@@ -547,7 +549,6 @@ describe('CSV import screen', () => {
         applied: true,
       }),
     );
-    const staleApply = button('Import units').onPress;
     expect(probe.fields.at(-1)?.disabled).toBe(true);
     expect(probe.rows.findLast((row) => row.title === 'Device ID')?.onPress).toBeUndefined();
     await act(async () => {
