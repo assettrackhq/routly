@@ -45,9 +45,14 @@ const ACTIONS: Record<string, string> = {
   'media.release': m.settings_text_audit_media_release(),
   'media.share': m.labels_select_audit_clip_shared(),
   'media.share.revoke': m.settings_text_audit_media_share_revoke(),
+  'oauth.allow': m.settings_text_audit_oauth_allow(),
+  'oauth.deny': m.settings_text_audit_oauth_deny(),
   'organization.delete': m.settings_text_audit_organization_delete(),
   'organization.restore': m.settings_text_audit_organization_restore(),
   'media.view': m.settings_text_audit_media_view(),
+  'report.schedule.retry': m.reports_text_schedule_audit_retry(),
+  'report.schedule.run': m.reports_text_schedule_audit_run(),
+  'report.schedule.zone': m.reports_text_schedule_audit_zone(),
   'report.save': m.settings_text_audit_report_save(),
   'sd.remove': m.settings_text_audit_sd_remove(),
   'sd.request': m.labels_select_audit_footage_pulled(),
@@ -131,6 +136,7 @@ const KINDS: Record<string, string> = {
   'driver-groups': m.driverGroups_tab_groups(),
   drivers: m.common_term_driver(),
   keys: m.settings_term_key(),
+  oauth: m.settings_term_connected_app(),
   live: m.common_term_unit(),
   media: m.common_term_clip(),
   report: m.common_term_report(),
@@ -232,8 +238,11 @@ export function targetLabel(entry: AuditEntry, names: Names): string {
   if (target === 'settings') return m.settings_text_install_settings();
   const found = names.units.get(target) ?? names.groups.get(target) ?? names.people.get(target);
   if (found) return found;
-  // A command's detail names the command, not the unit it was sent to.
-  const named = parseDetail(entry.detail).find(([key]) => key === 'Name');
+  // A command's detail names the command, not the unit it was sent to; a connection's target is
+  // the client URL or the grant id, and the app's name is beside it.
+  const named = parseDetail(entry.detail).find(
+    ([key]) => key === 'Name' || (key === 'App' && action.startsWith('oauth.')),
+  );
   if (named && !action.startsWith('unit.')) return named[1];
   const kind = action.startsWith(AGENT)
     ? agentKind(action)

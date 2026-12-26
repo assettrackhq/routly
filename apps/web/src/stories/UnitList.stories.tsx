@@ -4,7 +4,7 @@
 
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import type { Sensor, Unit } from '@/api';
+import type { Sensor, Unit, UnitGroup } from '@/api';
 import { useDay } from '@/domain/period';
 import { me, units } from '@/mock/fixtures';
 import { unit as made } from '@/mock/fixtures/units';
@@ -101,17 +101,20 @@ function List({
   badges = BADGES,
   units = UNITS,
   loading = false,
+  groups,
 }: {
   width: number;
   badges?: string[];
   units?: Unit[];
   loading?: boolean;
+  groups?: UnitGroup[];
 }) {
   return (
     <div className="flex" style={{ width }}>
       <Worklist
         className="w-full sm:w-full"
         units={units}
+        groups={groups}
         chosen="v3"
         onPick={() => {}}
         lines={{
@@ -140,6 +143,21 @@ export const Phone: StoryObj = { name: 'Phone 390', render: () => <List width={3
 /** What a list opens with: the Events badge alone. */
 export const Default: StoryObj = { render: () => <List width={340} badges={['open_tasks']} /> };
 export const LoadingReadings: StoryObj = { render: () => <List width={400} loading /> };
+
+const LONG = {
+  id: 'g3',
+  name: 'Refrigerated deliveries for the north and west districts',
+  unitIds: ['v1', 'v3'],
+  createdAt: '2026-01-12T09:00:00.000Z',
+};
+const GROUPS: UnitGroup[] = [
+  { ...LONG, id: 'g1', name: 'Cold chain', unitIds: ['v1', 'v2'] },
+  { ...LONG, id: 'g2', name: 'Spare', unitIds: [] },
+  LONG,
+];
+
+/** A unit in two groups is under both; of a long name only the name is cut, not the numbers. */
+export const Grouped: StoryObj = { render: () => <List width={280} groups={GROUPS} /> };
 
 function Editor({ keys: start }: { keys: string[] }) {
   const [keys, setKeys] = useState(start);

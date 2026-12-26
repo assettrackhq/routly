@@ -61,6 +61,7 @@ async function withKey(route: Route) {
  */
 const PUBLIC = [
   'get /health',
+  'get /.well-known/oauth-authorization-server',
   'get /.well-known/oauth-protected-resource',
   'get /.well-known/oauth-protected-resource/v1/mcp',
   'get /v1/openapi.json',

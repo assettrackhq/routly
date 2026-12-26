@@ -37,6 +37,8 @@ import { layouts } from './routes/layouts.js';
 import { live } from './routes/live.js';
 import { mcp } from './routes/mcp.js';
 import { clips } from './routes/media.js';
+import { oauth } from './routes/oauth.js';
+import { oauthMetadata } from './routes/oauthMetadata.js';
 import { sameOrigin } from './routes/origin.js';
 import { ownAccount } from './routes/ownAccount.js';
 import { ownEmail } from './routes/ownEmail.js';
@@ -188,6 +190,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
 
   /// Read without a key, by a client deciding how to authenticate at /v1/mcp.
   app.route('/.well-known/oauth-protected-resource', discovery);
+  app.route('/.well-known/oauth-authorization-server', oauthMetadata);
 
   /// What this install answers, so a client can generate its own types without the repository.
   /// No session: it describes the API and carries nothing from it.
@@ -196,6 +199,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   );
 
   app.route('/v1/ingest', ingest);
+  app.route('/v1/oauth', oauth);
   app.route('/v1/auth/keys', ownKeys);
   app.route('/v1/auth/email', ownEmail);
   app.route('/v1/auth/passkeys', ownPasskeys);

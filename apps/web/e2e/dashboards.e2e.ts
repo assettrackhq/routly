@@ -1,6 +1,46 @@
 import { expect, test } from '@playwright/test';
 import type { Dashboard } from '@routly/contract';
 
+test('many dashboard tabs scroll in the toolbar at phone width', async ({ page }) => {
+  const made: Dashboard[] = [];
+  try {
+    for (let i = 0; i < 8; i++) {
+      const res = await page.request.post('/v1/dashboards', {
+        data: {
+          name: `Overflow board ${i} — west depot weekly fuel`,
+          definition: { cards: [] },
+        },
+      });
+      made.push((await res.json()) as Dashboard);
+    }
+    const first = made[0];
+    if (!first) throw new Error('a dashboard was made');
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(`/dashboards/${first.id}`);
+    const tab = page.getByRole('button', { name: first.name, exact: true });
+    await expect(tab).toBeVisible();
+    // The strip is the tab's own box: it must fit the toolbar's width and scroll inside it,
+    // rather than hold its content width and push the page sideways.
+    const fit = await tab.locator('..').evaluate((strip) => {
+      const box = strip.getBoundingClientRect();
+      const row = strip.parentElement?.getBoundingClientRect();
+      return {
+        width: box.width,
+        scroll: strip.scrollWidth,
+        client: strip.clientWidth,
+        row: row?.width ?? 0,
+        page: document.documentElement.scrollWidth,
+        view: window.innerWidth,
+      };
+    });
+    expect(fit.scroll).toBeGreaterThan(fit.client);
+    expect(fit.width).toBeLessThanOrEqual(fit.row);
+    expect(fit.page).toBeLessThanOrEqual(fit.view);
+  } finally {
+    for (const board of made) await page.request.delete(`/v1/dashboards/${board.id}`);
+  }
+});
+
 test('a dashboard is made from a template', async ({ page }) => {
   await page.goto('/dashboards/templates');
   const made = page.waitForResponse((r) => r.request().method() === 'POST' && r.ok());
