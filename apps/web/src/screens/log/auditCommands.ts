@@ -199,12 +199,14 @@ const DRIVER = new Set(['drivers.message', 'driver-groups.message']);
 export function outcomeDetails(entry: AuditRow, names: Names): [string, string][] {
   if (DRIVER.has(entry.action)) {
     return driverDeliveries(entry.detail).map((one) => {
-      const status = deliveryLabel(one.delivery?.state ?? null, one.error);
+      const status = deliveryLabel(one.delivery?.state ?? null, one.error, one.outcome);
       return [one.driverId, [status, one.error].filter(Boolean).join(', ')];
     });
   }
-  const outcomes = commandOf(entry)?.outcomes ?? [];
-  if (outcomes.length <= 1) return [];
+  const command = commandOf(entry);
+  const outcomes = command?.outcomes ?? [];
+  if (outcomes.length === 0 || (outcomes.length === 1 && command?.place?.kind !== 'group'))
+    return [];
   return outcomes.map((one) => {
     const name = one.unitName ?? names.units.get(one.unitId) ?? one.unitId;
     const status = one.refusal

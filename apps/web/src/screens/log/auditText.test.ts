@@ -358,6 +358,100 @@ it('shows which driver delivery failed on a command-only audit page', () => {
   expect(html).toContain('No driver card');
 });
 
+it('names the only unit of a group send in the export, but not a single unit send', async () => {
+  save.mockClear();
+  const group = row('commands.template.run', 'run3', {
+    templateId: 't1',
+    templateName: 'Restart',
+    command: 'reboot',
+    target: { groupId: 'g1' },
+    sent: { template: restart, targets: [target('u1', 'answered')] },
+  });
+  get.mockImplementation(async () => ({ entries: [group], total: 1, pageSize: 200 }));
+  await exportAudit(new URLSearchParams(), names);
+  expect(save.mock.calls[0]?.[0][1][5]).toContain('Van u1: Delivered');
+  const single = row('commands.template.run', 'run4', {
+    templateId: 't1',
+    templateName: 'Restart',
+    command: 'reboot',
+    target: { unitId: 'u1' },
+    sent: { template: restart, targets: [target('u1', 'answered')] },
+  });
+  get.mockImplementation(async () => ({ entries: [single], total: 1, pageSize: 200 }));
+  await exportAudit(new URLSearchParams(), names);
+  expect(save.mock.calls[1]?.[0][1][5]).not.toContain('Van u1:');
+});
+
+const leftOutGroup = row('driver-groups.message', 'dg1', {
+  selected: [{ driverId: 'd1', vehicleId: 'u1' }],
+  text: 'Private words',
+  results: [
+    {
+      driverId: 'd1',
+      outcome: 'accepted',
+      error: null,
+      delivery: {
+        commandId: 'c1',
+        state: 'answered',
+        evidence: 'terminal_response',
+        driverAction: 'not_reported',
+      },
+    },
+    { driverId: 'd2', outcome: 'no_assignment', error: null, delivery: null },
+    { driverId: 'd3', outcome: 'unsupported', error: null, delivery: null },
+    { driverId: 'd4', outcome: 'send_failed', error: null, delivery: null },
+  ],
+});
+
+it('shows each driver left out of a group text and why, on the page and in the export', async () => {
+  const action = auditColumns({
+    names,
+    unitIds: units,
+    open: new Set(),
+    onActor: () => undefined,
+    commands: true,
+  }).find((column) => column.key === 'action');
+  const html = renderToStaticMarkup(createElement('div', null, action?.cell(leftOutGroup)));
+  for (const text of [
+    '<code>d2</code>',
+    'No assigned unit',
+    '<code>d3</code>',
+    'Unit does not support it',
+    '<code>d4</code>',
+    'Failed',
+  ])
+    expect(html).toContain(text);
+  expect(html).not.toContain('Private words');
+  save.mockClear();
+  get.mockImplementation(async () => ({ entries: [leftOutGroup], total: 1, pageSize: 200 }));
+  await exportAudit(new URLSearchParams(), names);
+  const line = save.mock.calls[0]?.[0][1].join(' | ') as string;
+  expect(line).toContain('d2: No assigned unit');
+  expect(line).toContain('d3: Unit does not support it');
+  expect(line).toContain('d4: Failed');
+  expect(line).not.toContain('Private words');
+});
+
+it('shows no error on the page for a dropped command, which says why it was dropped', () => {
+  const dropped = row('unit.command.dropped', 'u1', {
+    command: 'reboot',
+    sent: {
+      template: null,
+      targets: [target('u1', 'failed', { error: 'No answer after 3 tries' })],
+    },
+  });
+  expect(detailOf(dropped)).not.toContainEqual(['Reason', 'No answer after 3 tries']);
+  const status = auditColumns({
+    names,
+    unitIds: units,
+    open: new Set(),
+    onActor: () => undefined,
+    commands: true,
+  }).find((column) => column.key === 'status');
+  const html = renderToStaticMarkup(createElement('div', null, status?.cell(dropped)));
+  expect(html).not.toContain('No answer after 3 tries');
+});
+
 it('names a connection by the app rather than its client URL or grant id', () => {
   const app = { app: 'Example Chat', clientId: 'https://chat.example.com/client.json' };
   expect(targetLabel(row('oauth.deny', app.clientId, app), names)).toBe('Example Chat');

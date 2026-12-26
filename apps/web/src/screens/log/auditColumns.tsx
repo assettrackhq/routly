@@ -67,9 +67,13 @@ function DriverDeliveries({ detail }: { detail: string | null }) {
           <code>{one.driverId}</code>
           <span title={m.settings_tip_driver_delivery_ack()}>
             <Badge
-              tone={deliveryFailed(one.delivery?.state ?? null, one.error) ? 'danger' : 'neutral'}
+              tone={
+                deliveryFailed(one.delivery?.state ?? null, one.error, one.outcome)
+                  ? 'danger'
+                  : 'neutral'
+              }
             >
-              {deliveryLabel(one.delivery?.state ?? null, one.error)}
+              {deliveryLabel(one.delivery?.state ?? null, one.error, one.outcome)}
             </Badge>
           </span>
           {one.error ? <span className="text-destructive break-words">{one.error}</span> : null}
