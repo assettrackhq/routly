@@ -233,6 +233,51 @@ async function clickSave() {
   await settle();
 }
 
+async function protocolCameraTransition({
+  protocol,
+  label,
+  target,
+  targetLabel,
+  cameraChannels,
+  channels,
+}: Pick<Unit, 'protocol' | 'cameraChannels' | 'channels'> & {
+  label: string;
+  target: Unit['expectedProtocol'];
+  targetLabel: string;
+}) {
+  unit = trimUnit({ expectedProtocol: protocol, protocol, cameraChannels, channels });
+  probe.unit = unit;
+  probe.send.mockImplementation(async () => {
+    probe.unit = trimUnit({
+      ...unit,
+      expectedProtocol: target,
+      cameraChannels: target === 'jt808' ? 2 : null,
+      channels:
+        target === 'jt808'
+          ? [
+              { name: 'Server road', on: true },
+              { name: 'Server cabin', on: false },
+            ]
+          : [],
+    });
+    return rowOf(probe.unit);
+  });
+  const widget = await mount();
+  expect(row(label)?.value).toBe('Current');
+  await act(async () => {
+    row(targetLabel)?.onPress?.();
+  });
+  await clickSave();
+  expect(probe.send).toHaveBeenCalledExactlyOnceWith({
+    params: { id: unit.id },
+    body: { protocol: target },
+  });
+  expect(row('Actual protocol')?.value).toBe(label);
+  const markup = JSON.stringify(widget.toJSON());
+  await act(async () => widget.unmount());
+  return markup;
+}
+
 const trimUnit = (overrides: Partial<Unit>): Unit => ({ ...makeUnit(), ...overrides });
 
 beforeEach(() => {
@@ -326,6 +371,41 @@ describe('exact settings patch', () => {
     });
     expect(probe.done).toHaveBeenCalledOnce();
     await act(async () => widget.unmount());
+  });
+
+  it('makes a no-camera unit a two-channel camera after the accepted protocol save', async () => {
+    const markup = await protocolCameraTransition({
+      protocol: 'n9m',
+      label: 'Streamax N9M',
+      target: 'jt808',
+      targetLabel: 'JT/T 808',
+      cameraChannels: null,
+      channels: [],
+    });
+    expect(row('Camera count')?.value).toBe('2');
+    expect(
+      probe.fields
+        .filter(({ accessibilityLabel }) => accessibilityLabel?.startsWith('Name of channel'))
+        .slice(-2)
+        .map(({ value }) => value),
+    ).toEqual(['Server road', 'Server cabin']);
+    expect(markup).toContain('Server road');
+  });
+
+  it('removes camera controls after an accepted protocol save makes the unit a tracker', async () => {
+    const markup = await protocolCameraTransition({
+      protocol: 'jt808',
+      label: 'JT/T 808',
+      target: 'n9m',
+      targetLabel: 'Streamax N9M',
+      cameraChannels: 2,
+      channels: [
+        { name: 'Road', on: true },
+        { name: 'Cargo', on: true },
+      ],
+    });
+    expect(row('Camera count')?.value).toBe('No camera');
+    expect(markup).not.toContain('Name of channel');
   });
 
   it('sends nothing when there is no change', async () => {

@@ -249,6 +249,7 @@ describe('accepted server answer', () => {
   it('removes camera channels when an accepted protocol change makes a unit a tracker', () => {
     const unit = makeUnit();
     unit.protocol = 'jt808';
+    unit.expectedProtocol = 'jt808';
     unit.cameraChannels = 2;
     unit.channels = [
       { name: 'Channel 1', on: true },
@@ -256,6 +257,7 @@ describe('accepted server answer', () => {
     ];
     const answer = {
       ...rowOf(unit),
+      protocol: 'n9m' as const,
       expectedProtocol: 'n9m' as const,
       ident: 'DERIVED-DEVICE',
       cameraChannels: null,
@@ -273,6 +275,9 @@ describe('accepted server answer', () => {
   it('accepts generated camera channels when a protocol change makes a tracker a camera', () => {
     const unit = makeUnit();
     unit.protocol = 'n9m';
+    unit.expectedProtocol = 'n9m';
+    unit.cameraChannels = null;
+    unit.channels = [];
     const channels = [
       { name: 'Channel 1', on: true },
       { name: 'Channel 2', on: false },
