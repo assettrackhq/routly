@@ -3939,6 +3939,12 @@
     },
     "status": 200
   },
+  "/v1/oauth/request": {
+    "body": {
+      "error": "client_id is required"
+    },
+    "status": 400
+  },
   "/v1/overview": {
     "body": {
       "byType": [

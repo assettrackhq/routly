@@ -37,6 +37,7 @@ import { layouts } from './routes/layouts.js';
 import { live } from './routes/live.js';
 import { mcp } from './routes/mcp.js';
 import { clips } from './routes/media.js';
+import { oauth } from './routes/oauth.js';
 import { oauthMetadata } from './routes/oauthMetadata.js';
 import { sameOrigin } from './routes/origin.js';
 import { ownAccount } from './routes/ownAccount.js';
@@ -198,6 +199,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   );
 
   app.route('/v1/ingest', ingest);
+  app.route('/v1/oauth', oauth);
   app.route('/v1/auth/keys', ownKeys);
   app.route('/v1/auth/email', ownEmail);
   app.route('/v1/auth/passkeys', ownPasskeys);

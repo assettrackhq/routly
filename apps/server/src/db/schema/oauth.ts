@@ -100,5 +100,41 @@ export const oauthToken = pgTable(
   ],
 );
 
+/**
+ * One authorisation request waiting on the person's decision at the consent page: everything the
+ * app asked for, kept server-side so the form's POST carries only the random id the page was handed
+ * — the form's CSRF token too. Only its SHA-256 is stored; it is spent once, by the person it
+ * names, before `limits.oauth.consentLife`.
+ */
+export const oauthPending = pgTable(
+  'oauth_pending',
+  {
+    orgId: orgId(),
+    /// The SHA-256 of the single-use request id the consent form carries, never the id itself.
+    hash: text('hash').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    clientId: text('client_id').notNull(),
+    clientName: text('client_name').notNull(),
+    redirectUri: text('redirect_uri').notNull(),
+    codeChallenge: text('code_challenge').notNull(),
+    resource: text('resource').notNull(),
+    /// The most the app asked for: `read`, or `write` when it asked to change things.
+    access: text('access', { enum: OAUTH_ACCESS }).notNull(),
+    /// The app's own `state`, handed back on the redirect untouched.
+    state: text('state'),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+    expiresAt: stamp('expires_at').notNull(),
+    usedAt: stamp('used_at'),
+  },
+  (t) => [
+    index('oauth_pending_user').on(t.userId),
+    index('oauth_pending_expiry').on(t.expiresAt),
+    byOrg('oauth_pending', t),
+  ],
+);
+
 export type OAuthClient = Row<typeof oauthClient>;
 export type OAuthGrant = Row<typeof oauthGrant>;
+export type OAuthPending = Row<typeof oauthPending>;

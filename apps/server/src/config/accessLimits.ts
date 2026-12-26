@@ -92,5 +92,13 @@ export const accessLimits = {
     /// Protects the server: a grant's last-used time is stamped at most this often, so a busy chat
     /// app does not turn every call into a write to the same row.
     grantTouch: num('FS_OAUTH_TOUCH_SECONDS', 60) * SECOND_MS,
+    /// Product threshold: how long the person has to answer the consent page before the app has to
+    /// send them back. Ten minutes is time to sign in and read what the app asks, and short enough
+    /// that a request left open is no longer answerable long after it was shown.
+    consentLife: num('FS_OAUTH_CONSENT_MINUTES', 10) * MINUTE_MS,
+    /// Protects the server: the longest `state` an app may send and have echoed on its redirect. A
+    /// state is a nonce or a return path, not a payload; a longer one is refused rather than kept
+    /// in a row and sent back out.
+    stateChars: num('FS_OAUTH_STATE_CHARS', 512),
   },
 };

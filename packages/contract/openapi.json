@@ -226,6 +226,260 @@
         }
       }
     },
+    "/v1/oauth/request": {
+      "get": {
+        "summary": "What a signed-in person is asked to approve for an app’s authorization request: the app, the fleet, and the access the app asked for. A request refused against a valid app and redirect URI answers where to send the browser instead.",
+        "parameters": [
+          {
+            "name": "response_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Only `code` is supported.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "client_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The app’s Client ID Metadata Document URL.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "redirect_uri",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Must match one the document lists, character for character.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Space-separated: `read`, `write`, `offline_access`; `read` when left out.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The app’s own value, handed back on the redirect.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "PKCE S256: base64url SHA-256 of the verifier, 43 characters.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "code_challenge_method",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Only `S256` is accepted; a missing method or `plain` is refused.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "resource",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Required: this install’s MCP endpoint, `<origin>/v1/mcp`.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "prompt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Not supported: only `consent` is accepted, others refused.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "response_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Not supported: only `query` is accepted.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "request",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Not supported: request objects are refused.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "request_uri",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Not supported: request objects are refused.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "nonce",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Not supported: this is OAuth, not OpenID Connect.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthConsentRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/oauth/consent": {
+      "post": {
+        "summary": "Approve or refuse an authorization request. Approving connects the app and answers the redirect carrying a short-lived code; refusing answers the redirect carrying `access_denied`. Refused in a session opened for someone else.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthRedirect"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthConsentDecision"
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/sign-in": {
       "post": {
         "summary": "Open a session. On success the answer carries a cookie, not a token.",
@@ -24681,6 +24935,85 @@
           }
         },
         "required": ["desktop", "atLeast", "types", "groups", "quiet", "mutes"],
+        "additionalProperties": false
+      },
+      "OAuthConsentDecision": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "type": "string",
+            "minLength": 1
+          },
+          "decision": {
+            "type": "string",
+            "enum": ["allow", "deny"]
+          },
+          "access": {
+            "description": "What the person chose to grant; `read` when left out.",
+            "type": "string",
+            "enum": ["read", "write"]
+          }
+        },
+        "required": ["pending", "decision"],
+        "additionalProperties": false
+      },
+      "OAuthConsentRequest": {
+        "type": "object",
+        "properties": {
+          "pending": {
+            "description": "The single-use request to answer, and the form’s CSRF token. Null when there is nothing to approve.",
+            "type": ["string", "null"]
+          },
+          "redirect": {
+            "description": "Where to send the browser instead; set only when there is nothing to approve.",
+            "type": ["string", "null"]
+          },
+          "app": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The name the app’s metadata document gives itself."
+              },
+              "domain": {
+                "type": "string",
+                "description": "The host of the `client_id` the app is identified by."
+              }
+            },
+            "required": ["name", "domain"],
+            "additionalProperties": false
+          },
+          "fleet": {
+            "type": "string",
+            "description": "The fleet’s name, as the page greets the person."
+          },
+          "choices": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["read", "write"]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the person may grant: read alone, or read and write when the app asked for it. Null when there is nothing to approve."
+          }
+        },
+        "required": ["pending", "redirect", "app", "fleet", "choices"],
+        "additionalProperties": false
+      },
+      "OAuthRedirect": {
+        "type": "object",
+        "properties": {
+          "redirect": {
+            "type": "string"
+          }
+        },
+        "required": ["redirect"],
         "additionalProperties": false
       },
       "Ok": {

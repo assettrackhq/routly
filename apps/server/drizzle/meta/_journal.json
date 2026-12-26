@@ -519,6 +519,13 @@
       "when": 1798301319175,
       "tag": "0073_known_talos",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798308619007,
+      "tag": "0074_serious_synch",
+      "breakpoints": true
     }
   ]
 }
