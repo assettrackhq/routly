@@ -400,6 +400,20 @@ describe('native zone authoring', () => {
     expect(probe.send).not.toHaveBeenCalledWith('delete', '/v1/zones/{id}', expect.anything());
   });
 
+  it('rejects a retained zone-group deletion after the editor unmounts', async () => {
+    probe.id = (zoneGroups[0] as ZoneGroup).id;
+    const widget = await mount(<ZoneGroupScreen />);
+    await act(async () => button('Delete group').onPress?.());
+    const confirm = probe.ask.mock.calls[0]?.[2] as (at: number) => void;
+    await act(async () => widget.unmount());
+    await act(async () => confirm(0));
+    expect(probe.send).not.toHaveBeenCalledWith(
+      'delete',
+      '/v1/zone-groups/{id}',
+      expect.anything(),
+    );
+  });
+
   it('blocks held text, shape and membership callbacks when edit permission is absent', async () => {
     const widget = await mount(<NewZoneEditor canWrite={false} />);
     await act(async () => field('Name').onChangeText('Not permitted'));
