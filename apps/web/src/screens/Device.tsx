@@ -4,9 +4,8 @@
 // here.
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { ApiError, api, type DeviceRequest, type Me, useSend } from '@/api';
-import { useBrand } from '@/app/brand';
 import { CircleX, Clock, Hourglass, Monitor, Network, ShieldCheck, Tag } from '@/components/icons';
-import { DoorBrand, DoorFoot } from '@/components/layout/Door';
+import { DoorFrame } from '@/components/layout/Door';
 import { Button } from '@/components/ui/button';
 import { FailedState, Skeleton } from '@/components/ui/feedback';
 import { Input, Label } from '@/components/ui/field';
@@ -60,35 +59,16 @@ export function DevicePage() {
 }
 
 export function Door({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
-  const brand = useBrand();
   const [params, setParams] = useKeptSearchParams();
   const code = codeOf(params.get('code') ?? '');
   return (
-    <div className="grid min-h-full place-items-center bg-muted/40 px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="mb-6 flex items-center gap-2">
-          <DoorBrand brand={brand} />
-        </div>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-pop">
-          {code.length === 9 ? (
-            <Request code={code} onAgain={() => setParams({})} />
-          ) : (
-            <AskCode initial={code} onCode={(typed) => setParams({ code: typed })} />
-          )}
-        </div>
-        <p className="mt-3 text-center text-label text-muted-foreground">
-          {m.common_text_signed_in({ email: me.email })}{' '}
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="underline-offset-2 transition-colors hover:text-foreground hover:underline"
-          >
-            {m.common_button_not_you()}
-          </button>
-        </p>
-        <DoorFoot brand={brand} />
-      </div>
-    </div>
+    <DoorFrame me={me} onSignOut={onSignOut}>
+      {code.length === 9 ? (
+        <Request code={code} onAgain={() => setParams({})} />
+      ) : (
+        <AskCode initial={code} onCode={(typed) => setParams({ code: typed })} />
+      )}
+    </DoorFrame>
   );
 }
 

@@ -14,9 +14,8 @@ import {
   type OAuthRedirect,
   useSend,
 } from '@/api';
-import { useBrand } from '@/app/brand';
 import { Link2, MessageSquare, ShieldCheck } from '@/components/icons';
-import { DoorBrand, DoorFoot } from '@/components/layout/Door';
+import { DoorFrame } from '@/components/layout/Door';
 import { Button } from '@/components/ui/button';
 import { FailedState, Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
@@ -29,7 +28,6 @@ import { SignIn } from './SignIn';
 const goTo = (to: string) => window.location.assign(to);
 
 export function OAuthConsentPage() {
-  const brand = useBrand();
   const [me, setMe] = useState<Me | null>(null);
   const [asked, setAsked] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -60,27 +58,9 @@ export function OAuthConsentPage() {
   // Signing in here keeps the address and its query, so the app's request is still answered after.
   if (!me) return <SignIn onSignedIn={refresh} />;
   return (
-    <div className="grid min-h-full place-items-center bg-muted/40 px-4 py-10">
-      <div className="w-full max-w-md">
-        <div className="mb-6 flex items-center gap-2">
-          <DoorBrand brand={brand} />
-        </div>
-        <div className="rounded-2xl border border-border bg-card p-5 shadow-pop">
-          <Request onSignedOut={signedOut} />
-        </div>
-        <p className="mt-3 text-center text-label text-muted-foreground">
-          {m.common_text_signed_in({ email: me.email })}{' '}
-          <button
-            type="button"
-            onClick={() => void api.post('/auth/sign-out').then(refresh, refresh)}
-            className="underline-offset-2 transition-colors hover:text-foreground hover:underline"
-          >
-            {m.common_button_not_you()}
-          </button>
-        </p>
-        <DoorFoot brand={brand} />
-      </div>
-    </div>
+    <DoorFrame me={me} onSignOut={() => void api.post('/auth/sign-out').then(refresh, refresh)}>
+      <Request onSignedOut={signedOut} />
+    </DoorFrame>
   );
 }
 
@@ -147,13 +127,23 @@ export function Request({
     );
   const pending = data.pending;
   const decide = (decision: 'allow' | 'deny') => {
-    void send(() =>
-      api.post<OAuthRedirect>('/oauth/consent', {
-        pending,
-        decision,
-        ...(decision === 'allow' ? { access } : {}),
-      }),
-    ).then((answer) => {
+    void send(async () => {
+      try {
+        return await api.post<OAuthRedirect>('/oauth/consent', {
+          pending,
+          decision,
+          ...(decision === 'allow' ? { access } : {}),
+        });
+      } catch (failed) {
+        // A session that ended under the answer drops back to the door, as when the request read 401;
+        // the refusal's `sign in` says nothing to the person that the door does not already show.
+        if (failed instanceof ApiError && failed.status === 401) {
+          onSignedOut();
+          return undefined;
+        }
+        throw failed;
+      }
+    }).then((answer) => {
       if (answer?.redirect) go(answer.redirect);
     });
   };

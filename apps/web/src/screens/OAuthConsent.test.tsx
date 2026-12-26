@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import TestRenderer from 'react-test-renderer';
 import { describe, expect, it, vi } from 'vitest';
-import { api, type OAuthConsentRequest } from '@/api';
+import { ApiError, api, type OAuthConsentRequest } from '@/api';
 import { Consent, Request } from './OAuthConsent';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -75,6 +75,23 @@ describe('OAuth consent page', () => {
     await act(async () => renderer!.unmount());
   });
 
+  it('returns to the door when reading the request meets an ended session', async () => {
+    vi.mocked(api.get).mockRejectedValue(new ApiError(401, 'sign in'));
+    const onSignedOut = vi.fn();
+    let renderer: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <MemoryRouter initialEntries={['/oauth/authorize?client_id=x']}>
+          <Request onSignedOut={onSignedOut} go={() => {}} />
+        </MemoryRouter>,
+      );
+      for (let i = 0; i < 12; i += 1) await Promise.resolve();
+    });
+    expect(onSignedOut).toHaveBeenCalled();
+    expect(JSON.stringify(renderer!.toJSON())).not.toContain('App connection');
+    await act(async () => renderer!.unmount());
+  });
+
   it('posts the decision and follows the redirect the server answers', async () => {
     vi.mocked(api.get).mockResolvedValue({ ...ask, choices: ['read'] });
     vi.mocked(api.post).mockResolvedValue({ redirect: 'https://chat.example.com/cb?code=c1' });
@@ -101,6 +118,31 @@ describe('OAuth consent page', () => {
       access: 'read',
     });
     expect(go).toHaveBeenCalledWith('https://chat.example.com/cb?code=c1');
+    await act(async () => renderer!.unmount());
+  });
+
+  it('returns to the door when the answer meets an ended session', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...ask, choices: ['read'] });
+    vi.mocked(api.post).mockRejectedValue(new ApiError(401, 'sign in'));
+    const onSignedOut = vi.fn();
+    let renderer: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <MemoryRouter initialEntries={['/oauth/authorize?client_id=x']}>
+          <Request onSignedOut={onSignedOut} go={() => {}} />
+        </MemoryRouter>,
+      );
+    });
+    const allow = renderer!.root
+      .findAllByType('button')
+      .find((button) => textOf(button) === 'Allow');
+    if (!allow) throw new Error('no Allow button');
+    await act(async () => {
+      allow.props.onClick();
+      for (let i = 0; i < 12; i += 1) await Promise.resolve();
+    });
+    expect(onSignedOut).toHaveBeenCalled();
+    expect(textOf(renderer!.root)).not.toContain('sign in');
     await act(async () => renderer!.unmount());
   });
 });
