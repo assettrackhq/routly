@@ -4,7 +4,8 @@
 # With the app already built with these fixture values and on a booted simulator,
 # run the commands from the repository root. EXPO_PUBLIC_* are build-time inlines;
 # exporting them here documents those values rather than reconfiguring the installed app.
-# Maestro and the simulator supply SIMULATOR and take their usual Xcode/runtime prerequisites.
+# Set SIMULATOR to a booted simulator's UDID. Maestro, Xcode and the simulator runtime must be
+# available; these commands do not install or configure them.
 #
 # export EXPO_PUBLIC_MOBILE_FIXTURE=unit-management
 # export EXPO_PUBLIC_ROUTLY_URL=http://routly-fixture.invalid
