@@ -17,13 +17,13 @@ const { putInTrash, restoreFromTrash } = await import('../domain/trash/index.js'
 const folder = join(import.meta.dirname, '../../drizzle');
 const STATES = ['queued', 'sent', 'answered', 'failed', 'expired', 'cancelled'];
 
-/// The migrations up to 0071: the migrator applies only what its journal names.
+/// The migrations up to 0074: the migrator applies only what its journal names.
 function before(): string {
   const dir = mkdtempSync(join(tmpdir(), 'routly-command-queue-'));
   cpSync(folder, dir, { recursive: true });
   const file = join(dir, 'meta/_journal.json');
   const journal = JSON.parse(readFileSync(file, 'utf8')) as { entries: { idx: number }[] };
-  journal.entries = journal.entries.filter((one) => one.idx < 72);
+  journal.entries = journal.entries.filter((one) => one.idx < 75);
   writeFileSync(file, JSON.stringify(journal));
   return dir;
 }
@@ -96,7 +96,7 @@ it('gives a deleted unit back with its waiting command waiting and its expired o
   expect(await app.select().from(unitCommand)).toEqual([]);
 
   /// The data part alone: this database already has the new column.
-  const [, data] = readFileSync(join(folder, '0072_tan_quicksilver.sql'), 'utf8').split(
+  const [, data] = readFileSync(join(folder, '0075_unknown_kid_colt.sql'), 'utf8').split(
     /(?=SET LOCAL ROLE)/,
   );
   await app.transaction(async (tx) => {

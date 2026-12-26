@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { cn } from './cn';
 
 describe('cn', () => {
-  it('merges h-sheet like any other height', () => {
+  it('merges h-sheet and h-row like any other height', () => {
     expect(cn('lg:h-sheet', 'lg:h-auto')).toBe('lg:h-auto');
     expect(cn('h-sheet w-3', 'h-auto')).toBe('w-3 h-auto');
+    expect(cn('h-row min-w-0', 'h-auto')).toBe('min-w-0 h-auto');
   });
 
   it('keeps a text size beside a text colour', () => {

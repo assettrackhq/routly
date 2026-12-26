@@ -113,6 +113,12 @@ it('has words for clock configurations, snapshots, retries and outcomes', () => 
   expect(actionLabel('time.alert.dispatch')).toBe('Clock delivery recorded');
 });
 
+it('has words for saved-report schedule executions', () => {
+  expect(actionLabel('report.schedule.retry')).toBe('Report delivery retried');
+  expect(actionLabel('report.schedule.run')).toBe('Report delivery recorded');
+  expect(actionLabel('report.schedule.zone')).toBe('Report schedule wall clock rebased');
+});
+
 it('has words for a passkey added and removed', () => {
   expect(actionLabel('users.passkey.add')).toBe('Passkey added');
   expect(actionLabel('users.passkey.remove')).toBe('Passkey removed');
@@ -350,4 +356,12 @@ it('shows which driver delivery failed on a command-only audit page', () => {
   }).find((column) => column.key === 'action');
   const html = renderToStaticMarkup(createElement('div', null, action?.cell(deliveryGroup)));
   expect(html).toContain('No driver card');
+});
+
+it('names a connection by the app rather than its client URL or grant id', () => {
+  const app = { app: 'Example Chat', clientId: 'https://chat.example.com/client.json' };
+  expect(targetLabel(row('oauth.deny', app.clientId, app), names)).toBe('Example Chat');
+  expect(targetLabel(row('oauth.allow', 'grant1', { ...app, access: 'read' }), names)).toBe(
+    'Example Chat',
+  );
 });

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { Agent, request as httpRequest } from 'node:http';
 import { connect } from 'node:net';
@@ -19,6 +19,39 @@ test('hosted navigation preserves native acceptance and a persisted session', ()
   assert.match(flow, /visible: "Review state"\n {4}timeout: 30000/);
 });
 
+test('hosted management relaunches before its writes and accepts the shared Fleet reads', async () => {
+  const flow = readFileSync(new URL('unit-management.yaml', import.meta.url), 'utf8');
+  assert.deepEqual(
+    [...flow.matchAll(/clearState: (true|false)/g)].map((match) => match[1]),
+    ['true', 'false'],
+  );
+  assert.equal(flow.indexOf('clearState: false') < flow.indexOf('text: Unit groups'), true);
+  const output = execFileSync(process.execPath, ['fixtures.mjs'], {
+    cwd: import.meta.dirname,
+    encoding: 'utf8',
+  });
+  const filename = output.trim().split(' ').at(-1);
+  const manifest = JSON.parse(readFileSync(filename, 'utf8'));
+  const poll = manifest.find((row) => row.path === '/v1/events');
+  assert.deepEqual(poll.query, [
+    ['page', '1'],
+    ['pageSize', '1'],
+    ['review', 'new'],
+  ]);
+  const zones = manifest.find((row) => row.path === '/v1/zones');
+  assert.deepEqual(zones, { method: 'GET', path: '/v1/zones', query: [], status: 200 });
+  // The real transport reports this alphabetically sorted observation, not the layout's order.
+  // Sign-in and relaunch both admit the shared poll and the default Fleet tab's zones read.
+  await collector(
+    [poll, zones, poll, zones],
+    true,
+    undefined,
+    [poll, zones],
+    undefined,
+    'unit-management',
+  );
+});
+
 test('a nonblank PNG is decoded, and one uniform color or malformed payload fails', () => {
   assert.equal(inspectPng(testPng(true)).differentPixels > 100, true);
   assert.throws(() => inspectPng(testPng()), /Blank/);
@@ -33,7 +66,14 @@ const expected = [
   { method: 'POST', path: '/v1/auth/sign-in', query: [], status: 200 },
   { method: 'GET', path: '/v1/events', query: [['page', '1']], status: 200 },
 ];
-async function collector(send, expectSuccess, observe, reads = expected, resetKind) {
+async function collector(
+  send,
+  expectSuccess,
+  observe,
+  reads = expected,
+  resetKind,
+  mode = 'navigation',
+) {
   const dir = mkdtempSync(join(tmpdir(), 'routly-evidence-test-'));
   const wanted = join(dir, 'expected.json');
   writeFileSync(wanted, JSON.stringify(reads));
@@ -44,6 +84,7 @@ async function collector(send, expectSuccess, observe, reads = expected, resetKi
       MOBILE_EVIDENCE_PORT: '0',
       MOBILE_EVIDENCE_EXPECTED: wanted,
       MOBILE_EVIDENCE_JOURNAL: join(dir, 'requests.ndjson'),
+      MOBILE_EVIDENCE_MODE: mode,
       MOBILE_EVIDENCE_TEST_TRACE: '1',
       MOBILE_EVIDENCE_TEST_RESET: resetKind,
     },
@@ -87,7 +128,7 @@ async function collector(send, expectSuccess, observe, reads = expected, resetKi
     }
   });
   const isExpected = (row) =>
-    expected.some(
+    reads.some(
       (expectedRow) =>
         expectedRow.method === row?.method &&
         expectedRow.path === row?.path &&
@@ -127,6 +168,18 @@ async function collector(send, expectSuccess, observe, reads = expected, resetKi
     child.kill('SIGTERM');
   }
 }
+test('the management collector names its own evidence instead of navigation', async () => {
+  const journal = await collector(
+    expected,
+    true,
+    undefined,
+    undefined,
+    undefined,
+    'unit-management',
+  );
+  assert.equal(journal.evidenceKind, 'hosted-expo-development-unit-management-fixture');
+});
+
 test('the collector completes only after every typed request is observed', async () => {
   const journal = await collector([...expected, ...expected], true);
   assert.equal(journal.requests.length, 4);

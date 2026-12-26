@@ -522,8 +522,6 @@
   "settings_text_device_match": "Check that this is the code your terminal shows.",
   "settings_title_device_approved": "Terminal connected",
   "settings_title_device_denied": "Request refused",
-  "settings_text_device_signed_in": "Signed in as {email}.",
-  "settings_button_device_not_you": "Not you?",
   "settings_button_new_template": "New template",
   "settings_field_search_templates": "Search templates",
   "settings_empty_no_templates": "No sensor templates yet",
@@ -831,5 +829,8 @@
   "settings_table_audit_place": "Unit or group",
   "settings_table_audit_status": "Status",
   "settings_term_audit_template": "Template",
-  "settings_term_audit_reason": "Reason"
+  "settings_term_audit_reason": "Reason",
+  "settings_term_connected_app": "Connected app",
+  "settings_text_audit_oauth_allow": "Chat app connected",
+  "settings_text_audit_oauth_deny": "Chat app refused"
 }

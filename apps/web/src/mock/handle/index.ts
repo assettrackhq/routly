@@ -12,6 +12,7 @@ import { handleEvents } from './events.js';
 import { handleFleet } from './fleet.js';
 import { handleMcp } from './mcp.js';
 import { handleMedia } from './media.js';
+import { handleOAuth } from './oauth.js';
 import { handlePeople } from './people.js';
 import { handleSettings } from './settings.js';
 import { handleTacho } from './tacho.js';
@@ -38,6 +39,7 @@ const PARTS = [
   handlePeople,
   handleTimeAlerts,
   handleMcp,
+  handleOAuth,
 ];
 
 export function handle(method: string, path: string, query: URLSearchParams, body: Body): unknown {
