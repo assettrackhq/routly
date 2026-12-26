@@ -187,14 +187,24 @@ export const settingsDirty = (
   accepted: ReadonlySet<keyof TripSettings> = new Set(),
 ): boolean => generalDirty(base, general) || tripDirty(base, trip, accepted);
 
-/** The rows the PATCH accepts become the unit; the trip is updated from the same patch. */
-export function applyUnitAnswer(unit: Unit, answer: VehicleRow, trip: TripPatch): Unit {
-  return {
-    ...unit,
-    ...answer,
-    position: { ...answer.position, satellites: unit.position.satellites },
-    trip: applyTripPatch(unit.trip, trip),
-  };
+/** Only accepted PATCH fields replace the freshest unit read; all other fields stay intact. */
+export function applyUnitAnswer(unit: Unit, answer: VehicleRow, patch: UnitPatch): Unit {
+  const next = { ...unit };
+  for (const key of Object.keys(patch) as (keyof UnitPatch)[]) {
+    if (key === 'trip' || patch[key] === undefined) continue;
+    if (key === 'protocol') {
+      // Request protocol is configuration; response protocol is the device's observed transport.
+      Object.assign(next, {
+        expectedProtocol: answer.expectedProtocol,
+        ident: answer.ident,
+        cameraChannels: answer.cameraChannels,
+      });
+      continue;
+    }
+    Object.assign(next, { [key]: answer[key] });
+  }
+  next.trip = applyTripPatch(unit.trip, patch.trip ?? {});
+  return next;
 }
 
 /**

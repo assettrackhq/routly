@@ -88,7 +88,7 @@ function UnitSettingsForm({
         if (tripPatch[key] === null) awaiting.current.add(key);
         else if (tripPatch[key] !== undefined) awaiting.current.delete(key);
       }
-      const next = applyUnitAnswer(baseRef.current, answer, tripPatch);
+      const next = applyUnitAnswer(baseRef.current, answer, body);
       setBase(next);
       setGeneral(generalDraft(next));
       setTrip(tripDraftAfterPatch(next, tripPatch, awaiting.current));

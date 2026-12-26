@@ -594,7 +594,7 @@ describe('exact settings patch', () => {
       return Response.json(probe.unit);
     };
     let saves = 0;
-    let releaseSecond!: (answer: Response) => void;
+    let releaseSecond!: (answer: VehicleRow) => void;
     probe.send.mockImplementation(async () => {
       saves += 1;
       const held = probe.unit;
@@ -609,7 +609,7 @@ describe('exact settings patch', () => {
         });
         return rowOf(probe.unit);
       }
-      return new Promise<Response>((resolve) => {
+      return new Promise<VehicleRow>((resolve) => {
         releaseSecond = resolve;
       });
     });
@@ -647,6 +647,8 @@ describe('exact settings patch', () => {
     expect(field('Gap minutes')?.value).toBe('30');
 
     const accepted = trimUnit({
+      name: 'STALE PATCH NAME',
+      cameraChannels: 0,
       trip: {
         settings: { ...makeUnit().trip.settings, movingKmh: 9, gapMinutes: 30 },
         own: ['movingKmh'],
@@ -655,10 +657,11 @@ describe('exact settings patch', () => {
     });
     probe.unit = accepted;
     await act(async () => {
-      releaseSecond(Response.json(rowOf(accepted)));
+      releaseSecond(rowOf(accepted));
     });
     await settle();
     await settle();
+    expect(field('Name')?.value).toBe('Evidence vehicle 1');
     expect(field('Moving speed (km/h)')?.value).toBe('9');
     expect(field('Gap minutes')?.value).toBe('30');
     expect(field('Gap minutes')?.placeholder).toBeUndefined();
