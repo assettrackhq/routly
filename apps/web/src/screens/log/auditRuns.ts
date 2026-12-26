@@ -3,6 +3,7 @@
 
 import type { AuditEntry } from '@/api';
 import { MINUTE_MS } from '@/domain/time';
+import type { Outcome } from './auditCommands';
 
 /** Reads by one key closer than this to the next one belong to the same run. */
 const GAP_MS = 5 * MINUTE_MS;
@@ -14,6 +15,8 @@ export type AuditRow = AuditEntry & {
   run?: AuditEntry[];
   /** Set on a read shown under its open run. */
   inRun?: boolean;
+  /** Set on a row that stands for one unit of an opened group send. */
+  outcome?: Outcome;
 };
 
 const isRead = (e: AuditEntry) => e.actorKind === 'agent' && e.action.startsWith('agent.');

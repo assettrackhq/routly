@@ -5,7 +5,8 @@ import { todayYmd } from '@/domain/time';
 import { fileStampExact, timeZone } from '@/format';
 import { type Cell, save, toCsv } from '@/lib/csv';
 import { m } from '@/paraglide/messages.js';
-import { actionLabel, type Names, parseDetail, targetLabel } from './auditText';
+import type { Names } from './auditPlaces';
+import { detailOf, entryLabel, targetLabel } from './auditText';
 
 /** The server's largest page. */
 const PAGE = 200;
@@ -51,9 +52,9 @@ export async function exportAudit(query: URLSearchParams, names: Names) {
       fileStampExact(Date.parse(e.at)),
       e.at,
       e.actor,
-      actionLabel(e.action),
+      entryLabel(e),
       targetLabel(e, names),
-      parseDetail(e.detail)
+      detailOf(e)
         .map(([key, value]) => (key ? `${key}: ${value}` : value))
         .join('; '),
     ]),

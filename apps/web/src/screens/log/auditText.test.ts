@@ -2,8 +2,17 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { AuditEntry } from '@/api';
+import { COMMANDS, commandsOnly, openUnits, tally } from './auditCommands';
 import { exportAudit } from './auditExport';
-import { actionLabel, KNOWN_ACTIONS, type Names, targetHref, targetLabel } from './auditText';
+import { type Names, placeHref, placeLabel, templateHref } from './auditPlaces';
+import {
+  actionLabel,
+  detailOf,
+  entryLabel,
+  KNOWN_ACTIONS,
+  targetHref,
+  targetLabel,
+} from './auditText';
 
 const get = vi.fn();
 const save = vi.fn();
@@ -24,7 +33,11 @@ const row = (action: string, target: string, detail: object = {}): AuditEntry =>
   detail: JSON.stringify(detail),
 });
 
-const names: Names = { units: new Map([['u1', 'Truck 7']]), groups: new Map(), people: new Map() };
+const names: Names = {
+  units: new Map([['u1', 'Truck 7']]),
+  groups: new Map([['g1', 'North depot']]),
+  people: new Map(),
+};
 const units = new Map([['u1', 'u1']]);
 
 const sources = (dir: string): string[] =>
@@ -52,7 +65,7 @@ it('names a command row by its unit, not by the command', () => {
 
 it('links each row to the page its target lives on', () => {
   const href = (action: string, target: string, detail?: object) =>
-    targetHref(row(action, target, detail), units);
+    targetHref(row(action, target, detail), units, names);
   expect(href('media.event', 'e1')).toBe('/events/e1');
   expect(href('report.save', 'd1', { dashboard: 'added' })).toBe('/dashboards/d1');
   expect(href('report.save', 'r1', { name: 'Idle' })).toBe('/reports/r1');
@@ -84,8 +97,8 @@ it('names direct and group display-text audits and links their targets', () => {
   expect(actionLabel('driver-groups.message')).toBe('Driver group display text requested');
   expect(targetLabel(row('drivers.message', 'driver1'), names)).toBe('Driver driver1');
   expect(targetLabel(row('driver-groups.message', 'group1'), names)).toBe('Driver groups group1');
-  expect(targetHref(row('drivers.message', 'driver1'), units)).toBe('/objects/drivers');
-  expect(targetHref(row('driver-groups.message', 'group1'), units)).toBe(
+  expect(targetHref(row('drivers.message', 'driver1'), units, names)).toBe('/objects/drivers');
+  expect(targetHref(row('driver-groups.message', 'group1'), units, names)).toBe(
     '/objects/drivers/groups?group=group1',
   );
 });
@@ -109,4 +122,154 @@ it('has words for sign-in, sign-out, preference changes and email change request
   expect(actionLabel('users.measurement')).toBe('Measurement changed');
   expect(actionLabel('users.notifying')).toBe('Notifications changed');
   expect(actionLabel('users.email.request')).toBe('Sign-in email change requested');
+});
+
+const target = (unitId: string, state: string | null, over: object = {}) => ({
+  unitId,
+  unitName: `Van ${unitId}`,
+  state,
+  error: null,
+  refusal: null,
+  ...over,
+});
+const restart = { id: 't1', name: 'Restart' };
+const groupRun = row('commands.template.run', 'run1', {
+  templateId: 't1',
+  templateName: 'Restart',
+  command: 'reboot',
+  target: { groupId: 'g1' },
+  sent: {
+    template: restart,
+    targets: [
+      target('u1', 'answered'),
+      target('u2', 'failed', { error: 'No answer after 3 tries' }),
+      target('u3', null, { refusal: 'Van u3 is model X, not Y. No command was sent.' }),
+    ],
+  },
+});
+
+it('offers every command as one filter, called Commands, before the single actions', () => {
+  expect(KNOWN_ACTIONS[0]).toEqual({ value: COMMANDS, label: 'Commands' });
+  const labels = KNOWN_ACTIONS.map((one) => one.label);
+  for (const label of [
+    'Command sent',
+    'Command sent from a template',
+    'Command removed from the queue',
+    'Command removed, queue full',
+    'Command template created, changed or deleted',
+  ])
+    expect(labels).toContain(label);
+  expect(commandsOnly(COMMANDS)).toBe(true);
+  expect(commandsOnly('unit.command.cancel')).toBe(true);
+  expect(commandsOnly('unit.command,media.delete')).toBe(false);
+  expect(commandsOnly(null)).toBe(false);
+});
+
+it('tells what was done to a command or a template in words', () => {
+  expect(entryLabel(row('unit.command', 'u1'))).toBe('Command sent');
+  expect(entryLabel(row('unit.command.cancel', 'u1'))).toBe('Command removed from the queue');
+  expect(entryLabel(row('unit.command.dropped', 'u1'))).toBe('Command removed, queue full');
+  expect(entryLabel(groupRun)).toBe('Command sent to a group');
+  const write = (template: string) =>
+    entryLabel(row('commands.template.write', 't1', { template }));
+  expect(['created', 'updated', 'deleted'].map(write)).toEqual([
+    'Command template created',
+    'Command template changed',
+    'Command template deleted',
+  ]);
+});
+
+it('links a command to its unit, its group and its template, and nothing that is gone', () => {
+  const run = (to: object, template: object | null = restart) =>
+    row('commands.template.run', 'run', { target: to, sent: { template, targets: [] } });
+  expect(placeLabel(run({ unitId: 'u1' }), names)).toBe('Truck 7');
+  expect(placeHref(run({ unitId: 'u1' }), names)).toBe('/units/u1?tab=commands');
+  expect(placeHref(row('unit.command.dropped', 'u1'), names)).toBe('/units/u1?tab=commands');
+  expect(placeHref(run({ unitId: 'gone' }), names)).toBeNull();
+  expect(placeLabel(groupRun, names)).toBe('North depot');
+  expect(placeHref(groupRun, names)).toBe('/objects/units?group=g1');
+  expect(placeHref(run({ groupId: 'gone' }), names)).toBeNull();
+  expect(templateHref(groupRun)).toBe('/settings/templates/commands/t1');
+  expect(templateHref(run({ unitId: 'u1' }, { id: null, name: 'Old' }))).toBeNull();
+  const written = row('commands.template.write', 't1', {
+    template: 'updated',
+    name: 'Restart',
+    sent: { template: restart, targets: [] },
+  });
+  expect(placeLabel(written, names)).toBeNull();
+  expect(targetLabel(written, names)).toBe('Restart');
+  expect(targetHref(written, units, names)).toBe('/settings/templates/commands/t1');
+});
+
+it('opens a group send onto its units, each with its status or why it was left out', () => {
+  expect(openUnits([groupRun], new Set())).toEqual([groupRun]);
+  const [, first, second, third] = openUnits([groupRun], new Set([groupRun.id]));
+  expect(placeLabel(first!, names)).toBe('Truck 7');
+  expect(detailOf(second!)).toContainEqual(['Reason', 'No answer after 3 tries']);
+  expect(placeLabel(second!, names)).toBe('Van u2');
+  expect(entryLabel(third!)).toBe('Unit left out');
+  expect(detailOf(third!)).toContainEqual(['Status', 'Refused']);
+});
+
+it('puts a command into words, never JSON or a text to a driver', () => {
+  expect(detailOf(groupRun)).toEqual([
+    ['Template', 'Restart'],
+    ['Command', 'Reboot'],
+    ['Status', 'Failed 1, Delivered 1, Refused 1'],
+  ]);
+  const text = row('unit.command', 'u1', {
+    name: 'device.message',
+    properties: { text: 'Private words' },
+  });
+  expect(detailOf(text)).toEqual([['Command', 'Driver display text']]);
+  expect(detailOf(row('unit.command.cancel', 'u1', { name: 'output.set' }))).toEqual([
+    ['Command', 'Switch output'],
+  ]);
+  // As runs were written while a template had one model, and answered before their status was read.
+  const old = row('commands.template.run', 'run', {
+    templateName: 'Restart',
+    command: 'config.get',
+    properties: { keys: ['2001'] },
+    profile: 'FMB920',
+    target: { unitId: 'u1' },
+    targets: [{ unitId: 'u1', state: 'queued' }],
+  });
+  expect(detailOf(old).map(([, value]) => value)).toEqual([
+    'Restart',
+    'Read settings: 2001',
+    'FMB920',
+  ]);
+});
+
+it('counts a text to drivers by the status of each delivery', () => {
+  const sent = row('driver-groups.message', 'dg1', {
+    selected: [{ driverId: 'd1', vehicleId: 'u1' }],
+    results: [
+      {
+        driverId: 'd1',
+        outcome: 'accepted',
+        error: null,
+        delivery: {
+          commandId: 'c1',
+          state: 'answered',
+          evidence: 'terminal_response',
+          driverAction: 'not_reported',
+        },
+      },
+    ],
+  });
+  expect(detailOf(sent)).toEqual([['Status', 'Delivered']]);
+  expect(placeHref(sent, names)).toBe('/objects/drivers/groups?group=dg1');
+  expect(tally([])).toEqual([]);
+});
+
+it('exports the words of the page', async () => {
+  save.mockClear();
+  get.mockImplementation(async () => ({ entries: [groupRun], total: 1, pageSize: 200 }));
+  await exportAudit(new URLSearchParams(), names);
+  expect(save.mock.calls[0]?.[0][1].slice(3)).toEqual([
+    'Command sent to a group',
+    'North depot',
+    'Template: Restart; Command: Reboot; Status: Failed 1, Delivered 1, Refused 1',
+  ]);
 });
