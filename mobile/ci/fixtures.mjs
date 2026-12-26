@@ -22,6 +22,8 @@ const expected = [
     ['review', 'new'],
   ]),
   request('GET', '/v1/vehicles'),
+  // The default Fleet tab loads zones both after sign-in and after the authenticated relaunch.
+  request('GET', '/v1/zones'),
   request('GET', '/v1/auth/me'),
   request('GET', '/v1/users/allowed'),
   request('GET', '/v1/unit-groups'),

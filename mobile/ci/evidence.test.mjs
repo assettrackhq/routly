@@ -19,7 +19,7 @@ test('hosted navigation preserves native acceptance and a persisted session', ()
   assert.match(flow, /visible: "Review state"\n {4}timeout: 30000/);
 });
 
-test('hosted management relaunches before its writes and accepts the shared tab poll', async () => {
+test('hosted management relaunches before its writes and accepts the shared Fleet reads', async () => {
   const flow = readFileSync(new URL('unit-management.yaml', import.meta.url), 'utf8');
   assert.deepEqual(
     [...flow.matchAll(/clearState: (true|false)/g)].map((match) => match[1]),
@@ -38,9 +38,18 @@ test('hosted management relaunches before its writes and accepts the shared tab 
     ['pageSize', '1'],
     ['review', 'new'],
   ]);
-  assert.equal(poll.status, 200);
+  const zones = manifest.find((row) => row.path === '/v1/zones');
+  assert.deepEqual(zones, { method: 'GET', path: '/v1/zones', query: [], status: 200 });
   // The real transport reports this alphabetically sorted observation, not the layout's order.
-  await collector([poll], true, undefined, [poll], undefined, 'unit-management');
+  // Sign-in and relaunch both admit the shared poll and the default Fleet tab's zones read.
+  await collector(
+    [poll, zones, poll, zones],
+    true,
+    undefined,
+    [poll, zones],
+    undefined,
+    'unit-management',
+  );
 });
 
 test('a nonblank PNG is decoded, and one uniform color or malformed payload fails', () => {
