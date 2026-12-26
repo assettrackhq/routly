@@ -5,6 +5,25 @@ import { num } from './env.js';
 import { DAY_MS, MINUTE_MS, SECOND_MS } from './time.js';
 
 export const accessLimits = {
+  /// A chat app's Client ID Metadata Document: what fetching it may cost this server, and how long
+  /// what it fetched is trusted.
+  oauthClient: {
+    /// Protects the server: the most of a metadata document that is read into memory. A document is
+    /// a name, a client id and a short list of redirect URIs; a larger body is refused unread.
+    bytes: num('FS_OAUTH_CLIENT_BYTES', 65536),
+    /// Protects the server: how long one fetch of a stranger's address may hold a request before it
+    /// is abandoned.
+    timeout: num('FS_OAUTH_CLIENT_TIMEOUT_SECONDS', 5) * SECOND_MS,
+    /// Product threshold: how long a fetched document is cached before the authorisation server
+    /// reads it again, so an app that changes its redirect URIs is picked up within the hour.
+    cache: num('FS_OAUTH_CLIENT_CACHE_MINUTES', 60) * MINUTE_MS,
+    /// Protects the server: redirect URIs one document may list, each one a string stored in the
+    /// client row. An app needs a handful; a document with more is refused.
+    redirectUrisMost: num('FS_OAUTH_CLIENT_REDIRECTS_MOST', 20),
+    /// Protects the server: the longest client name kept in the client row and shown on the
+    /// consent page. An app name is a handful of words; a document claiming a book is refused.
+    nameChars: num('FS_OAUTH_CLIENT_NAME_CHARS', 120),
+  },
   /// Letting a person in.
   access: {
     invite: num('FS_INVITE_DAYS', 7) * DAY_MS,

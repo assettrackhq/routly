@@ -98,8 +98,8 @@ function parseConsoleUrl(raw: string): string {
 
 /// The install's own public origin, as a client outside reaches it: `https://fleet.example.com`.
 /// Only an origin, because a path, query, fragment or userinfo would make the address something
-/// other than this install. Empty leaves the request's Host as the address, which the proxy's
-/// forwarded scheme can dress as https.
+/// other than this install. Empty leaves the loopback Host a local run answers on as the address;
+/// any other Host is refused rather than echoed into an OAuth issuer.
 function parsePublicOrigin(raw: string): string {
   const value = raw.trim();
   if (!value) return '';
@@ -113,13 +113,17 @@ function parsePublicOrigin(raw: string): string {
     throw new Error('FS_PUBLIC_URL must be an http:// or https:// origin');
   if (url.username || url.password || url.pathname !== '/' || url.search || url.hash)
     throw new Error('FS_PUBLIC_URL must be an http:// or https:// origin, with no path or query');
+  /// The OAuth metadata names an https issuer; plain http is for a developer's own loopback only.
+  const loop = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(url.hostname);
+  if (url.protocol === 'http:' && !loop)
+    throw new Error('FS_PUBLIC_URL must be an https:// origin, or http:// on localhost');
   return url.origin;
 }
 
 export const env = {
   port: num('FS_PORT', 5181),
-  /// The address a client outside reaches this install at. Empty falls back to the Host header,
-  /// with the scheme X-Forwarded-Proto names when a proxy sets one.
+  /// The address a client outside reaches this install at. Empty publishes only the loopback
+  /// name a local run answers on, so a public install has to set it.
   publicOrigin: parsePublicOrigin(process.env.FS_PUBLIC_URL ?? ''),
   /// A Postgres connection string. Empty runs Postgres inside the process (PGlite) on the folder
   /// below, which suits a laptop or a small fleet; a test run keeps it in memory.

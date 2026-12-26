@@ -16,6 +16,7 @@ import { FLEET_ROUTES } from './fleet.js';
 import { KEY_ROUTES } from './keys.js';
 import { LIVE_ROUTES } from './live.js';
 import { MEDIA_ROUTES } from './media/index.js';
+import { OAUTH_ROUTES } from './oauth.js';
 import { PASSKEY_ROUTES } from './passkeys.js';
 import { PEOPLE_ROUTES } from './people.js';
 import { PUSH_ROUTES } from './push.js';
@@ -45,6 +46,7 @@ export type { Route, RouteKind } from './route.js';
 
 export const ROUTES: Route[] = [
   ...SYSTEM_ROUTES,
+  ...OAUTH_ROUTES,
   ...AUTH_ROUTES,
   ...PASSKEY_ROUTES,
   ...PEOPLE_ROUTES,

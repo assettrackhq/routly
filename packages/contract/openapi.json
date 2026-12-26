@@ -198,6 +198,34 @@
         }
       }
     },
+    "/.well-known/oauth-authorization-server": {
+      "get": {
+        "summary": "Where a chat app sends a person to approve a connection, and exchanges its code.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationServer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/sign-in": {
       "post": {
         "summary": "Open a session. On success the answer carries a cookie, not a token.",
@@ -19507,6 +19535,83 @@
         "required": ["entries", "total", "page", "pageSize"],
         "additionalProperties": false
       },
+      "AuthorizationServer": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "description": "This install’s public origin, and the `iss` of every response."
+          },
+          "authorization_endpoint": {
+            "type": "string"
+          },
+          "token_endpoint": {
+            "type": "string"
+          },
+          "revocation_endpoint": {
+            "type": "string",
+            "description": "RFC 7009: a client ending a grant it holds."
+          },
+          "response_types_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "const": "code"
+            }
+          },
+          "grant_types_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["authorization_code", "refresh_token"]
+            }
+          },
+          "code_challenge_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "const": "S256"
+            },
+            "description": "PKCE, S256 only."
+          },
+          "client_id_metadata_document_supported": {
+            "type": "boolean",
+            "const": true
+          },
+          "authorization_response_iss_parameter_supported": {
+            "type": "boolean",
+            "const": true
+          },
+          "token_endpoint_auth_methods_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "const": "none"
+            }
+          },
+          "scopes_supported": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["read", "write", "offline_access"]
+            }
+          }
+        },
+        "required": [
+          "issuer",
+          "authorization_endpoint",
+          "token_endpoint",
+          "revocation_endpoint",
+          "response_types_supported",
+          "grant_types_supported",
+          "code_challenge_methods_supported",
+          "client_id_metadata_document_supported",
+          "authorization_response_iss_parameter_supported",
+          "token_endpoint_auth_methods_supported",
+          "scopes_supported"
+        ],
+        "additionalProperties": false
+      },
       "BoardCounts": {
         "type": "object",
         "properties": {
@@ -24681,9 +24786,10 @@
           "scopes_supported": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": ["read", "write", "offline_access"]
             },
-            "description": "The action names a refusal will use."
+            "description": "The OAuth scopes a client may ask for."
           },
           "bearer_methods_supported": {
             "type": "array",
@@ -24696,6 +24802,13 @@
           },
           "resource_documentation": {
             "type": "string"
+          },
+          "authorization_servers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where a client signs in and exchanges a code."
           }
         },
         "required": [
@@ -24703,7 +24816,8 @@
           "scopes_supported",
           "bearer_methods_supported",
           "resource_name",
-          "resource_documentation"
+          "resource_documentation",
+          "authorization_servers"
         ],
         "additionalProperties": false
       },
