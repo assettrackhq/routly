@@ -449,14 +449,19 @@ it('puts a send to a connected unit behind what waits and never sends two at onc
   await db.update(vehicle).set({ connected: true }).where(eq(vehicle.id, 'veh2'));
   const [first, second] = await backlog('veh2', 2);
   let release!: (answer: Response) => void;
-  gateway = () => new Promise<Response>((done) => (release = done)) as unknown as Response;
+  let reached!: () => void;
+  const onItsWay = new Promise<void>((done) => (reached = done));
+  gateway = () => {
+    reached();
+    return new Promise<Response>((done) => (release = done)) as unknown as Response;
+  };
 
   const made = await enqueueCommand('veh2', { name: 'position.request' }, ADA);
   expect(made?.state).toBe('queued');
   expect(asked).toHaveLength(0);
 
   const sweep = dispatchCommands();
-  await new Promise((done) => setTimeout(done, 50));
+  await onItsWay;
   await dispatchCommands();
   expect((await enqueueCommand('veh2', { name: 'reboot' }, ADA))?.state).toBe('queued');
   expect(asked).toHaveLength(1);
