@@ -67,6 +67,7 @@
   "common_receipt_saved": "Saved.",
   "common_receipt_undone": "Undone.",
   "common_select_all": "All",
+  "common_select_all_units": "All units",
   "common_select_condition": "{field} {op} {value}",
   "common_select_filters": [
     {
@@ -222,6 +223,16 @@
   "common_text_quoted": "“{text}”",
   "common_text_selected": "{count} selected",
   "common_text_times": "×{count}",
+  "common_text_units": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} unit",
+        "countPlural=*": "{count} units"
+      }
+    }
+  ],
   "common_tip_clear_selection": "Clear the selection (Esc)",
   "common_tip_event_at": "{event} {time}",
   "common_tip_event_crowd": [

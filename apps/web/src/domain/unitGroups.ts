@@ -10,9 +10,10 @@ import {
   useLoad,
 } from '@/api';
 
-/** The install's groups by name, null while they load, and the writes that reload them. */
-export function useUnitGroups(enabled = true) {
-  const { data, error, reload } = useLoad<UnitGroups>(enabled ? '/unit-groups' : null);
+/** The install's groups by name, null while they load, and the writes that reload them; asked for
+ *  again each `every` ms on a screen that stays open. */
+export function useUnitGroups(enabled = true, every?: number) {
+  const { data, error, reload } = useLoad<UnitGroups>(enabled ? '/unit-groups' : null, every);
   const then = async <T>(write: Promise<T>) => {
     const done = await write;
     reload();

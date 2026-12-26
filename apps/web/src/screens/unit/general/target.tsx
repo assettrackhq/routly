@@ -23,7 +23,7 @@ export const scopeLabel = (
   units: Named[],
   groups: Named[] | null,
 ): string => {
-  if (!target) return m.unit_select_all_units();
+  if (!target) return m.common_select_all_units();
   if (unitId && 'unitId' in target && target.unitId === unitId) return m.unit_select_this_unit();
   return targetName(target, units, groups);
 };
@@ -61,7 +61,7 @@ export function targetsFor(
   ];
   if (value && !offered.some((one) => keyOf(one) === keyOf(value))) offered.push(value);
   return [
-    { key: '', label: m.unit_select_all_units(), target: undefined },
+    { key: '', label: m.common_select_all_units(), target: undefined },
     ...offered.map((target) => ({
       key: keyOf(target),
       label:
