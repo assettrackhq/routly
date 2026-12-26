@@ -17,9 +17,9 @@ const expected = [
   request('POST', '/v1/auth/sign-in'),
   // The shared tab layout polls this read on relaunch, before management is opened.
   request('GET', '/v1/events', 200, '/v1/events', [
-    ['review', 'new'],
     ['page', '1'],
     ['pageSize', '1'],
+    ['review', 'new'],
   ]),
   request('GET', '/v1/vehicles'),
   request('GET', '/v1/auth/me'),

@@ -19,7 +19,7 @@ test('hosted navigation preserves native acceptance and a persisted session', ()
   assert.match(flow, /visible: "Review state"\n {4}timeout: 30000/);
 });
 
-test('hosted management relaunches before its writes and expects the shared tab poll', () => {
+test('hosted management relaunches before its writes and accepts the shared tab poll', async () => {
   const flow = readFileSync(new URL('unit-management.yaml', import.meta.url), 'utf8');
   assert.deepEqual(
     [...flow.matchAll(/clearState: (true|false)/g)].map((match) => match[1]),
@@ -34,11 +34,13 @@ test('hosted management relaunches before its writes and expects the shared tab 
   const manifest = JSON.parse(readFileSync(filename, 'utf8'));
   const poll = manifest.find((row) => row.path === '/v1/events');
   assert.deepEqual(poll.query, [
-    ['review', 'new'],
     ['page', '1'],
     ['pageSize', '1'],
+    ['review', 'new'],
   ]);
   assert.equal(poll.status, 200);
+  // The real transport reports this alphabetically sorted observation, not the layout's order.
+  await collector([poll], true, undefined, [poll], undefined, 'unit-management');
 });
 
 test('a nonblank PNG is decoded, and one uniform color or malformed payload fails', () => {
@@ -117,7 +119,7 @@ async function collector(
     }
   });
   const isExpected = (row) =>
-    expected.some(
+    reads.some(
       (expectedRow) =>
         expectedRow.method === row?.method &&
         expectedRow.path === row?.path &&
