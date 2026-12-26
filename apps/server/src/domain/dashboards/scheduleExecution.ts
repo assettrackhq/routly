@@ -16,7 +16,7 @@ import { newId } from '../../infra/id.js';
 import { mailConfigured } from '../../infra/mail.js';
 import { render } from '../../reports/render.js';
 import { expandStoredDriverSpec } from './driverScopes.js';
-import { getSavedReport, runReport } from './report.js';
+import { getSavedReport, prepareSavedReport } from './report.js';
 import {
   currentRetryMember,
   isActiveConsoleRole,
@@ -157,6 +157,7 @@ export async function attemptScheduleBoundary(
         (mode === 'retry' ? 'Scheduled report retry failed' : 'Scheduled report failed'),
       body: extra.body ?? (mode === 'retry' ? '' : claimed.body),
       recipients: extra.recipients ?? claimed.recipients,
+      preparedBy: mode === 'retry' ? '' : claimed.preparedBy,
     });
 
   const scheduledName = schedule.principalName || schedule.principalId;
@@ -201,7 +202,7 @@ export async function attemptScheduleBoundary(
         );
 
   const selectedIds = schedule.recipientIds ?? [];
-  const result = await runReport(
+  const result = await prepareSavedReport(
     { reportId: schedule.reportId, from: occ.fromDay, to: occ.toDay },
     zone,
     role,
@@ -216,7 +217,7 @@ export async function attemptScheduleBoundary(
   const range = occ.fromDay === occ.toDay ? occ.fromDay : `${occ.fromDay} to ${occ.toDay}`;
   const subject = `${report.name}: ${range} (${zone})`;
   const body = `# ${report.name}\n\nPeriod: ${range} (${zone})\n\n${render(
-    result,
+    result.result,
     'md',
     measurement,
     zone,
@@ -232,6 +233,7 @@ export async function attemptScheduleBoundary(
       body,
       recipients: outcomes,
       preparedBy: mode === 'retry' ? (activeRetry?.id ?? '') : schedule.principalId,
+      requiresDriversRead: result.requiresDriversRead,
       updatedAt: new Date(),
     })
     .where(and(eq(reportScheduleRun.id, claimed.id), eq(reportScheduleRun.processingToken, token)))

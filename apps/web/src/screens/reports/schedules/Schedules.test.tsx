@@ -313,6 +313,8 @@ describe('retained delivery history', () => {
       }),
     );
     const html = JSON.stringify(root.toJSON());
+    expect(html).toContain(run.error);
+    expect(html).not.toContain(m.common_error_save());
     expect(html).toContain(m.reports_badge_schedule_not_delivered());
     expect(html).toContain('Refused by relay');
     await act(async () =>

@@ -1,6 +1,7 @@
 // The durable boundary history of a saved report schedule. Each row keeps the rendered subject and
 // body and every recipient's raw provider outcome, so a restart can tell accepted from unsent.
 import type { ReportScheduleRun, Role } from '@routly/contract';
+import { can } from '@routly/contract';
 import { and, desc, eq, isNull, lt, ne, sql } from 'drizzle-orm';
 import { deleteInBites } from '../../db/bites.js';
 import { db } from '../../db/client.js';
@@ -51,6 +52,8 @@ export async function listScheduleRuns(
     .from(reportScheduleRun)
     .where(eq(reportScheduleRun.reportId, reportId))
     .orderBy(desc(reportScheduleRun.createdAt), desc(reportScheduleRun.id));
+  if (rows.some((row) => row.requiresDriversRead) && !can(role, 'drivers.read'))
+    return { error: 'History contains a rendering that needs drivers.read.', status: 403 };
   return rows.map(shownRun);
 }
 

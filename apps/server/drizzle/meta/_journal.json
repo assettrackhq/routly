@@ -512,6 +512,13 @@
       "when": 1798297225149,
       "tag": "0072_fixed_microchip",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798301319175,
+      "tag": "0073_known_talos",
+      "breakpoints": true
     }
   ]
 }

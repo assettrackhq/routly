@@ -103,6 +103,8 @@ export const reportScheduleRun = pgTable(
     /// Every retry rerenders under the live retry actor's current role and unit visibility.
     /// This records that actor; a retry never reuses a body prepared for a previous actor.
     preparedBy: text('prepared_by').notNull().default(''),
+    /** Null means no prepared rendering; success retains the effective spec's sensitivity. */
+    requiresDriversRead: boolean('requires_drivers_read'),
     recipients: jsonb('recipients').$type<ReportRecipientOutcomeRow[]>().notNull().default([]),
     tries: integer('tries').notNull().default(0),
     processingAt: stamp('processing_at'),

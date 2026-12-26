@@ -114,6 +114,7 @@ export async function finishRun(
     subject?: string;
     body?: string;
     recipients?: ReportRecipientOutcome[];
+    preparedBy?: string;
   },
 ): Promise<ScheduleRunOutcome> {
   // A changed organisation zone must use the real finish instant after provider exchanges. Old

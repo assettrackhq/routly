@@ -93,11 +93,7 @@ function Run({
       <p className="text-label text-muted-foreground">
         {m.reports_table_schedule_delivery_attempts()}: {run.tries}
       </p>
-      {run.error ? (
-        <p className="text-label text-danger">
-          {m.common_error_save()}: {run.error}
-        </p>
-      ) : null}
+      {run.error ? <p className="text-label text-danger">{run.error}</p> : null}
       {run.dst !== 'normal' ? (
         <p className="text-label text-muted-foreground">
           {m.reports_text_schedule_dst({ kind: run.dst })}

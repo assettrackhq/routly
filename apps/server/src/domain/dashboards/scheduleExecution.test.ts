@@ -14,7 +14,8 @@ const { reportSchedule, reportScheduleRun, savedReport, setting, user, vehicle }
   '../../db/schema.js'
 );
 const { removeUnit } = await import('../fleet/index.js');
-const { saveReport } = await import('./report.js');
+const { listScheduleRuns } = await import('./scheduleRuns.js');
+const { saveReport, updateReport } = await import('./report.js');
 const { saveSchedule } = await import('./schedule.js');
 const { nextBoundary, occurrenceOf } = await import('./scheduleBoundary.js');
 const { attemptScheduleBoundary } = await import('./scheduleExecution.js');
@@ -95,6 +96,102 @@ async function enabledSchedule(
   if ('error' in saved) throw new Error(saved.error);
   return saved.id;
 }
+
+it('keeps a rendered driver body protected after a supported non-driver report edit', async () => {
+  const owner = await addPerson('owner');
+  const recipient = await addPerson('viewer', 'retained-rendering@example.com');
+  const report = await keepReport(
+    'Retained Driver Fleet',
+    { source: 'events', groupBy: [{ field: 'driverName' }] },
+    'owner',
+  );
+  const scheduleId = await enabledSchedule(owner, report.id, recipient);
+  mail.send.mockResolvedValue({ sent: true, attempted: true });
+  const done = await attemptScheduleBoundary(scheduleId, occurrence());
+  if ('error' in done) throw new Error(done.error);
+  expect(done.run.status).toBe('sent');
+  const retained = await db
+    .select()
+    .from(reportScheduleRun)
+    .where(eq(reportScheduleRun.id, done.run.id));
+  expect(retained[0]).toMatchObject({ requiresDriversRead: true, body: done.run.body });
+
+  const edited = await updateReport(
+    report.id,
+    { name: 'Retained Driver Fleet', spec: { source: 'units', columns: ['unit'] } },
+    'owner',
+  );
+  expect('id' in edited).toBe(true);
+  expect(await listScheduleRuns(report.id, 'viewer')).toEqual({
+    error: 'History contains a rendering that needs drivers.read.',
+    status: 403,
+  });
+  const ownerHistory = await listScheduleRuns(report.id, 'owner');
+  if ('error' in ownerHistory) throw new Error(ownerHistory.error);
+  expect(ownerHistory).toEqual([done.run]);
+
+  await db
+    .update(reportScheduleRun)
+    .set({ subject: 'Scheduled report retry failed', body: '' })
+    .where(eq(reportScheduleRun.id, done.run.id));
+  expect(await listScheduleRuns(report.id, 'viewer')).toMatchObject({ status: 403 });
+  expect((await db.select().from(reportScheduleRun))[0]).toMatchObject({
+    requiresDriversRead: true,
+  });
+});
+
+it('returns non-driver pending and pre-render failure history before the first success', async () => {
+  const owner = await addPerson('owner');
+  const recipient = await addPerson('viewer', 'blank-history@example.com');
+  const report = await keepReport(
+    'Blank Fleet History',
+    { source: 'units', columns: ['unit'] },
+    'owner',
+  );
+  const scheduleId = await enabledSchedule(owner, report.id, recipient);
+  const boundary = occurrence();
+  await db
+    .update(reportSchedule)
+    .set({ principalId: 'missing-blank-principal', principalName: 'Missing Principal' })
+    .where(eq(reportSchedule.id, scheduleId));
+  const failed = await attemptScheduleBoundary(scheduleId, boundary);
+  if ('error' in failed) throw new Error(failed.error);
+
+  const blank = await listScheduleRuns(report.id, 'viewer');
+  expect(blank).toMatchObject([{ status: 'failed', body: '', subject: 'Scheduled report failed' }]);
+
+  await db.delete(reportScheduleRun).where(eq(reportScheduleRun.id, failed.run.id));
+  await db
+    .update(reportSchedule)
+    .set({ principalId: owner.id })
+    .where(eq(reportSchedule.id, scheduleId));
+  mail.send.mockResolvedValue({ sent: true, attempted: true });
+  const sent = await attemptScheduleBoundary(scheduleId, boundary);
+  if ('error' in sent) throw new Error(sent.error);
+  expect((await db.select().from(reportScheduleRun))[0]).toMatchObject({
+    requiresDriversRead: false,
+  });
+  expect(await listScheduleRuns(report.id, 'viewer')).toEqual([sent.run]);
+  const pending = await db
+    .insert(reportScheduleRun)
+    .values({
+      id: 'blank-pending-history',
+      scheduleId,
+      reportId: report.id,
+      cadence: 'daily',
+      zone: 'Europe/Warsaw',
+      boundaryKey: 'blank-pending',
+      wall: '2026-01-16T09:00',
+      dst: 'normal',
+      periodFrom: '2026-01-15',
+      periodTo: '2026-01-15',
+      subject: '',
+      body: '',
+    })
+    .returning();
+  expect(await listScheduleRuns(report.id, 'viewer')).toHaveLength(2);
+  expect(pending[0]?.requiresDriversRead).toBeNull();
+});
 
 it('fails the boundary run by name when the persisted scheduling principal is missing', async () => {
   const owner = await addPerson('owner');
@@ -455,7 +552,12 @@ it('clears the prior rendering when a retry fails under narrowed unit visibility
     .select()
     .from(reportScheduleRun)
     .where(eq(reportScheduleRun.id, first.run.id));
-  expect(stored).toMatchObject({ subject: 'Scheduled report retry failed', body: '' });
+  expect(stored).toMatchObject({
+    subject: 'Scheduled report retry failed',
+    body: '',
+    preparedBy: '',
+    requiresDriversRead: false,
+  });
   expect(stored?.recipients).toEqual(first.run.recipients);
 });
 

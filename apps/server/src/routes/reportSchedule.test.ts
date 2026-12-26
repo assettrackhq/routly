@@ -175,6 +175,55 @@ it('refuses enabling without valid mail configuration and recipients, and report
   expect(missing.status).toBe(404);
 });
 
+it.each([
+  { source: 'events', groupBy: [{ field: 'driverName' }] },
+  { source: 'events', groupBy: [{ field: 'driverGroup' }] },
+  { source: 'events', driverGroupIds: ['retained-driver-group'], columns: ['unit'] },
+])('withholds retained rendering after a supported same-name edit for %j', async (spec) => {
+  const { id: reportId, name } = await savedReport(spec);
+  const path = `/v1/reports/saved/${reportId}/schedule`;
+  const scheduled = await call('PUT', path, asOwner, {
+    cadence: 'daily',
+    atTime: '09:00',
+    recipientIds: ['schedule-recipient'],
+    enabled: true,
+  });
+  expect(scheduled.status).toBe(200);
+  await db
+    .update(reportSchedule)
+    .set({
+      nextRunAt: new Date('2026-01-15T09:00:00Z'),
+      nextWall: '2026-01-15T09:00',
+      nextDst: 'normal',
+    })
+    .where(eq(reportSchedule.reportId, reportId));
+  mail.send.mockResolvedValue({ sent: true, attempted: true });
+  await maintainReportSchedules(new Date('2026-01-15T09:00:30Z'));
+  const before = await call('GET', `${path}/runs`, asOwner);
+  expect(before.status).toBe(200);
+  const original = ((await before.json()) as { runs: Array<Record<string, unknown>> }).runs;
+  expect(original).toHaveLength(1);
+  expect(original[0]?.body).toContain(`# ${name}`);
+  expect((await call('GET', `${path}/runs`, asViewer)).status).toBe(403);
+  await db.update(user).set({ role: 'owner' }).where(eq(user.id, 'schedule-owner'));
+  const edited = await call('PATCH', `/v1/reports/saved/${reportId}`, asOwner, {
+    name,
+    spec: { source: 'units', columns: ['unit'] },
+  });
+  expect(edited.status).toBe(200);
+  const hidden = await call('GET', `${path}/runs`, asViewer);
+  expect(hidden.status).toBe(403);
+  expect(await hidden.json()).toEqual({
+    error: 'History contains a rendering that needs drivers.read.',
+  });
+  const after = await call('GET', `${path}/runs`, asOwner);
+  expect(after.status).toBe(200);
+  expect(await after.json()).toEqual({ runs: original });
+  const [retained] = await db.select().from(reportScheduleRun);
+  expect(retained).toMatchObject({ requiresDriversRead: true, body: original[0]?.body });
+  await db.delete(reportSchedule).where(eq(reportSchedule.reportId, reportId));
+});
+
 it('refuses viewer retries on a non-driver report without sending mail', async () => {
   const { id: reportId } = await savedReport();
   const path = `/v1/reports/saved/${reportId}/schedule`;
