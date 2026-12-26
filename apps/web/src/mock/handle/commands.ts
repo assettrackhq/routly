@@ -1,8 +1,14 @@
 // Commands in the demo: a few saved ones, and an answer to a sent one that goes to no device.
-import type { CommandTemplate, CommandTemplateRun, UnitCommand } from '@routly/contract';
+import {
+  type CommandTemplate,
+  type CommandTemplateRun,
+  displacedBy,
+  type UnitCommand,
+} from '@routly/contract';
 import { units } from '../fixtures';
 import type { Body } from './index.js';
 
+const WAITING_LIMIT = 10;
 const AT = '2026-01-12T09:00:00.000Z';
 
 const saved = (
@@ -76,8 +82,13 @@ export function handleCommands(
       const all = SENT.filter((c) => c.vehicleId === one);
       const pageSize = Number(query.get('pageSize') ?? 50);
       const page = Number(query.get('page') ?? 1);
-      const commands = all.slice((page - 1) * pageSize, page * pageSize);
-      return { commands, total: all.length, page, pageSize };
+      const waiting = all.filter((c) => c.state === 'queued');
+      const commands = [...waiting, ...all.filter((c) => c.state !== 'queued')].slice(
+        (page - 1) * pageSize,
+        page * pageSize,
+      );
+      waiting.reverse();
+      return { commands, waiting, waitingLimit: WAITING_LIMIT, total: all.length, page, pageSize };
     }
     if (seg[4] === 'cancel') {
       const command = SENT.find((c) => c.id === seg[3]);
@@ -138,15 +149,28 @@ function sent(
     state: 'queued',
     attempts: 0,
     askedBy: null,
+    template: null,
+    group: null,
+    removedBy: null,
     reply: null,
     error: null,
     createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + 86_400_000).toISOString(),
+    expiresAt: null,
     sentAt: null,
     answeredAt: null,
     rttMs: null,
     ...over,
   };
+  if (command.state === 'queued') makeRoom(command);
   SENT.unshift(command);
   return command;
+}
+
+/** The server's rule for a full queue and for a newer switch of the same output. */
+function makeRoom(next: UnitCommand) {
+  const waiting = SENT.filter((c) => c.vehicleId === next.vehicleId && c.state === 'queued');
+  const { replaced, dropped } = displacedBy(waiting.reverse(), next, WAITING_LIMIT);
+  for (const one of replaced) one.error = 'replaced by a newer switch of this output';
+  for (const one of dropped) one.error = 'queue full';
+  for (const one of [...replaced, ...dropped]) one.state = 'cancelled';
 }
