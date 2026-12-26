@@ -1,0 +1,1 @@
+ALTER TABLE "report_schedule_run" ADD COLUMN "requires_drivers_read" boolean;

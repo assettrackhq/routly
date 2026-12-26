@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { onWallOf } from './wall';
+import { camerasOf, onWallOf } from './wall';
 
 const window = { x: 0, y: 0, w: 480, h: 300 };
 
@@ -10,4 +10,14 @@ it('leaves out only the window of a unit known to have no camera', () => {
   expect(onWallOf(boxes, [v1, { id: 'v3', cameraChannels: 2 }])).toEqual(['v1', 'v3']);
   expect(onWallOf(boxes, [v1])).toEqual(['v1', 'v3']);
   expect(onWallOf(boxes, null)).toEqual(['v1', 'v3']);
+});
+
+it('reads a saved layout back as windows, each camera once and at the widest span', () => {
+  const tile = { id: '', vehicleId: 'v1', channel: 1, span: 1 as const };
+  const other = { ...tile, vehicleId: 'v2' };
+  const windows = camerasOf([tile, other, { ...tile, channel: 2, span: 2 }, tile]);
+  expect([...windows]).toEqual([
+    ['v1', { channels: [1, 2], span: 2 }],
+    ['v2', { channels: [1], span: 1 }],
+  ]);
 });

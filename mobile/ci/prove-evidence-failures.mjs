@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { evidence } from './evidence-mode.mjs';
 
 const directory = resolve(process.env.IOS_EVIDENCE_DIR ?? '');
 if (!process.env.IOS_EVIDENCE_DIR) throw new Error('IOS_EVIDENCE_DIR is required.');
@@ -23,12 +24,14 @@ for (const kind of ['missing-fixture', 'blank-image']) {
   if (kind === 'missing-fixture') {
     const journalFile = join(path, 'requests.json');
     const journal = JSON.parse(readFileSync(journalFile, 'utf8'));
-    const removed = journal.requests.findIndex((row) => row.path === '/v1/media');
-    assert.notEqual(removed, -1, 'The positive run must include media evidence.');
+    const removed = journal.requests.findIndex(
+      (row) => row.method === evidence.missing.method && row.path === evidence.missing.path,
+    );
+    assert.notEqual(removed, -1, `The positive run must include ${evidence.missing.path}.`);
     journal.requests.splice(removed, 1);
     writeFileSync(journalFile, JSON.stringify(journal));
   } else {
-    writeFileSync(screenshot(path, '05-videos.png'), testPng());
+    writeFileSync(screenshot(path, evidence.blank), testPng());
   }
   const attempt = spawnSync(
     process.execPath,
@@ -40,11 +43,12 @@ for (const kind of ['missing-fixture', 'blank-image']) {
   );
   assert.equal(attempt.status, 1, `${kind} did not produce the expected validator failure.`);
   const message = `${attempt.stdout}${attempt.stderr}`;
-  assert.match(
-    message,
-    kind === 'missing-fixture' ? /Expected read was not observed: GET \/v1\/media/ : /Blank/,
-    `${kind} failed for another reason: ${message}`,
-  );
+  if (kind === 'missing-fixture') {
+    const wanted = `Expected read was not observed: ${evidence.missing.method} ${evidence.missing.path}`;
+    assert.ok(message.includes(wanted), `${kind} failed for another reason: ${message}`);
+  } else {
+    assert.match(message, /Blank/, `${kind} failed for another reason: ${message}`);
+  }
   assert.doesNotMatch(message, /fixture-password|fs_session|fixture-session/);
   writeFileSync(join(directory, `${kind}-rejection.log`), message);
   proofs.push({ check: kind, rejected: true, validatorExit: attempt.status });

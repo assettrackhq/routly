@@ -7,6 +7,8 @@ const fetched = vi.fn<typeof fetch>();
 const page = (ids: string[], total = 4) =>
   Response.json({ drivers: ids.map((id) => ({ id })), total, page: 1, pageSize: 2 });
 const ids = (rows: unknown) => (rows as { id: string }[]).map(({ id }) => id);
+const pagesAsked = () =>
+  fetched.mock.calls.map(([url]) => new URL(String(url)).searchParams.get('page'));
 
 beforeEach(() => vi.stubGlobal('fetch', fetched));
 afterEach(() => {
@@ -43,6 +45,65 @@ describe('paged reader', () => {
     await reader.refresh();
     expect(ids(reader.state.rows)).toEqual(['fresh']);
     expect(reader.state).toMatchObject({ page: 1, total: 1, end: true });
+  });
+
+  it('reloads every explicitly loaded page and retries the failed reload', async () => {
+    const reader = pagedReader(BASE, '/v1/drivers', { pageSize: 2 });
+    fetched.mockResolvedValueOnce(page(['one', 'two'], 4));
+    await reader.first();
+    fetched.mockResolvedValueOnce(page(['three', 'four'], 4));
+    await reader.next();
+    expect(reader.state).toMatchObject({ page: 2, total: 4, end: true });
+    expect(pagesAsked()).toEqual(['1', '2']);
+
+    fetched.mockResolvedValueOnce(page(['a', 'b'], 4));
+    fetched.mockResolvedValueOnce(Response.json({ error: 'not allowed' }, { status: 403 }));
+    await reader.reload();
+    expect(pagesAsked()).toEqual(['1', '2', '1', '2']);
+    expect(ids(reader.state.rows)).toEqual(['one', 'two', 'three', 'four']);
+    expect(reader.state).toMatchObject({ page: 2, total: 4, end: true, error: 'Not allowed' });
+
+    fetched.mockResolvedValueOnce(page(['fresh-1', 'fresh-2'], 4));
+    fetched.mockResolvedValueOnce(page(['fresh-3', 'fresh-4'], 4));
+    await reader.retry();
+    expect(pagesAsked()).toEqual(['1', '2', '1', '2', '1', '2']);
+    expect(ids(reader.state.rows)).toEqual(['fresh-1', 'fresh-2', 'fresh-3', 'fresh-4']);
+    expect(reader.state).toMatchObject({ page: 2, total: 4, end: true, error: null });
+  });
+
+  it('retries the same failed page for a first or next read', async () => {
+    const reader = pagedReader(BASE, '/v1/drivers', { pageSize: 2 });
+    fetched.mockResolvedValueOnce(Response.json({ error: 'not allowed' }, { status: 403 }));
+    await reader.first();
+    expect(reader.state).toMatchObject({ page: 0, error: 'Not allowed' });
+    fetched.mockResolvedValueOnce(page(['one', 'two'], 4));
+    await reader.retry();
+    expect(pagesAsked()).toEqual(['1', '1']);
+    fetched.mockResolvedValueOnce(Response.json({ error: 'not allowed' }, { status: 403 }));
+    await reader.next();
+    fetched.mockResolvedValueOnce(page(['three', 'four'], 4));
+    await reader.retry();
+    expect(pagesAsked()).toEqual(['1', '1', '2', '2']);
+    expect(ids(reader.state.rows)).toEqual(['one', 'two', 'three', 'four']);
+    expect(reader.state).toMatchObject({ page: 2, error: null });
+  });
+
+  it('lets a newer reload supersede an older one whose answer lands last', async () => {
+    const waiting: ((answer: Response) => void)[] = [];
+    fetched.mockResolvedValueOnce(page(['old'], 1));
+    const reader = pagedReader(BASE, '/v1/drivers');
+    await reader.first();
+    fetched.mockImplementation(() => new Promise((resolve) => waiting.push(resolve)));
+    const older = reader.reload();
+    const newer = reader.reload();
+    expect(waiting).toHaveLength(2);
+    expect(fetched.mock.calls[1]?.[1]?.signal?.aborted).toBe(true);
+    waiting[1]?.(page(['new'], 1));
+    await newer;
+    waiting[0]?.(page(['late'], 1));
+    await older;
+    expect(ids(reader.state.rows)).toEqual(['new']);
+    expect(reader.state).toMatchObject({ page: 1, total: 1, busy: false, error: null });
   });
 
   it('drops a late answer after a newer refresh, even when fetch ignores abort', async () => {

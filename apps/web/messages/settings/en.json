@@ -522,8 +522,6 @@
   "settings_text_device_match": "Check that this is the code your terminal shows.",
   "settings_title_device_approved": "Terminal connected",
   "settings_title_device_denied": "Request refused",
-  "settings_text_device_signed_in": "Signed in as {email}.",
-  "settings_button_device_not_you": "Not you?",
   "settings_button_new_template": "New template",
   "settings_field_search_templates": "Search templates",
   "settings_empty_no_templates": "No sensor templates yet",
@@ -823,5 +821,8 @@
   "settings_command_error_forbidden": "Your role cannot submit this command.",
   "settings_command_error_capability": "This device protocol does not support the saved command.",
   "settings_command_error_profile": "This template belongs to another device protocol.",
-  "settings_command_error_model": "This template does not cover this device model."
+  "settings_command_error_model": "This template does not cover this device model.",
+  "settings_term_connected_app": "Connected app",
+  "settings_text_audit_oauth_allow": "Chat app connected",
+  "settings_text_audit_oauth_deny": "Chat app refused"
 }
