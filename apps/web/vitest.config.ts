@@ -32,6 +32,7 @@ const OWN_GRAPH = [
   'readerZone.test.tsx',
   'screens/Device.test.tsx',
   'screens/Monitoring.test.tsx',
+  'screens/OAuthConsent.test.tsx',
   'screens/account/keys.test.tsx',
   'screens/account/passkeys.test.tsx',
   'screens/log/auditText.test.ts',

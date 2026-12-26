@@ -31,6 +31,7 @@
   "common_button_full_screen": "Full screen",
   "common_button_mute": "Mute",
   "common_button_next": "Next",
+  "common_button_not_you": "Not you?",
   "common_button_open_unit_page": "Open unit page",
   "common_button_pause": "Pause",
   "common_button_play": "Play",
@@ -222,6 +223,7 @@
   "common_text_nothing_matches": "Nothing fits the search and filters set now.",
   "common_text_quoted": "“{text}”",
   "common_text_selected": "{count} selected",
+  "common_text_signed_in": "Signed in as {email}.",
   "common_text_times": "×{count}",
   "common_text_units": [
     {

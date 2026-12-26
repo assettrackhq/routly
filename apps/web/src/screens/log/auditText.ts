@@ -237,8 +237,11 @@ export function targetLabel(entry: AuditEntry, names: Names): string {
   if (target === 'settings') return m.settings_text_install_settings();
   const found = names.units.get(target) ?? names.groups.get(target) ?? names.people.get(target);
   if (found) return found;
-  // A command's detail names the command, not the unit it was sent to.
-  const named = parseDetail(entry.detail).find(([key]) => key === 'Name');
+  // A command's detail names the command, not the unit it was sent to; a connection's target is
+  // the client URL or the grant id, and the app's name is beside it.
+  const named = parseDetail(entry.detail).find(
+    ([key]) => key === 'Name' || (key === 'App' && action.startsWith('oauth.')),
+  );
   if (named && !action.startsWith('unit.')) return named[1];
   const kind = action.startsWith(AGENT)
     ? agentKind(action)

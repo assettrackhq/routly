@@ -4,7 +4,9 @@
 // hear about is sent back on its own redirect URI; an untrusted client or redirect answers 400.
 import { createHash } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
+import { Hono } from 'hono';
 import { expect, it } from 'vitest';
+import type { Vars } from './kit.js';
 
 const { deps } = await import('../ports/index.js');
 const { db } = await import('../db/client.js');
@@ -363,6 +365,44 @@ it('sends the app back with the OAuth error when the client and redirect URI are
   const back = new URL(((await long.json()) as { redirect: string }).redirect);
   expect(back.searchParams.get('error')).toBe('invalid_request');
   expect(back.searchParams.get('state')).toBeNull();
+});
+
+it('refuses to connect an app in a session opened for someone else', async () => {
+  const me = await signedIn();
+  const asked = (await (await ask({}, me.cookie)).json()) as { pending: string };
+  const [person] = await db.select().from(user).where(eq(user.id, me.id));
+  if (!person) throw new Error('no user');
+  const core = buildApp(deps());
+  const edition = new Hono<Vars>()
+    .use('/v1/*', async (c, next) => {
+      c.set('session', { user: person, org: person.orgId });
+      c.set('actingFor', { name: 'Support', until: new Date().toISOString(), readOnly: false });
+      await next();
+    })
+    .route('/', core);
+  const consent = (decision: 'allow' | 'deny') =>
+    edition.request('/v1/oauth/consent', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ pending: asked.pending, decision }),
+    });
+
+  const allowed = await consent('allow');
+  expect(allowed.status).toBe(403);
+  expect(await allowed.json()).toEqual({ error: 'a support session cannot connect apps' });
+  expect(await db.select().from(oauthGrant).where(eq(oauthGrant.userId, me.id))).toEqual([]);
+  const [unspent] = await db
+    .select()
+    .from(oauthPending)
+    .where(eq(oauthPending.hash, hashApiKey(asked.pending)));
+  expect(unspent?.usedAt).toBeNull();
+
+  /// Refusing is harmless, and spends the request like any other answer.
+  const denied = await consent('deny');
+  expect(denied.status).toBe(200);
+  const back = new URL(((await denied.json()) as { redirect: string }).redirect);
+  expect(back.searchParams.get('error')).toBe('access_denied');
+  expect(await db.select().from(oauthGrant).where(eq(oauthGrant.userId, me.id))).toEqual([]);
 });
 
 it('requires a session and refuses a consent answer from another origin', async () => {

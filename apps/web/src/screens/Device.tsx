@@ -77,13 +77,13 @@ export function Door({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
           )}
         </div>
         <p className="mt-3 text-center text-label text-muted-foreground">
-          {m.settings_text_device_signed_in({ email: me.email })}{' '}
+          {m.common_text_signed_in({ email: me.email })}{' '}
           <button
             type="button"
             onClick={onSignOut}
             className="underline-offset-2 transition-colors hover:text-foreground hover:underline"
           >
-            {m.settings_button_device_not_you()}
+            {m.common_button_not_you()}
           </button>
         </p>
         <DoorFoot brand={brand} />
