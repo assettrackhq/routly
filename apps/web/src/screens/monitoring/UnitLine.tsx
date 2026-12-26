@@ -4,6 +4,7 @@
 
 import { memo, useId } from 'react';
 import type { Sensor, Unit } from '@/api';
+import { useMeasurement } from '@/app/measurement';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import { Circle } from '@/components/icons';
 import { Link } from '@/components/nav';
@@ -146,6 +147,8 @@ function Reading({
   onOpen: (key: string | null) => void;
   className?: string;
 }) {
+  // The value is in the reader's units, and a memoised line is not drawn again with the shell.
+  useMeasurement();
   const reading = readingFor(sensors, chip.key);
   const value = reading?.at ? readingText(reading) : sensors ? '–' : '';
   const alarm = Boolean(reading?.at) && reading?.tone === 'red' && !offline;

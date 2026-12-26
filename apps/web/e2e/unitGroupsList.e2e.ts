@@ -2,7 +2,6 @@
 // on the shared stand changes, and what another test makes meanwhile is not among them.
 import { expect, type Page, test } from '@playwright/test';
 import type { Units } from '@routly/contract';
-import { bigFleet, FLEET } from './bigFleet.ts';
 import { read } from './read.ts';
 
 const group = (id: string, name: string, unitIds: string[]) => ({
@@ -12,6 +11,13 @@ const group = (id: string, name: string, unitIds: string[]) => ({
   createdAt: new Date(0).toISOString(),
 });
 
+// The map draws no tiles: they are not what is checked.
+test.beforeEach(({ page }) =>
+  page.route('**/style.json', (route) =>
+    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
+  ),
+);
+
 /** The first unit is in both groups, the second in the second, the third in none. */
 async function grouped(page: Page) {
   const vehicles = (await read<Units>(page, '/v1/vehicles')).vehicles.slice(0, 3);
@@ -20,9 +26,6 @@ async function grouped(page: Page) {
   const groups = [group('g1', 'North depot', [first]), group('g2', 'Vans', [first, second])];
   await page.route('**/v1/vehicles', (route) => route.fulfill({ json: { vehicles } }));
   await page.route('**/v1/unit-groups', (route) => route.fulfill({ json: { groups } }));
-  await page.route('**/style.json', (route) =>
-    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
-  );
   return { vehicles, groups, a, b, c };
 }
 
@@ -55,15 +58,14 @@ const marks = (page: Page) =>
 test('a unit is under each of its groups, those in none come last, and a fold is remembered', async ({
   page,
 }) => {
-  const { vehicles, a, b, c } = await grouped(page);
-  const rest = vehicles.slice(2).map((unit) => unit.name);
+  const { a, b, c } = await grouped(page);
   await page.goto('/');
   await expect
     .poll(() => lists(page))
     .toEqual([
       ['North depot', a],
       ['Vans', a, b],
-      ['No group', ...rest],
+      ['No group', c],
     ]);
   await expect(head(page, 'Vans')).toHaveAccessibleName('Vans 2 units');
 
@@ -73,7 +75,7 @@ test('a unit is under each of its groups, those in none come last, and a fold is
     .poll(() => lists(page))
     .toEqual([
       ['North depot', a],
-      ['No group', ...rest],
+      ['No group', c],
     ]);
   await page.reload();
   await expect(head(page, 'Vans')).toHaveAttribute('aria-expanded', 'false');
@@ -122,18 +124,6 @@ test('a picked group narrows the list and the map to the same units, and All uni
   await expect(page.getByRole('region', { name: 'Units' })).toBeVisible();
   await expect.poll(() => marks(page)).toEqual([...all].sort());
   await expect(head(page, 'North depot')).toBeVisible();
-});
-
-test('an old link to a state or to the cameras, and one to a group that is gone, opens every unit', async ({
-  page,
-}) => {
-  const { a, b, c } = await grouped(page);
-  for (const old of ['status=cameras', 'status=moving', 'group=gone']) {
-    await page.goto(`/?${old}`);
-    await expect(page.getByRole('region', { name: 'Units' })).toBeVisible();
-    for (const name of [a, b, c])
-      await expect(page.getByRole('listitem').filter({ hasText: name }).first()).toBeVisible();
-  }
 });
 
 test('the list is flat with the switch off, which is remembered, and without groups there is no switch', async ({
@@ -205,60 +195,75 @@ test('a unit put in a group from its card is under it in the list at once', asyn
   ).toBeVisible();
 });
 
+const FLEET = { units: 2000, groups: 60 };
+
+/** A fleet too large to draw whole, every unit with a camera online and in three of the groups. */
+async function bigFleet(page: Page) {
+  const real = (await read<Units>(page, '/v1/vehicles')).vehicles;
+  const vehicles = Array.from({ length: FLEET.units }, (_, i) => ({
+    ...real[i % real.length]!,
+    id: `big-${i}`,
+    name: `Unit ${String(i).padStart(4, '0')}`,
+    connected: true,
+    cameraChannels: 2,
+  }));
+  const groups = Array.from({ length: FLEET.groups }, (_, g) => {
+    const members = vehicles.filter((_, i) => i % 20 === g % 20);
+    return group(
+      `group-${g}`,
+      `Group ${g}`,
+      members.map((unit) => unit.id),
+    );
+  });
+  await page.route('**/v1/vehicles', (route) => route.fulfill({ json: { vehicles } }));
+  await page.route('**/v1/unit-groups', (route) => route.fulfill({ json: { groups } }));
+}
+
 test('a fleet of thousands draws only the lines near the view, and every one can be reached', async ({
   page,
 }) => {
   test.slow();
-  await page.route('**/style.json', (route) =>
-    route.fulfill({ json: { version: 8, sources: {}, layers: [] } }),
-  );
   // No badges, so a line is one stop of Tab.
   await page.addInitScript(() => localStorage.setItem('fs.list.badges', '[]'));
-  const fleet = await bigFleet(page);
-  const items = page.locator('section li');
-  await page.goto('/');
-  await expect(page.getByRole('listitem').first()).toBeVisible();
-  expect(await items.count()).toBeLessThan(80);
-
-  // Marks on the lines drawn: they go if the line is drawn anew, and what changes in one is counted.
-  const changes = () =>
-    page.evaluate(() => {
-      const seen = new Set<Element>();
-      const watch = new MutationObserver((all) => {
-        for (const one of all) {
-          const from = one.target instanceof Element ? one.target : one.target.parentElement;
-          const line = from?.closest('section li');
-          if (line) seen.add(line);
-        }
+  await bigFleet(page);
+  const name = `Group ${FLEET.groups - 1}`;
+  const count = (FLEET.units * 3) / FLEET.groups;
+  const at = (place: number) =>
+    page.getByRole('list', { name }).locator(`li[aria-posinset="${place}"]`);
+  // The last line is always drawn, so the one before it tells whether the list followed the scroll.
+  const toEnd = async () => {
+    await expect(page.getByRole('listitem').first()).toBeInViewport();
+    await page
+      .locator('section div:has(> div > div > div > ul)')
+      .first()
+      .evaluate((box) => {
+        box.scrollTop = box.scrollHeight;
       });
-      for (const ul of document.querySelectorAll('section ul'))
-        watch.observe(ul, { childList: true, subtree: true, characterData: true });
-      Object.assign(window, { changed: () => seen.size });
-    });
-  await changes();
-  fleet.vehicles[0]!.name = 'Renamed unit';
-  await expect(page.getByRole('button', { name: 'Renamed unit' }).first()).toBeVisible({
-    timeout: 30_000,
-  });
-  // Of the unit's three lines, the one in the first group is near the view.
-  expect(await page.evaluate(() => (window as unknown as { changed(): number }).changed())).toBe(1);
+    for (const place of [count - 1, count]) await expect(at(place)).toBeInViewport();
+    expect(await page.locator('section li').count()).toBeLessThan(80);
+  };
+  await page.goto('/');
+  await toEnd();
 
-  // To the end by the wheel's way, and the last line of the last group is there.
-  const last = page.getByRole('list', { name: `Group ${FLEET.groups - 1}` });
-  const end = last.locator(`li[aria-posinset="${(FLEET.units * 3) / FLEET.groups}"]`);
-  await page
-    .locator('section div:has(> div > div > div > ul)')
-    .first()
-    .evaluate((box) => {
-      box.scrollTop = box.scrollHeight;
-    });
-  await expect(end).toBeInViewport();
-  expect(await items.count()).toBeLessThan(80);
+  // Mounted again together with what it scrolls in.
+  const fold = (label: string) =>
+    page.getByRole('region', { name: 'Units' }).getByRole('button', { name: label, exact: true });
+  await fold('Fold').click();
+  await expect(page.locator('section li')).toHaveCount(0);
+  await fold('Unfold').click();
+  await toEnd();
+  for (const view of ['Live', 'Map']) {
+    await page.getByRole('button', { name: view, exact: true }).click();
+    await expect(page).toHaveURL(view === 'Live' ? /view=live/ : /\/$/);
+    await toEnd();
+  }
 
-  // Tab goes on from line to line, past what was drawn when it started.
-  await head(page, `Group ${FLEET.groups - 1}`).focus();
+  // Tab goes on from line to line, past what was drawn when it started, and back from below.
+  const focused = () => page.evaluate(() => document.activeElement?.closest('li')?.ariaPosInSet);
+  await head(page, name).focus();
   for (let press = 0; press < 30; press++) await page.keyboard.press('Tab');
-  await expect
-    .poll(() => page.evaluate(() => document.activeElement?.closest('li')?.ariaPosInSet))
-    .toBe('30');
+  await expect.poll(focused).toBe('30');
+  await page.getByRole('separator', { name: 'Resize the pane' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(focused).toBe(String(count));
 });

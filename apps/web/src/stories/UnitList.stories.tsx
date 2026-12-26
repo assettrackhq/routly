@@ -144,30 +144,20 @@ export const Phone: StoryObj = { name: 'Phone 390', render: () => <List width={3
 export const Default: StoryObj = { render: () => <List width={340} badges={['open_tasks']} /> };
 export const LoadingReadings: StoryObj = { render: () => <List width={400} loading /> };
 
-const group = (id: string, name: string, unitIds: string[]): UnitGroup => ({
-  id,
-  name,
-  unitIds,
+const LONG = {
+  id: 'g3',
+  name: 'Refrigerated deliveries for the north and west districts',
+  unitIds: ['v1', 'v3'],
   createdAt: '2026-01-12T09:00:00.000Z',
-});
-const GROUPS = [
-  group('g1', 'Cold chain', ['v1', 'v2']),
-  group('g2', 'North depot', ['v1', 'v4']),
-  group('g3', 'Spare', []),
-];
-const LONG = group('g4', 'Refrigerated deliveries for the north and west districts', ['v1', 'v3']);
-
-/** A unit in two groups is under both, and those in none come last. */
-export const Grouped: StoryObj = { render: () => <List width={340} groups={GROUPS} /> };
-/** Only the name is cut: the numbers after it always show. */
-export const LongGroupName: StoryObj = { render: () => <List width={280} groups={[LONG]} /> };
-/** A click on the header folds the section, and is kept in this browser like any fold. */
-export const FoldedSection: StoryObj = {
-  render: () => <List width={340} groups={[group('story', 'Night shift', ['v1', 'v2'])]} />,
-  play: async ({ canvasElement }) => {
-    canvasElement.querySelector<HTMLElement>('h3 button[aria-expanded="true"]')?.click();
-  },
 };
+const GROUPS: UnitGroup[] = [
+  { ...LONG, id: 'g1', name: 'Cold chain', unitIds: ['v1', 'v2'] },
+  { ...LONG, id: 'g2', name: 'Spare', unitIds: [] },
+  LONG,
+];
+
+/** A unit in two groups is under both; of a long name only the name is cut, not the numbers. */
+export const Grouped: StoryObj = { render: () => <List width={280} groups={GROUPS} /> };
 
 function Editor({ keys: start }: { keys: string[] }) {
   const [keys, setKeys] = useState(start);

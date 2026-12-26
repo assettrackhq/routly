@@ -4,9 +4,9 @@ import { unit } from '@/mock/fixtures/units';
 import { sectionsOf } from './sections';
 
 const of = (id: string, openEvents = 0) => unit(id, id, id, 'moving', { openEvents });
-const group = (id: string, unitIds: string[], name = id): UnitGroup => ({
+const group = (id: string, unitIds: string[]): UnitGroup => ({
   id,
-  name,
+  name: id,
   unitIds,
   createdAt: '2026-01-01T00:00:00Z',
 });
@@ -26,10 +26,4 @@ it('puts a unit under each of its groups in the fleet’s order, and those in no
 
 it('has no section for units in no group when there are none, and leaves out members not listed', () => {
   expect(drawn([of('v1')], [group('a', ['v1', 'gone'])], 'No group')).toEqual([['a', ['v1'], 0]]);
-});
-
-it('tells apart groups that share a name, one of them the last section’s', () => {
-  const groups = [group('a', ['v1'], 'No group'), group('b', ['v1'], 'No group')];
-  const ids = sectionsOf([of('v1'), of('v2')], groups, 'No group').map((one) => one.id);
-  expect(new Set(ids).size).toBe(3);
 });

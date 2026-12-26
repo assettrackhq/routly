@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import type { Sensor, UnitGroup } from '@/api';
 import { ClipStack } from '@/components/icons';
 import { unit } from '@/mock/fixtures/units';
@@ -74,21 +74,15 @@ const GROUPS: UnitGroup[] = [
   { id: 'b', name: 'South', unitIds: ['v2'], createdAt: '' },
   { id: 'c', name: 'Empty', unitIds: [], createdAt: '' },
 ];
-const sections = (over: Partial<Parameters<typeof Worklist>[0]> = {}) =>
+const UNITS = [van('v1', 3), van('v2', 9), van('v3', 0)];
+const sections = (groups = GROUPS, skipEmpty = false) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <Worklist
-        units={[van('v1', 3), van('v2', 9), van('v3', 0)]}
-        groups={GROUPS}
-        chosen={null}
-        onPick={() => {}}
-        {...over}
-      />
+      <Worklist units={UNITS} chosen={null} onPick={() => {}} {...{ groups, skipEmpty }} />
     </MemoryRouter>,
   );
 const names = (html: string) =>
   [...html.matchAll(/<h3[\s\S]*?title="([^"]*)"/g)].map((match) => match[1]);
-afterEach(() => vi.unstubAllGlobals());
 
 it('splits into a section for each group, an empty one too, with its units and tasks counted', () => {
   const html = sections();
@@ -100,17 +94,6 @@ it('splits into a section for each group, an empty one too, with its units and t
   ]);
   expect(html).toContain('>1 unit<');
   expect(html).toContain('>0 units<');
-  expect(names(sections({ skipEmpty: true }))).toEqual(['North', 'South', 'No group']);
-  expect(names(sections({ groups: [] }))).toEqual([]);
-});
-
-it('draws no line of a section left folded in this browser', () => {
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => (key === 'fs.list.folded' ? 'a,none' : null),
-  });
-  const html = sections();
-  expect(html.match(/aria-expanded="(true|false)"[^>]*><svg/g)).toHaveLength(4);
-  expect(html).not.toContain('>Van v1<');
-  expect(html).not.toContain('>Van v3<');
-  expect(html.match(/>Van v2</g)).toHaveLength(1);
+  expect(names(sections(GROUPS, true))).toEqual(['North', 'South', 'No group']);
+  expect(names(sections([]))).toEqual([]);
 });

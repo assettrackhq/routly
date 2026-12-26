@@ -1,6 +1,6 @@
 // Which lines of the unit list are drawn: those near what is scrolled into view, and those around
 // the one the keyboard is on, wherever the list has been scrolled since, so Tab goes on from it.
-import { type RefObject, useLayoutEffect, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useState } from 'react';
 
 /** A stretch of the list, in pixels from its top. */
 type Span = readonly [from: number, to: number];
@@ -39,7 +39,11 @@ export function useNear(
     const line = heightOf(root.querySelector('li')) ?? near.line;
     const head = heightOf(root.querySelector('[data-head]')) ?? near.head;
     const top = Math.floor(box.scrollTop / STEP) * STEP;
-    const spans: Span[] = [[top - STEP, top + box.clientHeight + 2 * STEP]];
+    const spans: Span[] = [
+      [top - STEP, top + box.clientHeight + 2 * STEP],
+      // The last line too, for Shift+Tab into the list from what follows it.
+      [root.clientHeight - line, root.clientHeight],
+    ];
     const at = document.activeElement;
     if (at && root.contains(at)) {
       const y = Math.round(at.getBoundingClientRect().top - root.getBoundingClientRect().top);
@@ -51,8 +55,10 @@ export function useNear(
 
   // After every render: a fold or a search moves the lines without a scroll.
   useLayoutEffect(read);
+  // Not in a layout effect: that runs before the ref of a scroller mounted together with the list is
+  // set. The observer's first call is the first reading.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `read` is new on every render and reads only refs and what it measures
-  useLayoutEffect(() => {
+  useEffect(() => {
     const box = scroller.current;
     const root = list.current;
     if (!box || !root) return;
