@@ -544,6 +544,14 @@ describe('CSV import screen', () => {
         applied: true,
       }),
     );
+    const staleApply = button('Import units').onPress;
+    expect(probe.fields.at(-1)?.disabled).toBe(true);
+    expect(probe.rows.findLast((row) => row.title === 'Device ID')?.onPress).toBeUndefined();
+    await act(async () => {
+      staleEdit?.('ident,name\n008,Lorry');
+      staleMapping?.(0);
+      staleApply();
+    });
     expect(probe.fields.at(-1)?.value).toBe('ident,name\n007,Truck');
     expect(JSON.stringify(widget.toJSON())).toContain('Import applied');
     expect(button('Import units').disabled).toBe(true);
