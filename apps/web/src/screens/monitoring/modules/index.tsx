@@ -106,7 +106,13 @@ export function ModuleCard({
       className={className}
     >
       <CardTabs unit={unit} me={me} rows={stored} module={module} onModule={onModule} />
-      {scrolls ? <ScrollArea className="flex-1">{body}</ScrollArea> : body}
+      {scrolls ? (
+        <ScrollArea key={module} className="flex-1">
+          {body}
+        </ScrollArea>
+      ) : (
+        body
+      )}
     </Panel>
   );
 }

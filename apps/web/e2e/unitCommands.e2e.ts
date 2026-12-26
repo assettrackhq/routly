@@ -63,6 +63,55 @@ test('at desk and phone widths the tabs stay on one line, and switch the open mo
   }
 });
 
+test('Escape from the live module leaves the header Live switch without focus', async ({
+  page,
+}) => {
+  const { unit } = await stand(page);
+  await page.goto(`/?unit=${unit.id}&module=live`);
+  await expect(page.getByRole('button', { name: 'Info', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/module=/);
+  await expect(page.getByRole('button', { name: 'Live', exact: true })).not.toBeFocused();
+});
+
+test('switching from Info to Commands opens the module at its top', async ({ page }) => {
+  const { unit, send } = await stand(page);
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await page.goto(`/?unit=${unit.id}&module=info`);
+  const bodyOf = (name: string) =>
+    page.getByRole('region', { name, exact: true }).locator('div.overflow-y-auto').first();
+  const scroll = (body: ReturnType<typeof bodyOf>) =>
+    body.evaluate((el) => ({
+      top: el.scrollTop,
+      height: el.scrollHeight,
+      client: el.clientHeight,
+    }));
+  const info = bodyOf('Info');
+  await expect
+    .poll(async () => {
+      const { height, client } = await scroll(info);
+      return height > client;
+    })
+    .toBe(true);
+  await info.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect.poll(async () => (await scroll(info)).top).toBeGreaterThan(0);
+
+  await page.getByRole('button', { name: 'Commands', exact: true }).click();
+  await expect(page).toHaveURL(/module=commands/);
+  await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+  await expect(send('First')).toBeVisible();
+  const commands = bodyOf('Commands');
+  await expect
+    .poll(async () => {
+      const { height, client } = await scroll(commands);
+      return height > client;
+    })
+    .toBe(true);
+  await expect.poll(async () => (await scroll(commands)).top).toBe(0);
+});
+
 test('a hidden tab leaves the card at once, an open tab keeps no history step, and focus follows it', async ({
   page,
 }) => {
