@@ -10,6 +10,7 @@ and fall back to that default when it is unset.
 
 | Client      | Snippet                          |
 | ----------- | -------------------------------- |
+| Claude      | [claude.md](claude.md)           |
 | Claude Code | [claude-code.md](claude-code.md) |
 | Codex       | [codex.md](codex.md)             |
 | Cursor      | [cursor.md](cursor.md)           |
