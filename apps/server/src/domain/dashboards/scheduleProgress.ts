@@ -73,8 +73,9 @@ export async function advanceNextBoundary(
   >,
   at: Date,
   expectedWall: string,
+  currentZone?: string,
 ): Promise<ReportScheduleRow | null> {
-  const zone = await installZone();
+  const zone = currentZone ?? (await installZone());
   const ready = await movePendingRuns(at, schedule.id, zone);
   const next = nextBoundary(
     { ...clockOf(schedule), zone: ready ? zone : schedule.zone },
@@ -117,7 +118,8 @@ export async function finishRun(
 ): Promise<ScheduleRunOutcome> {
   // A changed organisation zone must use the real finish instant after provider exchanges. Old
   // claim time cannot decide whether the next local wall already passed in that new zone.
-  const finishedAt = (await installZone()) === schedule.zone ? at : new Date();
+  const zone = await installZone();
+  const finishedAt = zone === schedule.zone ? at : new Date();
   const [done] = await db
     .update(reportScheduleRun)
     .set({
@@ -145,7 +147,7 @@ export async function finishRun(
     return { error: 'The schedule was removed while its run was executing.', status: 404 };
   const advanced =
     mode === 'due' && schedule.enabled
-      ? await advanceNextBoundary(schedule, finishedAt, occurrence.wall)
+      ? await advanceNextBoundary(schedule, finishedAt, occurrence.wall, zone)
       : null;
   await writeAudit({
     actorKind: 'alert',

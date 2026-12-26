@@ -68,11 +68,24 @@ export function Schedules({
     return true;
   }
 
+  const heading = (
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="text-heading font-medium">{m.report_schedule_title_schedules()}</h3>
+      {onClose ? <CloseButton className="lg:hidden" onClose={onClose} /> : null}
+    </div>
+  );
+  const pane = (content: React.ReactNode) => (
+    <div className="grid gap-5 border-t border-border pt-5" data-testid="report-schedules">
+      {heading}
+      {content}
+    </div>
+  );
+
   if (saved.loading || ((people.loading || config.loading) && (!schedule || editing)))
-    return <Skeletons n={3} />;
+    return pane(<Skeletons n={3} />);
   const failed = saved.error ?? (schedule ? history.error : null) ?? people.error ?? config.error;
   if (failed)
-    return (
+    return pane(
       <FailedState
         title={m.report_schedule_title_schedules()}
         error={failed}
@@ -82,9 +95,9 @@ export function Schedules({
           config.reload();
           history.reload();
         }}
-      />
+      />,
     );
-  if (!people.data || !config.data) return <Skeletons n={3} />;
+  if (!people.data || !config.data) return pane(<Skeletons n={3} />);
 
   const names = new Map(people.data.users.map((one) => [one.id, one]));
   const recipients = schedule?.recipientIds ?? [];
@@ -104,10 +117,7 @@ export function Schedules({
   };
   return (
     <div className="grid gap-5 border-t border-border pt-5" data-testid="report-schedules">
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-heading font-medium">{m.report_schedule_title_schedules()}</h3>
-        {onClose ? <CloseButton className="lg:hidden" onClose={onClose} /> : null}
-      </div>
+      {heading}
       {schedule && !editing ? (
         <section data-testid="schedule-summary">
           <dl className="overflow-hidden rounded-md border border-border bg-card">

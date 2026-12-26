@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   schedule: null as unknown,
   runs: [] as unknown[],
   mail: true,
+  loading: false,
+  error: null as string | null,
   form: undefined as
     | {
         mailReady: boolean;
@@ -52,8 +54,8 @@ vi.mock('@/api', async (original) => ({
             : path
               ? state.schedule
               : null,
-    error: null,
-    loading: false,
+    error: state.error,
+    loading: state.loading,
     reload: state.reload,
   }),
 }));
@@ -113,6 +115,8 @@ beforeEach(() => {
   state.schedule = { schedule: null };
   state.runs = [];
   state.mail = true;
+  state.loading = false;
+  state.error = null;
   state.form = undefined;
   state.put.mockReset().mockResolvedValue({ schedule });
   state.post.mockReset();
@@ -171,6 +175,22 @@ describe('Schedules', () => {
     await act(async () => close.props.onClose());
     expect(onClose).toHaveBeenCalledOnce();
     await act(async () => root.unmount());
+  });
+
+  it('lets a phone leave either loading or failed schedule state', async () => {
+    state.loading = true;
+    const onClose = vi.fn();
+    const loading = await render(createElement(Schedules, { reportId: 'report', me, onClose }));
+    expect(loading.root.findByType(CloseButton).props.className).toBe('lg:hidden');
+    await act(async () => loading.root.findByType(CloseButton).props.onClose());
+    expect(onClose).toHaveBeenCalledOnce();
+    await act(async () => loading.unmount());
+    state.loading = false;
+    state.error = 'The schedule request failed';
+    const failed = await render(createElement(Schedules, { reportId: 'report', me, onClose }));
+    await act(async () => failed.root.findByType(CloseButton).props.onClose());
+    expect(onClose).toHaveBeenCalledTimes(2);
+    await act(async () => failed.unmount());
   });
 
   it('deletes the selected schedule only after the delete confirmation', async () => {

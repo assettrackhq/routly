@@ -222,6 +222,9 @@ test('a scoped job skips step by step and never as a whole', () => {
 test('a console run uploads the preserved report-schedule screenshots on success or failure', () => {
   const step = jobs.e2e.steps.find((one) => one.with?.name === 'report-schedule-evidence');
   assert.ok(step);
+  const ordinary = jobs.e2e.steps.findIndex((one) => one.run === 'pnpm --filter @routly/web e2e');
+  // The ordinary Playwright pass recursively clears its parent output root.
+  assert.ok(jobs.e2e.steps.indexOf(step) < ordinary);
   const hash = "hashFiles('apps/web/test-results/report-schedule-evidence/**/*.png') != ''";
   assert.equal(step.if, `always() && steps.scope.outputs.console == 'true' && ${hash}`);
   assert.equal(step.with.path, 'apps/web/test-results/report-schedule-evidence/');
