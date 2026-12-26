@@ -154,7 +154,16 @@ export function CommandTemplatesSettings() {
             {
               key: 'protocol',
               header: m.settings_command_table_protocol(),
-              cell: (one) => `${one.protocol} · ${one.profile}`,
+              cell: (one) => one.protocol,
+            },
+            {
+              key: 'models',
+              header: m.settings_command_table_models(),
+              cell: (one) => (
+                <span className="block max-w-48 truncate" title={one.profiles.join(', ')}>
+                  {one.profiles.join(', ')}
+                </span>
+              ),
             },
             {
               key: 'revision',

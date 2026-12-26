@@ -10,7 +10,7 @@ const saved = (command: CommandTemplate['command'], protocol: CommandTemplate['p
     name: 'Saved command',
     command,
     protocol,
-    profile: 'FMB tracker',
+    profiles: ['FMC tracker', 'FMB tracker'],
     properties: {},
   }) as CommandTemplate;
 const unit = { protocol: 'teltonika', expectedProtocol: null, model: 'FMB tracker' } as Unit;
@@ -41,12 +41,12 @@ describe('unit command template eligibility', () => {
   it('explains a model revision without hiding the saved template', () => {
     expect(
       templateRefusal(me, { ...unit, model: 'Other tracker' }, saved('reboot', 'teltonika')),
-    ).toBe('This template belongs to another device model.');
+    ).toBe('This template does not cover this device model.');
     expect(
       templateRefusal(me, { ...unit, model: 'fmb TRACKER' }, saved('reboot', 'teltonika')),
     ).toBeNull();
     expect(templateRefusal(me, { ...unit, model: '' }, saved('reboot', 'teltonika'))).toBe(
-      'This template belongs to another device model.',
+      'This template does not cover this device model.',
     );
   });
 });

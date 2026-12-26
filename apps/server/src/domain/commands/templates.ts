@@ -28,7 +28,7 @@ export type Actor = { id: string; name: string; ip?: string };
 export type TemplateInput = {
   name: UnitCommandBody['name'];
   templateName: string;
-  profile: string;
+  profiles: string[];
   protocol: SupportedProtocol;
   properties?: Record<string, unknown>;
 };
@@ -70,7 +70,7 @@ export async function saveTemplate(input: TemplateInput, actor: Actor) {
   const row = {
     id: newId(),
     name: input.templateName,
-    profile: input.profile,
+    profiles: input.profiles,
     command: input.name,
     protocol: input.protocol,
     properties: 'properties' in input ? input.properties : {},
@@ -96,7 +96,7 @@ export async function updateTemplate(
       .update(commandTemplate)
       .set({
         ...(input.templateName === undefined ? {} : { name: input.templateName }),
-        ...(input.profile === undefined ? {} : { profile: input.profile }),
+        ...(input.profiles === undefined ? {} : { profiles: input.profiles }),
         ...(input.name === undefined ? {} : { command: input.name }),
         ...(input.protocol === undefined ? {} : { protocol: input.protocol }),
         ...(properties === undefined ? {} : { properties }),

@@ -11,7 +11,7 @@ const { templateResults, templateRun } = await import('./index.js');
 await db.insert(commandTemplate).values({
   id: 'paged-template',
   name: 'Morning reboot',
-  profile: 'JT board',
+  profiles: ['JT board'],
   command: 'reboot',
   protocol: 'jt808',
   properties: {},
@@ -24,7 +24,7 @@ async function addRun() {
     id: `paged-run-${index}`,
     templateId: 'paged-template',
     templateName: 'Morning reboot',
-    profile: 'JT board',
+    profiles: ['JT board'],
     templateRevision: 1,
     unitIds: [`paged-unit-${index}-0`, `paged-unit-${index}-1`],
     command: 'reboot',

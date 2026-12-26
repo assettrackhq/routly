@@ -17,13 +17,40 @@
   "settings_command_receipt_deleted": "Command template moved to trash.",
   "settings_command_receipt_run": "Submission saved; see each unit outcome below.",
   "settings_command_term_protocol": "Device protocol",
-  "settings_command_field_profile": "Device model",
+  "settings_command_field_models": "Device models",
+  "settings_command_field_models_choose": "Choose models",
+  "settings_command_field_models_search": "Search or type a model…",
+  "settings_command_button_add_model": "Add “{model}”",
+  "settings_command_error_no_model": "Choose at least one model.",
+  "settings_command_error_most_models": "A template covers at most {most} models.",
+  "settings_command_text_models_of": "{protocol} models",
+  "settings_command_text_model_units": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{count} unit",
+        "countPlural=*": "{count} units"
+      }
+    }
+  ],
+  "settings_command_text_fits": [
+    {
+      "declarations": ["input fits", "input all", "local allPlural = all: plural"],
+      "selectors": ["allPlural"],
+      "match": {
+        "allPlural=one": "Fits {fits} of {all} unit.",
+        "allPlural=*": "Fits {fits} of {all} units."
+      }
+    }
+  ],
   "settings_command_select_unit": "Unit",
   "settings_command_select_group": "Unit group",
   "settings_command_select_target": "Target",
   "settings_command_empty_units": "No target units are available.",
   "settings_command_table_command": "Command",
   "settings_command_table_protocol": "Protocol",
+  "settings_command_table_models": "Models",
   "settings_command_table_revision": "Revision",
   "settings_command_table_updated": "Updated",
   "settings_command_table_actor": "Submitted by",
@@ -796,5 +823,5 @@
   "settings_command_error_forbidden": "Your role cannot submit this command.",
   "settings_command_error_capability": "This device protocol does not support the saved command.",
   "settings_command_error_profile": "This template belongs to another device protocol.",
-  "settings_command_error_model": "This template belongs to another device model."
+  "settings_command_error_model": "This template does not cover this device model."
 }

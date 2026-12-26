@@ -116,7 +116,7 @@ const question = (
 ) => ({
   command,
   protocol,
-  profile: protocol === 'jt808' ? 'JT board' : 'FMB tracker',
+  profiles: [protocol === 'jt808' ? 'JT board' : 'FMB tracker'],
   ...(properties === undefined ? {} : { properties }),
 });
 const save = (
@@ -291,7 +291,7 @@ it('drift-checks creation and keeps independent durable partial-group outcomes',
     templateId: made.id,
     revision: 1,
     protocol: 'teltonika',
-    profile: 'FMB tracker',
+    profiles: ['FMB tracker'],
     target: { groupId: 'fleet' },
     unitIds: run.unitIds,
   });
@@ -386,7 +386,7 @@ it('checks revisions, snapshots missing hardware and keeps trashed run history',
       })
     ).json(),
   );
-  expect(wrongModel.profile).toBe('JT board');
+  expect(wrongModel.profiles).toEqual(['JT board']);
   expect(wrongModel.targets[0]).toMatchObject({ compatible: false, commandId: null });
   expect(wrongModel.targets[0]?.refusal).toContain('Another model');
   await db.update(vehicle).set({ model: 'jt board' }).where(eq(vehicle.id, 'jt'));
