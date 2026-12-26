@@ -199,7 +199,7 @@ export function auditColumns({
       cell: (row) => (
         <div>
           <Action row={row} open={open.has(row.id)} />
-          {commands ? null : <DriverDeliveries detail={row.detail} />}
+          <DriverDeliveries detail={row.detail} />
         </div>
       ),
     },

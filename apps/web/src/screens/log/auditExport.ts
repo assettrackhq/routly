@@ -5,6 +5,7 @@ import { todayYmd } from '@/domain/time';
 import { fileStampExact, timeZone } from '@/format';
 import { type Cell, save, toCsv } from '@/lib/csv';
 import { m } from '@/paraglide/messages.js';
+import { outcomeDetails } from './auditCommands';
 import type { Names } from './auditPlaces';
 import { detailOf, entryLabel, targetLabel } from './auditText';
 
@@ -54,7 +55,7 @@ export async function exportAudit(query: URLSearchParams, names: Names) {
       e.actor,
       entryLabel(e),
       targetLabel(e, names),
-      detailOf(e)
+      [...detailOf(e), ...outcomeDetails(e, names)]
         .map(([key, value]) => (key ? `${key}: ${value}` : value))
         .join('; '),
     ]),
