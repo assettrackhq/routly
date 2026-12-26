@@ -1,0 +1,144 @@
+---
+# Hosted simulator flow with the explicitly named unit-management fixture. This is not physical
+# device acceptance. The collector sees only sanitized requests, never pasted CSV or request bodies.
+appId: app.routly.mobile
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: Install address
+    timeout: 180000
+- tapOn:
+    id: Email
+- inputText: evidence@fixture.invalid
+- pressKey: Enter
+- tapOn:
+    id: Password
+- inputText: fixture-password
+- tapOn:
+    id: Sign in
+- extendedWaitUntil:
+    visible:
+      text: Not Now
+    timeout: 30000
+- tapOn:
+    text: Not Now
+- extendedWaitUntil:
+    visible:
+      text: More
+    timeout: 90000
+- tapOn:
+    text: More
+- extendedWaitUntil:
+    visible: Unit groups
+    timeout: 30000
+- tapOn:
+    text: Unit groups
+- extendedWaitUntil:
+    visible: Northern fleet
+    timeout: 30000
+- tapOn:
+    text: Northern fleet
+- extendedWaitUntil:
+    visible: Evidence vehicle 1
+    timeout: 30000
+- takeScreenshot: 00-unit-group
+- tapOn:
+    text: Evidence vehicle 2
+- extendedWaitUntil:
+    visible:
+      id: Save group
+    enabled: true
+    timeout: 30000
+- tapOn:
+    id: Save group
+- extendedWaitUntil:
+    visible:
+      id: Save group
+    enabled: false
+    timeout: 30000
+- tapOn:
+    id: Name
+- clearText:
+    id: Name
+- inputText: Northern evening fleet
+- tapOn:
+    id: Save group
+- extendedWaitUntil:
+    visible: Northern evening fleet
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: Delete group
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: Delete group
+- assertVisible: Its units stay. Reports and zones that use this group will no longer narrow by it.
+- tapOn:
+    text: Delete group
+    index: 1
+- extendedWaitUntil:
+    visible: A zone applies to this group alone. Choose another group first.
+    timeout: 30000
+- assertVisible: Northern evening fleet
+- takeScreenshot: 01-delete-refused
+- tapOn:
+    id: Back
+- tapOn:
+    id: New group
+- tapOn:
+    id: Name
+- inputText: Evening fleet
+- tapOn:
+    id: Create group
+- extendedWaitUntil:
+    visible: Evening fleet
+    timeout: 30000
+- tapOn:
+    id: Back
+- assertVisible: Evening fleet
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible: Import units
+    timeout: 30000
+- tapOn:
+    text: Import units
+- tapOn:
+    id: CSV text
+- inputText: "ident,name,group\n007,Truck,Север\n008,Fixture refusal,Astana"
+- tapOn:
+    id: Read columns
+- extendedWaitUntil:
+    visible: Device ID
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: Preview import
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: Preview import
+- extendedWaitUntil:
+    visible: Fixture row refused
+    timeout: 30000
+- assertVisible: Dry run · nothing written
+- assertVisible: New groups on apply
+- assertVisible: Astana
+- takeScreenshot: 02-import-preview
+- scrollUntilVisible:
+    element:
+      id: Import units
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: Import units
+- extendedWaitUntil:
+    visible: Import applied
+    timeout: 30000
+- assertVisible: Fixture row refused
+- assertVisible: New groups
+- assertVisible: Astana
+- takeScreenshot: 03-import-result

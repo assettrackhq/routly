@@ -169,4 +169,88 @@ describe('the transport refusal and provenance rules', () => {
     );
     expect(fixture.requests.map(({ status }) => status)).toEqual([503, 400, 503, 405]);
   });
+
+  test('management writes are typed, sequenced and excluded from the request journal', async () => {
+    vi.stubEnv('EXPO_PUBLIC_MOBILE_FIXTURE', 'unit-management');
+    const fixture = createFixtureTransport();
+    const origin = FIXTURE_ORIGIN;
+    const created = await fixture.fetch(`${origin}/v1/unit-groups`, {
+      method: 'POST',
+      body: JSON.stringify({ name: 'Evening fleet' }),
+    });
+    expect(created.status).toBe(201);
+    expect(await created.json()).toMatchObject({
+      id: 'fixture-evidence-group',
+      name: 'Evening fleet',
+    });
+    expect(await fixture.fetch(`${origin}/v1/unit-groups`).then((reply) => reply.json())).toEqual({
+      groups: [
+        {
+          id: 'g1',
+          name: 'Northern fleet',
+          unitIds: ['fixture-1'],
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+        {
+          id: 'fixture-evidence-group',
+          name: 'Evening fleet',
+          unitIds: [],
+          createdAt: '2026-01-01T00:00:00Z',
+        },
+      ],
+    });
+    expect(
+      (
+        await fixture.fetch(`${origin}/v1/unit-groups/g1`, {
+          method: 'PATCH',
+          body: JSON.stringify({ unitIds: ['fixture-1', 'fixture-2'] }),
+        })
+      ).status,
+    ).toBe(200);
+    const removed = await fixture.fetch(`${origin}/v1/unit-groups/g1`, { method: 'DELETE' });
+    expect(removed.status).toBe(409);
+    expect(await removed.json()).toEqual({
+      error: 'A zone applies to this group alone. Choose another group first.',
+    });
+    expect(
+      await fixture.fetch(`${origin}/v1/unit-groups`).then((reply) => reply.json()),
+    ).toMatchObject({
+      groups: [{ id: 'g1', unitIds: ['fixture-1', 'fixture-2'] }, { id: 'fixture-evidence-group' }],
+    });
+    expect(
+      (await fixture.fetch(`${origin}/v1/unit-groups/unknown`, { method: 'DELETE' })).status,
+    ).toBe(405);
+    const preview = await fixture.fetch(`${origin}/v1/vehicles/import`, {
+      method: 'POST',
+      body: JSON.stringify({
+        rows: [
+          { ident: '007', name: 'Truck', group: 'Север' },
+          { ident: '008', name: 'Fixture refusal', group: 'Astana' },
+        ],
+        dryRun: true,
+      }),
+    });
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toMatchObject({
+      applied: false,
+      newGroups: ['Север', 'Astana'],
+      lines: [
+        { outcome: 'add', unitId: null },
+        { outcome: 'error', error: 'Fixture row refused' },
+      ],
+    });
+    expect(
+      await fixture
+        .fetch(`${origin}/v1/vehicles/import`, {
+          method: 'POST',
+          body: JSON.stringify({ rows: [{ ident: '007', name: 'Truck' }] }),
+        })
+        .then((answer) => answer.json()),
+    ).toMatchObject({ applied: true, lines: [{ unitId: 'fixture-007' }] });
+    expect(
+      (await fixture.fetch(`${origin}/v1/unit-groups/g1/units/fixture-1`, { method: 'DELETE' }))
+        .status,
+    ).toBe(405);
+    expect(JSON.stringify(fixture.requests)).not.toMatch(/Fleet|Truck|Fixture refusal|007|008/);
+  });
 });

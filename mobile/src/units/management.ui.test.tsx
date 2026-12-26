@@ -1,0 +1,381 @@
+import type { ReactNode } from 'react';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fixtureUnit } from '@/api/navigation.fixture';
+import type { UnitGroup as GroupRecord } from '@/api/schema';
+import { ThemeProvider } from '@/theme';
+import { UnitGroup } from './UnitGroup';
+import { UnitGroups } from './UnitGroups';
+import { UnitImport } from './UnitImport';
+
+const probe = vi.hoisted(() => ({
+  rows: [] as Array<{ title?: string; subtitle?: string; value?: string; onPress?: () => void }>,
+  buttons: [] as Array<{ label: string; onPress: () => void; disabled?: boolean; busy?: boolean }>,
+  fields: [] as Array<{ label: string; value: string; onChangeText: (value: string) => void }>,
+  send: vi.fn(),
+  load: vi.fn(),
+  ask: vi.fn(),
+  push: vi.fn(),
+  back: vi.fn(),
+  canWrite: true,
+  group: {
+    id: 'g1',
+    name: 'Northern fleet',
+    unitIds: ['fixture-1'],
+    createdAt: '2026-01-01T00:00:00Z',
+  } as GroupRecord,
+  errors: {} as Record<string, string | null>,
+}));
+
+type Children = { children?: ReactNode };
+function box({ children }: Children) {
+  return <div>{children}</div>;
+}
+vi.mock('react-native', () => ({
+  StyleSheet: { hairlineWidth: 0.5 },
+  useColorScheme: () => 'light',
+}));
+vi.mock('@/ui', () => ({
+  Page: box,
+  Group: box,
+  Inset: box,
+  Missing: box,
+  Refusal: box,
+  Empty: box,
+  RecordMissing: box,
+  Busy: ({ label }: { label: string }) => <span>{label}</span>,
+  ListRow: (props: (typeof probe.rows)[number]) => {
+    probe.rows.push(props);
+    return (
+      <div>
+        {props.title}
+        {props.subtitle}
+        {props.value}
+      </div>
+    );
+  },
+  Button: (props: (typeof probe.buttons)[number]) => {
+    probe.buttons.push(props);
+    return <button type="button">{props.label}</button>;
+  },
+  RowField: (props: (typeof probe.fields)[number]) => {
+    probe.fields.push(props);
+    return <input value={props.value} readOnly />;
+  },
+  Field: (props: (typeof probe.fields)[number]) => {
+    probe.fields.push(props);
+    return <textarea value={props.value} readOnly />;
+  },
+  Search: (props: { placeholder: string }) => <input placeholder={props.placeholder} readOnly />,
+  ask: (...args: unknown[]) => probe.ask(...args),
+}));
+vi.mock('@/api/hooks', () => ({
+  useLoad: (...args: unknown[]) => probe.load(...args),
+  useSend: (method: string, path: string) => ({
+    send: (options: unknown) => probe.send(method, path, options),
+    busy: false,
+    error: probe.errors[`${method}:${path}`] ?? null,
+  }),
+}));
+vi.mock('@/api/access', () => ({
+  useAccess: () => ({ reload: vi.fn() }),
+  accessDecision: () =>
+    probe.canWrite
+      ? { state: 'ready', message: null }
+      : { state: 'denied', message: 'Editing needs settings.write.' },
+}));
+vi.mock('@/navigation/unsaved', () => ({ useUnsavedChanges: () => (then: () => void) => then() }));
+vi.mock('@/navigation/back', () => ({ useBack: () => probe.back }));
+vi.mock('@/navigation/RecordMissing', () => ({ RecordMissing: box }));
+vi.mock('@/lib/feel', () => ({
+  feel: { done: vi.fn(), refused: vi.fn(), select: vi.fn(), tap: vi.fn() },
+}));
+vi.mock('@/flows/go', () => ({ go: vi.fn(() => vi.fn()) }));
+vi.mock('expo-router', () => ({
+  Stack: { Screen: () => null },
+  router: { push: probe.push },
+}));
+
+const units = { vehicles: [fixtureUnit(1), fixtureUnit(2)] };
+const loading = (data: unknown) => ({
+  data,
+  error: null,
+  cause: null,
+  loading: false,
+  pending: false,
+  reload: vi.fn(),
+});
+async function mount(child: ReactNode): Promise<ReactTestRenderer> {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  let widget: ReactTestRenderer | undefined;
+  await act(async () => {
+    widget = create(<ThemeProvider>{child}</ThemeProvider>);
+  });
+  if (!widget) throw new Error('Screen did not mount');
+  return widget;
+}
+const button = (label: string) => {
+  const found = probe.buttons.findLast((entry) => entry.label === label);
+  if (!found) throw new Error(`Missing button ${label}`);
+  return found;
+};
+const deferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+};
+
+beforeEach(() => {
+  probe.rows.length = 0;
+  probe.buttons.length = 0;
+  probe.fields.length = 0;
+  probe.canWrite = true;
+  probe.errors = {};
+  probe.group = {
+    id: 'g1',
+    name: 'Northern fleet',
+    unitIds: ['fixture-1'],
+    createdAt: '2026-01-01T00:00:00Z',
+  };
+  vi.clearAllMocks();
+  probe.load.mockImplementation((path: string) => {
+    if (path === '/v1/unit-groups') return loading({ groups: [probe.group] });
+    if (path === '/v1/vehicles') return loading(units);
+    return loading(null);
+  });
+});
+
+describe('unit group screens', () => {
+  it('lists groups read-only without settings.write', async () => {
+    probe.canWrite = false;
+    const widget = await mount(<UnitGroups />);
+    expect(JSON.stringify(widget.toJSON())).toContain('Northern fleet');
+    expect(probe.buttons.some((entry) => entry.label === 'New group')).toBe(false);
+    await act(async () => widget.unmount());
+  });
+
+  it('waits for one accepted group creation before opening its member editor', async () => {
+    const pending = deferred<GroupRecord>();
+    probe.send.mockReturnValue(pending.promise);
+    const widget = await mount(<UnitGroups />);
+    await act(async () => button('New group').onPress());
+    await act(async () => probe.fields[0]?.onChangeText(' Delivery fleet '));
+    const creating = button('Create group');
+    await act(async () => {
+      creating.onPress();
+      creating.onPress();
+    });
+    expect(probe.send).toHaveBeenCalledTimes(1);
+    expect(probe.send).toHaveBeenCalledWith('post', '/v1/unit-groups', {
+      body: { name: 'Delivery fleet' },
+    });
+    expect(probe.push).not.toHaveBeenCalled();
+    await act(async () =>
+      pending.resolve({ ...probe.group, id: 'g2', name: 'Delivery fleet', unitIds: [] }),
+    );
+    expect(probe.push).toHaveBeenCalledWith({
+      pathname: '/more/unit-group/[id]',
+      params: { id: 'g2' },
+    });
+    expect(probe.fields.at(-1)?.value).toBe('');
+    await act(async () => widget.unmount());
+  });
+
+  it('sends the whole membership only when changed and denies rapid duplicate saves', async () => {
+    const pending = deferred<GroupRecord>();
+    probe.send.mockReturnValue(pending.promise);
+    const widget = await mount(<UnitGroup id="g1" />);
+    const member = probe.rows.find((row) => row.title === 'Evidence vehicle 2');
+    await act(async () => member?.onPress?.());
+    const saving = button('Save group');
+    expect(saving.disabled).toBe(false);
+    await act(async () => {
+      saving.onPress();
+      saving.onPress();
+    });
+    expect(probe.send).toHaveBeenCalledTimes(1);
+    expect(probe.send).toHaveBeenCalledWith('patch', '/v1/unit-groups/{id}', {
+      params: { id: 'g1' },
+      body: { unitIds: ['fixture-1', 'fixture-2'] },
+    });
+    await act(async () => pending.resolve({ ...probe.group, unitIds: ['fixture-1', 'fixture-2'] }));
+    await act(async () => widget.unmount());
+  });
+
+  it('renames without replacing membership and preserves deletion refusals', async () => {
+    probe.send.mockImplementation((method: string) =>
+      Promise.resolve(method === 'delete' ? null : { ...probe.group, name: 'North' }),
+    );
+    const widget = await mount(<UnitGroup id="g1" />);
+    await act(async () => probe.fields[0]?.onChangeText(' North '));
+    await act(async () => button('Save group').onPress());
+    expect(probe.send).toHaveBeenLastCalledWith('patch', '/v1/unit-groups/{id}', {
+      params: { id: 'g1' },
+      body: { name: 'North' },
+    });
+    probe.errors['delete:/v1/unit-groups/{id}'] = 'A zone applies to this group alone.';
+    await act(async () => button('Delete group').onPress());
+    expect(probe.ask).toHaveBeenCalledOnce();
+    await act(async () => probe.ask.mock.calls[0]?.[2]?.(0));
+    expect(probe.send).not.toHaveBeenCalledWith(
+      'delete',
+      '/v1/unit-groups/{id}/units/{unitId}',
+      expect.anything(),
+    );
+    expect(probe.send).toHaveBeenCalledWith('delete', '/v1/unit-groups/{id}', {
+      params: { id: 'g1' },
+    });
+    await act(async () =>
+      widget.update(
+        <ThemeProvider>
+          <UnitGroup id="g1" />
+        </ThemeProvider>,
+      ),
+    );
+    expect(JSON.stringify(widget.toJSON())).toContain('A zone applies to this group alone.');
+    expect(probe.back).not.toHaveBeenCalled();
+    await act(async () => widget.unmount());
+  });
+
+  it('a permission loss makes even an old edit callback inert', async () => {
+    const widget = await mount(<UnitGroup id="g1" />);
+    const oldCallback = probe.fields[0]?.onChangeText;
+    const member = probe.rows.find((row) => row.title === 'Evidence vehicle 2');
+    probe.canWrite = false;
+    await act(async () =>
+      widget.update(
+        <ThemeProvider>
+          <UnitGroup id="g1" />
+        </ThemeProvider>,
+      ),
+    );
+    await act(async () => {
+      oldCallback?.('Changed after loss');
+      member?.onPress?.();
+    });
+    expect(probe.fields.at(-1)?.value).toBe('Northern fleet');
+    probe.buttons.length = 0;
+    expect(probe.buttons.some((entry) => entry.label === 'Save group')).toBe(false);
+    await act(async () => widget.unmount());
+  });
+});
+
+describe('CSV import screen', () => {
+  it('previews and applies the same typed rows once each, never creating units individually', async () => {
+    const dry: UnitImportedFixture = {
+      lines: [
+        { ident: '007', outcome: 'add', error: null, changes: [], unitId: null, knocking: false },
+        {
+          ident: '008',
+          outcome: 'error',
+          error: 'Fixture row refused',
+          changes: [],
+          unitId: null,
+          knocking: false,
+        },
+      ],
+      newGroups: ['Север'],
+      applied: false,
+    };
+    const first = deferred<UnitImportedFixture>();
+    const second = deferred<UnitImportedFixture>();
+    probe.send.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const widget = await mount(<UnitImport />);
+    await act(async () => probe.fields[0]?.onChangeText('ident,group\n007,Север\n008,Север'));
+    await act(async () => button('Read columns').onPress());
+    await act(async () => {
+      button('Preview import').onPress();
+      button('Preview import').onPress();
+    });
+    expect(probe.send).toHaveBeenCalledTimes(1);
+    const rows = [
+      { ident: '007', group: 'Север' },
+      { ident: '008', group: 'Север' },
+    ];
+    expect(probe.send).toHaveBeenCalledWith('post', '/v1/vehicles/import', {
+      body: { rows, dryRun: true },
+    });
+    await act(async () => first.resolve(dry));
+    expect(JSON.stringify(widget.toJSON())).toContain('Fixture row refused');
+    await act(async () => {
+      button('Import units').onPress();
+      button('Import units').onPress();
+    });
+    expect(probe.send).toHaveBeenCalledTimes(2);
+    expect(probe.send).toHaveBeenLastCalledWith('post', '/v1/vehicles/import', { body: { rows } });
+    expect(probe.send.mock.calls.some((call) => call[1] === '/v1/vehicles')).toBe(false);
+    await act(async () =>
+      second.resolve({
+        ...dry,
+        applied: true,
+        lines: dry.lines.map((line) => ({ ...line, unitId: 'fixture-id' })),
+      }),
+    );
+    expect(button('Import units').disabled).toBe(true);
+    await act(async () => widget.unmount());
+  });
+
+  it('cancels an old preview callback after access is lost', async () => {
+    const widget = await mount(<UnitImport />);
+    await act(async () => probe.fields[0]?.onChangeText('ident,name\n007,Truck'));
+    await act(async () => button('Read columns').onPress());
+    const stale = button('Preview import').onPress;
+    probe.canWrite = false;
+    await act(async () =>
+      widget.update(
+        <ThemeProvider>
+          <UnitImport />
+        </ThemeProvider>,
+      ),
+    );
+    await act(async () => stale());
+    expect(probe.send).not.toHaveBeenCalled();
+    await act(async () => widget.unmount());
+  });
+
+  it('does not accept a preview resolved after the pasted CSV changed', async () => {
+    const first = deferred<UnitImportedFixture>();
+    probe.send.mockReturnValue(first.promise);
+    const widget = await mount(<UnitImport />);
+    await act(async () => probe.fields[0]?.onChangeText('ident,name\n007,Truck'));
+    await act(async () => button('Read columns').onPress());
+    await act(async () => button('Preview import').onPress());
+    expect(probe.send).toHaveBeenCalledOnce();
+    await act(async () => probe.fields[0]?.onChangeText('ident,name\n008,Lorry'));
+    await act(async () =>
+      first.resolve({
+        lines: [
+          { ident: '007', outcome: 'add', error: null, changes: [], unitId: null, knocking: false },
+        ],
+        newGroups: [],
+        applied: false,
+      }),
+    );
+    expect(button('Import units').disabled).toBe(true);
+    expect(JSON.stringify(widget.toJSON())).not.toContain('007');
+    await act(async () => widget.unmount());
+  });
+
+  it('offers no import form to a viewer', async () => {
+    probe.canWrite = false;
+    const denied = await mount(<UnitImport />);
+    expect(JSON.stringify(denied.toJSON())).toContain('Editing needs settings.write.');
+    expect(probe.send).not.toHaveBeenCalled();
+    await act(async () => denied.unmount());
+  });
+});
+
+type UnitImportedFixture = {
+  lines: Array<{
+    ident: string;
+    outcome: 'add' | 'update' | 'same' | 'error';
+    error: string | null;
+    changes: string[];
+    unitId: string | null;
+    knocking: boolean;
+  }>;
+  newGroups: string[];
+  applied: boolean;
+};

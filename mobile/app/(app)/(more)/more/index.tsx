@@ -1,5 +1,6 @@
 import type { Href } from 'expo-router';
 import { useAccess } from '@/api/access';
+import type { Action } from '@/api/schema';
 import { dashboardsHref } from '@/dashboards/nav';
 import { go } from '@/flows/go';
 import { to } from '@/navigation/routes';
@@ -12,7 +13,7 @@ const ENTRIES: {
   subtitle: string;
   icon: SFSymbol;
   href: Href;
-  action?: 'alerts.read' | 'report.run';
+  action?: Action;
 }[] = [
   {
     name: 'alertRules',
@@ -42,6 +43,21 @@ const ENTRIES: {
     subtitle: 'Geofences, what they cover and who visited',
     icon: 'mappin.and.ellipse',
     href: to('zones'),
+  },
+  {
+    name: 'unitGroups',
+    title: 'Unit groups',
+    subtitle: 'Members, fleet imports and the lists they cover',
+    icon: 'rectangle.3.group',
+    href: to('unitGroups'),
+  },
+  {
+    name: 'unitImport',
+    title: 'Import units',
+    subtitle: 'Preview a spreadsheet before changing the fleet',
+    icon: 'square.and.arrow.down',
+    href: to('unitImport'),
+    action: 'settings.write',
   },
   {
     name: 'drivers',

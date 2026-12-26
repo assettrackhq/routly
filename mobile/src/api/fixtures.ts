@@ -24,6 +24,10 @@ export interface FixtureResponse {
   readonly headers?: Record<string, string>;
 }
 export type FixtureReply = (url: URL, init?: RequestInit) => FixtureResponse | null;
+export interface FixtureTransportOptions {
+  /** Exact method and path pairs this named fixture accepts, beyond its authentication forms. */
+  readonly writes?: readonly { readonly method: string; readonly path: string }[];
+}
 export type FixtureReport = (request: FixtureRequest) => void | Promise<void>;
 export interface FixtureTransport {
   readonly fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -32,14 +36,21 @@ export interface FixtureTransport {
 }
 
 /** An origin check makes an accidentally retained real or remote install a hard failure. */
-export function fixtureTransport(reply: FixtureReply, report?: FixtureReport): FixtureTransport {
+export function fixtureTransport(
+  reply: FixtureReply,
+  report?: FixtureReport,
+  options: FixtureTransportOptions = {},
+): FixtureTransport {
   const requests: FixtureRequest[] = [];
   const respond = async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
     const writes = new Set(['/v1/auth/sign-in', '/v1/auth/sign-out', '/v1/users/join']);
-    const allowed = method === 'GET' || (method === 'POST' && writes.has(url.pathname));
+    const listed = (options.writes ?? []).some(
+      (write) => write.method === method && write.path === url.pathname,
+    );
+    const allowed = method === 'GET' || (method === 'POST' && writes.has(url.pathname)) || listed;
     const answer =
       url.origin !== FIXTURE_ORIGIN
         ? {
@@ -93,11 +104,12 @@ export function read(url: URL, route: FixtureRead): FixtureResponse | null {
 export function installFixtureTransport(
   create: (report?: FixtureReport) => FixtureTransport,
 ): FixtureTransport {
-  if (
-    process.env.EXPO_PUBLIC_MOBILE_FIXTURE !== 'navigation' ||
-    process.env.EXPO_PUBLIC_ROUTLY_URL !== FIXTURE_ORIGIN
-  ) {
-    throw new Error('Fixture evidence requires the named fixture mode and its exact local origin.');
+  const mode = process.env.EXPO_PUBLIC_MOBILE_FIXTURE;
+  if (!(mode === 'navigation' || mode === 'unit-management')) {
+    throw new Error('Fixture evidence requires a named fixture mode and its exact local origin.');
+  }
+  if (process.env.EXPO_PUBLIC_ROUTLY_URL !== FIXTURE_ORIGIN) {
+    throw new Error('Fixture evidence requires a named fixture mode and its exact local origin.');
   }
   const nativeFetch = globalThis.fetch.bind(globalThis);
   const fixture = create(async (request) => {
