@@ -66,21 +66,14 @@ test('a unit is under each of its groups, those in none come last, and a fold is
   await page.goto('/');
   await expect
     .poll(() => lists(page))
-    .toEqual([
-      ['North depot', a],
-      ['Vans', a, b],
-      ['No group', c],
-    ]);
+    .toEqual([['North depot', a], ['Vans', a, b], ['Quiet depot'], ['No group', c]]);
   await expect(head(page, 'Vans')).toHaveAccessibleName('Vans 2 units');
 
   await head(page, 'Vans').press('Enter');
   await expect(head(page, 'Vans')).toHaveAttribute('aria-expanded', 'false');
   await expect
     .poll(() => lists(page))
-    .toEqual([
-      ['North depot', a],
-      ['No group', c],
-    ]);
+    .toEqual([['North depot', a], ['Quiet depot'], ['No group', c]]);
   await page.reload();
   await expect(head(page, 'Vans')).toHaveAttribute('aria-expanded', 'false');
 
