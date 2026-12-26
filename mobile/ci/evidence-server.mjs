@@ -19,7 +19,7 @@ const matches = (expectedRead, row) =>
   same(expectedRead.query, row.query);
 const isRequest = (row) =>
   row &&
-  ['GET', 'POST'].includes(row.method) &&
+  ['GET', 'POST', 'PATCH', 'DELETE'].includes(row.method) &&
   typeof row.path === 'string' &&
   row.path.startsWith('/v1/') &&
   Number.isInteger(row.status) &&

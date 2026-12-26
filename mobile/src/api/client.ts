@@ -5,7 +5,10 @@ import { TIME_ZONE_HEADER } from './schema';
 
 // A fixture definition can transitively import the client while its own factory is still being
 // initialized. Install after that synchronous initialization, before any screen effects run.
-if (process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation') {
+if (
+  process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation' ||
+  process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'unit-management'
+) {
   queueMicrotask(() => require('./fixture-entry').installFixtureClient());
 }
 

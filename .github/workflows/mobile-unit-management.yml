@@ -1,0 +1,146 @@
+# A separate simulator stand: the required Mobile / iOS navigation check keeps its name and flow.
+# This is explicit fixture evidence on an iOS simulator, never physical-device acceptance.
+name: mobile-unit-management
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/mobile-unit-management.yml
+      - mobile/**
+      - packages/contract/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-unit-management-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  management:
+    name: Mobile / iOS unit management
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      NODE_VERSION: 26.15.1
+      NPM_VERSION: 11.21.3
+      XCODE_VERSION: 26.5
+      IOS_RUNTIME_VERSION: 26.5
+      SIMULATOR_MODEL: iPhone 17 Pro
+      MAESTRO_CLI_NO_ANALYTICS: "true"
+      MAESTRO_SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+      EXPO_PUBLIC_HOSTED_MAP_OFFLINE: "true"
+      EXPO_PUBLIC_MOBILE_FIXTURE: unit-management
+      EXPO_PUBLIC_ROUTLY_URL: http://routly-fixture.invalid
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+      - uses: ./.github/actions/node
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: |
+          set -euo pipefail
+          echo "Node $(node -v), npm $(npm -v), unit-management hosted simulator flow" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$(node -v)" = "v$NODE_VERSION"
+          test "$(npm -v)" = "$NPM_VERSION"
+          test "$(plutil -extract CFBundleShortVersionString raw "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Info.plist")" = "$XCODE_VERSION"
+          mkdir -p "$RUNNER_TEMP/ios-evidence" "$RUNNER_TEMP/ios-evidence/takeScreenshot"
+          xcodebuild -version > "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          sw_vers >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          xcrun simctl list runtimes available > "$RUNNER_TEMP/ios-evidence/simulators.txt"
+          xcrun simctl list devicetypes >> "$RUNNER_TEMP/ios-evidence/simulators.txt"
+      - run: npm ci
+        working-directory: mobile
+      - run: node mobile/ci/fixtures.mjs "$RUNNER_TEMP/management-expected.json"
+      - env:
+          EXPO_PUBLIC_ROUTLY_URL: http://routly-fixture.invalid
+        run: |
+          set -euo pipefail
+          cd mobile
+          npx expo prebuild --platform ios --no-install > "$RUNNER_TEMP/ios-evidence/prebuild.log" 2>&1
+          npx pod-install ios --non-interactive >> "$RUNNER_TEMP/ios-evidence/prebuild.log" 2>&1
+      - id: simulator
+        run: |
+          set -euo pipefail
+          runtime="com.apple.CoreSimulator.SimRuntime.iOS-${IOS_RUNTIME_VERSION//./-}"
+          xcrun simctl list runtimes available -j | jq -e --arg runtime "$runtime" 'any(.runtimes[]; .identifier == $runtime)'
+          [[ "$runtime" =~ ^com\.apple\.CoreSimulator\.SimRuntime\.iOS-[0-9]+-[0-9]+$ ]]
+          type=$(xcrun simctl list devicetypes -j | jq -r --arg model "$SIMULATOR_MODEL" '[.devicetypes[] | select(.name == $model) | .identifier] | first // empty')
+          [[ "$type" =~ ^com\.apple\.CoreSimulator\.SimDeviceType\..+ ]]
+          udid=$(xcrun simctl create "Unit management evidence" "$type" "$runtime")
+          [[ "$udid" =~ ^[[:xdigit:]-]{36}$ ]]
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl list devices "$udid" >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+      - env:
+          SIMULATOR: ${{ steps.simulator.outputs.udid }}
+        run: |
+          set -euo pipefail
+          xcodebuild -workspace mobile/ios/Routly.xcworkspace -scheme Routly -configuration Release -sdk iphonesimulator -destination "platform=iOS Simulator,id=$SIMULATOR" -derivedDataPath "$RUNNER_TEMP/ios-build" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build 2>&1 | tee "$RUNNER_TEMP/ios-evidence/build.log"
+          app=$(find "$RUNNER_TEMP/ios-build/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$app"
+          test -s "$app/main.jsbundle"
+          codesign --verify --strict --verbose=2 "$app" >> "$RUNNER_TEMP/ios-evidence/build.log" 2>&1
+          otool -X -s __TEXT __entitlements "$app/Routly" > "$RUNNER_TEMP/ios-evidence/entitlements.otool.txt"
+          node mobile/ci/ios-entitlements.mjs "$app" > "$RUNNER_TEMP/ios-evidence/entitlements.json"
+          xcrun simctl install "$SIMULATOR" "$app"
+      - name: Install the pinned UI driver
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/maestro.zip"
+          curl --fail --location --retry 3 https://github.com/mobile-dev-inc/Maestro/releases/download/cli-2.14.0/maestro.zip -o "$archive"
+          echo "$MAESTRO_SHA256  $archive" | shasum -a 256 --check
+          mkdir -p "$RUNNER_TEMP/maestro-driver"
+          unzip -q "$archive" -d "$RUNNER_TEMP/maestro-driver"
+          driver=$(find "$RUNNER_TEMP/maestro-driver" -path '*/bin/maestro' -type f | head -1)
+          test -n "$driver"
+          chmod +x "$driver"
+          "$driver" --version
+      - timeout-minutes: 18
+        env:
+          SIMULATOR: ${{ steps.simulator.outputs.udid }}
+          IOS_EVIDENCE_DIR: ${{ runner.temp }}/ios-evidence
+          MOBILE_EVIDENCE_EXPECTED: ${{ runner.temp }}/management-expected.json
+          MOBILE_EVIDENCE_JOURNAL: ${{ runner.temp }}/ios-evidence/requests.ndjson
+        run: |
+          set -euo pipefail
+          trap 'kill ${evidence:-} 2>/dev/null || true' EXIT
+          node mobile/ci/evidence-server.mjs > "$RUNNER_TEMP/ios-evidence/collector.log" 2>&1 &
+          evidence=$!
+          kill -0 "$evidence"
+          driver=$(find "$RUNNER_TEMP/maestro-driver" -path '*/bin/maestro' -type f | head -1)
+          set +e
+          "$driver" test --udid "$SIMULATOR" --test-output-dir "$RUNNER_TEMP/ios-evidence/takeScreenshot" --format junit --output "$RUNNER_TEMP/ios-evidence/results.xml" mobile/ci/unit-management.yaml 2>&1 | tee "$RUNNER_TEMP/ios-evidence/navigation.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          xcrun simctl io "$SIMULATOR" screenshot "$RUNNER_TEMP/ios-evidence/final-screen.png"
+          xcrun simctl spawn "$SIMULATOR" log show --last 5m --style compact --info --debug --predicate 'process == "Routly"' > "$RUNNER_TEMP/ios-evidence/simulator.log" 2>&1 || true
+          test "$status" -eq 0
+          node -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          npm -v >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
+          for name in 00-unit-group 01-delete-refused 02-import-preview 03-import-result; do
+            found=$(find "$RUNNER_TEMP/ios-evidence/takeScreenshot" -path "*/unit-management/takeScreenshot/$name.png" -type f -print -quit)
+            test -s "$found"
+          done
+          curl --fail --silent --show-error --request POST http://127.0.0.1:8090/finish
+          wait "$evidence"
+          node mobile/ci/assert-evidence.mjs
+          node mobile/ci/prove-evidence-failures.mjs
+      - if: failure()
+        run: |
+          for log in prebuild build navigation collector; do
+            file="$RUNNER_TEMP/ios-evidence/$log.log"
+            if test -f "$file"; then tail -200 "$file"; fi
+          done
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-ios-unit-management
+          path: ${{ runner.temp }}/ios-evidence/
+          if-no-files-found: error
+          retention-days: 14
