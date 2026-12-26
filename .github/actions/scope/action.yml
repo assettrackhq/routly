@@ -1,7 +1,8 @@
-# What the change in front of ci touches, read by every job as its first step so no job waits on
-# another to learn whether it has work. A job with nothing to do still runs and passes, which is
-# what a required check needs: a matrix job skipped as a whole reports under its bare name, not as
-# "server (1)", and the ruleset would wait for the shard forever.
+# The mobile hosts ask this for only one output, from a cheap Linux job, so an unrelated change
+# never waits for a macOS runner just to discover that its work is out of scope. The other jobs
+# read the same action as their first step: a job with nothing to do still runs and passes, which
+# is what a required check needs. A matrix job skipped as a whole reports under its bare name,
+# not as "server (1)", and the ruleset would wait for the shard forever.
 #
 # The compare API answers without history; past its 300-file page, or when it fails, every scope is
 # "changed", so a large change never skips a job by accident. A path the lists below do not know
