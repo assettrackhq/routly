@@ -36,7 +36,7 @@ test('hosted management relaunches before its writes and expects the shared tab 
   assert.deepEqual(poll.query, [
     ['review', 'new'],
     ['page', '1'],
-    ['pageSize', '25'],
+    ['pageSize', '1'],
   ]);
   assert.equal(poll.status, 200);
 });

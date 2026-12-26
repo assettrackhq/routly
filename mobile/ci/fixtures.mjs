@@ -19,7 +19,7 @@ const expected = [
   request('GET', '/v1/events', 200, '/v1/events', [
     ['review', 'new'],
     ['page', '1'],
-    ['pageSize', '25'],
+    ['pageSize', '1'],
   ]),
   request('GET', '/v1/vehicles'),
   request('GET', '/v1/auth/me'),

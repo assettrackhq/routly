@@ -378,7 +378,6 @@ describe('unit group screens', () => {
       member?.onPress?.();
     });
     expect(probe.fields.at(-1)?.value).toBe('Northern fleet');
-    probe.buttons.length = 0;
     expect(probe.buttons.some((entry) => entry.label === 'Save group')).toBe(false);
     await act(async () => widget.unmount());
   });
