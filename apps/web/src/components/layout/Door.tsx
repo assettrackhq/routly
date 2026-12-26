@@ -2,10 +2,47 @@
 // Each takes the brand as an argument, so the Brand screen's preview draws a draft through them.
 
 import type { PublicBrand } from '@routly/contract';
+import type { ReactNode } from 'react';
 import { useThemeMode } from '@/app/appearance';
 import { lookOf, useBrand } from '@/app/brand';
 import { m } from '@/paraglide/messages.js';
 import { BrandFace } from './Brand';
+
+/** The page outside the console: the brand over a card, whose sign-in line follows, then the foot. */
+export function DoorFrame({
+  children,
+  me,
+  onSignOut,
+}: {
+  children: ReactNode;
+  me?: { email: string };
+  onSignOut?: () => void;
+}) {
+  const brand = useBrand();
+  return (
+    <div className="grid min-h-full place-items-center bg-muted/40 px-4 py-10">
+      <div className="w-full max-w-md">
+        <div className="mb-6 flex items-center gap-2">
+          <DoorBrand brand={brand} />
+        </div>
+        <div className="rounded-2xl border border-border bg-card p-5 shadow-pop">{children}</div>
+        {me && onSignOut ? (
+          <p className="mt-3 text-center text-label text-muted-foreground">
+            {m.common_text_signed_in({ email: me.email })}{' '}
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="underline-offset-2 transition-colors hover:text-foreground hover:underline"
+            >
+              {m.common_button_not_you()}
+            </button>
+          </p>
+        ) : null}
+        <DoorFoot brand={brand} />
+      </div>
+    </div>
+  );
+}
 
 /** The brand at the top of a page outside the console. */
 export function DoorHead() {

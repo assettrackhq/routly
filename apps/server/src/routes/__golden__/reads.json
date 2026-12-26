@@ -1,6 +1,38 @@
 {
+  "/.well-known/oauth-authorization-server": {
+    "body": {
+      "authorization_endpoint": "http://localhost/oauth/authorize",
+      "authorization_response_iss_parameter_supported": true,
+      "client_id_metadata_document_supported": true,
+      "code_challenge_methods_supported": [
+        "S256"
+      ],
+      "grant_types_supported": [
+        "authorization_code",
+        "refresh_token"
+      ],
+      "issuer": "http://localhost",
+      "response_types_supported": [
+        "code"
+      ],
+      "revocation_endpoint": "http://localhost/v1/oauth/revoke",
+      "scopes_supported": [
+        "read",
+        "write",
+        "offline_access"
+      ],
+      "token_endpoint": "http://localhost/v1/oauth/token",
+      "token_endpoint_auth_methods_supported": [
+        "none"
+      ]
+    },
+    "status": 200
+  },
   "/.well-known/oauth-protected-resource": {
     "body": {
+      "authorization_servers": [
+        "http://localhost"
+      ],
       "bearer_methods_supported": [
         "header"
       ],
@@ -8,22 +40,18 @@
       "resource_documentation": "http://localhost/docs/agent-access",
       "resource_name": "Routly",
       "scopes_supported": [
-        "card.write",
-        "sd.request",
-        "media.share",
-        "report.run",
-        "report.save",
-        "settings.write",
-        "zones.write",
-        "alerts.read",
-        "alerts.write",
-        "audit.read"
+        "read",
+        "write",
+        "offline_access"
       ]
     },
     "status": 200
   },
   "/.well-known/oauth-protected-resource/v1/mcp": {
     "body": {
+      "authorization_servers": [
+        "http://localhost"
+      ],
       "bearer_methods_supported": [
         "header"
       ],
@@ -31,16 +59,9 @@
       "resource_documentation": "http://localhost/docs/agent-access",
       "resource_name": "Routly",
       "scopes_supported": [
-        "card.write",
-        "sd.request",
-        "media.share",
-        "report.run",
-        "report.save",
-        "settings.write",
-        "zones.write",
-        "alerts.read",
-        "alerts.write",
-        "audit.read"
+        "read",
+        "write",
+        "offline_access"
       ]
     },
     "status": 200
@@ -3926,6 +3947,12 @@
     },
     "status": 200
   },
+  "/v1/oauth/request": {
+    "body": {
+      "error": "client_id is required"
+    },
+    "status": 400
+  },
   "/v1/overview": {
     "body": {
       "byType": [
@@ -5123,6 +5150,46 @@
           }
         }
       ]
+    },
+    "status": 200
+  },
+  "/v1/reports/saved/{id}/schedule": {
+    "body": {
+      "schedule": {
+        "atTime": "09:00",
+        "cadence": "daily",
+        "createdAt": "2026-06-15T15:30:00.000Z",
+        "createdBy": "u-owner",
+        "createdByName": "Olga Owner",
+        "dayOfMonth": null,
+        "dayOfWeek": null,
+        "enabled": false,
+        "id": "schedule-golden",
+        "lastError": null,
+        "lastRunAt": null,
+        "lastRunId": null,
+        "lastStatus": null,
+        "nextDst": null,
+        "nextRunAt": null,
+        "nextWall": null,
+        "principalId": "u-owner",
+        "principalName": "Olga Owner",
+        "recipientIds": [
+          "u-owner"
+        ],
+        "reportId": "trips",
+        "updatedAt": "2026-06-15T15:30:00.000Z",
+        "updatedBy": "u-owner",
+        "updatedByName": "Olga Owner",
+        "zone": "UTC",
+        "zoneSource": "organization"
+      }
+    },
+    "status": 200
+  },
+  "/v1/reports/saved/{id}/schedule/runs": {
+    "body": {
+      "runs": []
     },
     "status": 200
   },

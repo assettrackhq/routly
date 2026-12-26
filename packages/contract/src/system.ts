@@ -2,6 +2,7 @@
 // a client finds before it has a key, and the gateway's one way in.
 import { z } from 'zod';
 import { ingestBatch } from './ingest.js';
+import { OAUTH_SCOPES } from './oauth.js';
 import { answer, apiError, bytes } from './primitives.js';
 import type { Route } from './route.js';
 
@@ -20,14 +21,20 @@ export const queued = answer({
 }).meta({ id: 'Queued' });
 export type Queued = z.infer<typeof queued>;
 
-/// The protected-resource metadata of RFC 9728. There is no authorization server to point at: this
-/// install mints its own keys in the console, so the document carries no `authorization_servers`.
+/// The protected-resource metadata of RFC 9728, read by a client before it has a key. The
+/// authorization server it names is this install itself: a chat app sends the person there to
+/// approve a connection instead of pasting a key.
 export const protectedResource = answer({
   resource: z.string(),
-  scopes_supported: z.array(z.string()).describe('The action names a refusal will use.'),
+  scopes_supported: z
+    .array(z.enum(OAUTH_SCOPES))
+    .describe('The OAuth scopes a client may ask for.'),
   bearer_methods_supported: z.array(z.string()),
   resource_name: z.string(),
   resource_documentation: z.string(),
+  authorization_servers: z
+    .array(z.string())
+    .describe('Where a client signs in and exchanges a code.'),
 }).meta({ id: 'ProtectedResource' });
 
 export const SYSTEM_ROUTES: Route[] = [

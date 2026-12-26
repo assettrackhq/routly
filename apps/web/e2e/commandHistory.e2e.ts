@@ -142,3 +142,28 @@ test('on a phone the tab row shows the Commands tab and gives the others by scro
   await page.keyboard.press('Enter');
   await expect(general).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('removing waiting commands from the keyboard moves focus to the next, then the list', async ({
+  page,
+}) => {
+  const { unit } = await stand(page);
+  const rows = [row('one', 'First'), row('two', 'Second')];
+  await history(page, unit.id, rows);
+  for (const id of ['one', 'two']) {
+    await page.route(`**/v1/vehicles/${unit.id}/commands/${id}/cancel`, (route) => {
+      const at = rows.findIndex((c) => c.id === id);
+      const updated = { ...rows[at]!, state: 'cancelled' as const, removedBy: 'Owner' };
+      rows[at] = updated;
+      return route.fulfill({ json: updated });
+    });
+  }
+  await page.goto(`/units/${unit.id}?tab=commands`);
+  const first = page.getByRole('button', { name: /^Remove — First/ });
+  const second = page.getByRole('button', { name: /^Remove — Second/ });
+  await first.focus();
+  await page.keyboard.press('Enter');
+  await expect(second).toBeFocused();
+  await page.keyboard.press('Enter');
+  const list = page.locator('div[tabindex="-1"]').filter({ has: page.getByRole('table') });
+  await expect(list).toBeFocused();
+});

@@ -114,8 +114,9 @@ export function PaneTitle({
       aria-label={m.kit_nav_path()}
       className={cn('flex min-w-0 flex-1 items-center gap-1', className)}
     >
-      {path.map((step) => (
-        <Fragment key={step.label}>
+      {path.map((step, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a group and a unit may share a name, and steps go by place
+        <Fragment key={i}>
           <button
             type="button"
             onClick={step.onSelect}

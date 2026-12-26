@@ -48,17 +48,19 @@ it('adds a nullable personal zone and can only be applied once', async () => {
       grant all on all tables in schema drizzle to held_owner;
       grant all on all sequences in schema drizzle to held_owner;
       grant create on database postgres to held_owner;
-      -- The new member foreign key needs REFERENCES on a table this restricted migrator does not own.
+      -- New member and saved-report foreign keys need REFERENCES on tables this migrator does not own.
+      -- OAuth's organization and user references are satisfied by the ownership below.
       grant references on driver to held_owner;
+      grant references on saved_report to held_owner;
       alter table "user" owner to held_owner;
       alter table organization owner to held_owner;
       -- 0067 replaces an index of event, which only the table's owner may.
       alter table event owner to held_owner;
       -- 0068 adds report provenance to sensor_change under the production owner's authority.
       alter table sensor_change owner to held_owner;
-      -- 0072 lets a command wait without a date.
+      -- 0075 lets a command wait without a date.
       alter table unit_command owner to held_owner;
-      -- 0073 changes the type of a column of both.
+      -- 0076 turns a template's one model into a list.
       alter table command_template owner to held_owner;
       alter table command_template_run owner to held_owner;
       set session authorization held_owner;
@@ -68,14 +70,15 @@ it('adds a nullable personal zone and can only be applied once', async () => {
     );
     await migrate(database, { migrationsFolder: through() });
     // 0064 adds the reader zone; Clock alerts' 0065, driver groups' 0066, the open-task
-    // index's 0067, sensor provenance's 0068/0069, the file-removal queue's 0070, OAuth's 0071,
-    // the command queue's 0072 and template models' 0073 follow it.
+    // index's 0067 and sensor provenance's 0068/0069 follow it. The file-removal queue is 0070,
+    // OAuth grants are 0071, report schedules are 0072, run sensitivity is 0073, the pending
+    // OAuth consent row is 0074, the command queue is 0075, and template models are 0076.
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 10,
+      before.rows.length + 13,
     );
     await migrate(database, { migrationsFolder: through() });
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 10,
+      before.rows.length + 13,
     );
     await client.exec('set role fs_system');
     expect((await client.query('select id, timezone from "user" order by id')).rows).toEqual([

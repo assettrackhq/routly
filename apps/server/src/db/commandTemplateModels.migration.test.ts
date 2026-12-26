@@ -10,7 +10,7 @@ import { migrate } from 'drizzle-orm/pglite/migrator';
 import { expect, it } from 'vitest';
 
 const folder = fileURLToPath(new URL('../../drizzle', import.meta.url));
-const PREVIOUS = 72;
+const PREVIOUS = 75;
 
 /// A copy of the migrations folder that stops after the migration with index `last`.
 function upTo(last: number): string {
