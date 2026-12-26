@@ -505,6 +505,13 @@
       "when": 1798294963729,
       "tag": "0071_small_kronos",
       "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1798297225149,
+      "tag": "0072_fixed_microchip",
+      "breakpoints": true
     }
   ]
 }
