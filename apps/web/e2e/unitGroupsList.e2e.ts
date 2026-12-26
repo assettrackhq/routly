@@ -23,7 +23,11 @@ async function grouped(page: Page) {
   const vehicles = (await read<Units>(page, '/v1/vehicles')).vehicles.slice(0, 3);
   const [a, b, c] = vehicles.map((unit) => unit.name) as [string, string, string];
   const [first, second] = vehicles.map((unit) => unit.id) as [string, string];
-  const groups = [group('g1', 'North depot', [first]), group('g2', 'Vans', [first, second])];
+  const groups = [
+    group('g1', 'North depot', [first]),
+    group('g2', 'Vans', [first, second]),
+    group('quiet', 'Quiet depot', []),
+  ];
   await page.route('**/v1/vehicles', (route) => route.fulfill({ json: { vehicles } }));
   await page.route('**/v1/unit-groups', (route) => route.fulfill({ json: { groups } }));
   return { vehicles, groups, a, b, c };
@@ -113,11 +117,17 @@ test('a picked group narrows the list and the map to the same units, and All uni
   await row(page, 'Vans').click();
   await expect(page).toHaveURL(/[?&]group=g2(&|$)/);
   await expect(page.getByRole('region', { name: 'Vans' })).toBeVisible();
-  await expect.poll(() => lists(page)).toEqual([[null, a, b]]);
+  await expect.poll(() => lists(page)).toEqual([['Vans', a, b]]);
   await expect.poll(() => marks(page)).toEqual([a, b].sort());
 
   await page.reload();
-  await expect.poll(() => lists(page)).toEqual([[null, a, b]]);
+  await expect.poll(() => lists(page)).toEqual([['Vans', a, b]]);
+  await menu(page).click();
+  await row(page, 'Quiet depot').click();
+  await expect(head(page, 'Quiet depot')).toHaveAccessibleName('Quiet depot 0 units');
+  await expect.poll(() => lists(page)).toEqual([['Quiet depot']]);
+  await expect.poll(() => marks(page)).toEqual([]);
+  await expect(page.getByText('No units yet')).toHaveCount(0);
   await menu(page).click();
   await row(page, 'All units').click();
   await expect(page).not.toHaveURL(/group=/);
