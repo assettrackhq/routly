@@ -1111,8 +1111,8 @@ it('recovers an expired provider claim, fences the old token, and only retries u
   expect(mail.send).toHaveBeenCalledTimes(1);
   expect(mail.send.mock.calls[0]?.[0]).toMatchObject({
     to: pendingPerson.email,
-    subject: 'Fixed subject',
-    text: '# Fixed body',
+    subject: 'Stale Fleet: 2026-01-14 (Europe/Warsaw)',
+    text: expect.stringContaining('Period: 2026-01-14 (Europe/Warsaw)'),
   });
   expect(retried.run).toMatchObject({
     status: 'sent',

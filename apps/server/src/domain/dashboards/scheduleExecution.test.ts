@@ -289,90 +289,102 @@ it('retries an unprepared failed boundary with the live retry actor, not the dem
   ).toHaveLength(1);
 });
 
-it('rerenders the fixed boundary under the retry actor’s current unit visibility when another member retries', async () => {
-  const owner = await addPerson('owner');
-  const operator = await addPerson('operator');
-  const sentRecipient = await addPerson('viewer', 'all-units-sent@example.com');
-  const failedRecipient = await addPerson('viewer', 'all-units-failed@example.com');
-  const allId = `all-units-${++reports}`;
-  const subsetId = `subset-units-${reports}`;
-  await db.insert(vehicle).values([
-    { id: allId, ident: allId, name: 'All Units Van', plate: 'ALL 1' },
-    { id: subsetId, ident: subsetId, name: 'Restricted Subset Van', plate: 'SUB 1' },
-  ]);
-  const report = await keepReport(
-    'All Units Fleet',
-    {
-      source: 'units',
-      columns: ['unit', 'plate'],
-      filter: [{ field: 'unitId', op: 'in', value: [allId, subsetId] }],
-    },
-    'owner',
-  );
-  const scheduleId = await enabledSchedule(owner, report.id, [sentRecipient, failedRecipient]);
-  mail.send
-    .mockResolvedValueOnce({ sent: true, attempted: true, detail: undefined })
-    .mockResolvedValueOnce({
-      sent: false,
-      attempted: true,
-      detail: 'The mail provider refused delivery. Retry this recipient.',
+it.each([
+  { retryActor: 'operator', mode: 'another member' },
+  { retryActor: 'owner', mode: 'the same member' },
+])(
+  'rerenders the fixed boundary under current unit visibility when $mode retries',
+  async ({ retryActor }) => {
+    const owner = await addPerson('owner');
+    const operator = await addPerson('operator');
+    const sentRecipient = await addPerson('viewer', `${retryActor}-all-units-sent@example.com`);
+    const failedRecipient = await addPerson('viewer', `${retryActor}-all-units-failed@example.com`);
+    const allId = `all-units-${++reports}`;
+    const subsetId = `subset-units-${reports}`;
+    await db.insert(vehicle).values([
+      { id: allId, ident: allId, name: 'All Units Van', plate: 'ALL 1' },
+      { id: subsetId, ident: subsetId, name: 'Restricted Subset Van', plate: 'SUB 1' },
+    ]);
+    const report = await keepReport(
+      'All Units Fleet',
+      {
+        source: 'units',
+        columns: ['unit', 'plate'],
+        filter: [{ field: 'unitId', op: 'in', value: [allId, subsetId] }],
+      },
+      'owner',
+    );
+    const scheduleId = await enabledSchedule(owner, report.id, [sentRecipient, failedRecipient]);
+    mail.send
+      .mockResolvedValueOnce({ sent: true, attempted: true, detail: undefined })
+      .mockResolvedValueOnce({
+        sent: false,
+        attempted: true,
+        detail: 'The mail provider refused delivery. Retry this recipient.',
+      });
+
+    const first = await attemptScheduleBoundary(scheduleId, occurrence());
+    if ('error' in first) throw new Error(first.error);
+    expect(first.run.status).toBe('partial');
+    expect(first.run.body).toContain('All Units Van');
+    expect(first.run.body).toContain('Restricted Subset Van');
+    const [beforeRetry] = await db
+      .select()
+      .from(reportScheduleRun)
+      .where(eq(reportScheduleRun.id, first.run.id));
+    expect(beforeRetry?.preparedBy).toBe(owner.id);
+
+    await removeUnit(subsetId, { id: owner.id, name: owner.name });
+    await db
+      .update(savedReport)
+      .set({ name: 'Restricted Retry Fleet' })
+      .where(eq(savedReport.id, report.id));
+    mail.send.mockReset();
+    mail.send.mockResolvedValueOnce({ sent: true, attempted: true, detail: undefined });
+
+    const actor = retryActor === 'owner' ? owner : operator;
+    const retried = await retryScheduleRun(report.id, first.run.id, {
+      id: actor.id,
+      name: actor.name,
+      role: actor.role,
     });
-
-  const first = await attemptScheduleBoundary(scheduleId, occurrence());
-  if ('error' in first) throw new Error(first.error);
-  expect(first.run.status).toBe('partial');
-  expect(first.run.body).toContain('All Units Van');
-  expect(first.run.body).toContain('Restricted Subset Van');
-
-  await removeUnit(subsetId, { id: owner.id, name: owner.name });
-  await db
-    .update(savedReport)
-    .set({ name: 'Restricted Retry Fleet' })
-    .where(eq(savedReport.id, report.id));
-  mail.send.mockReset();
-  mail.send.mockResolvedValueOnce({ sent: true, attempted: true, detail: undefined });
-
-  const retried = await retryScheduleRun(report.id, first.run.id, {
-    id: operator.id,
-    name: operator.name,
-    role: operator.role,
-  });
-  if ('error' in retried) throw new Error(retried.error);
-  expect(mail.send).toHaveBeenCalledTimes(1);
-  expect(mail.send.mock.calls[0]?.[0]).toMatchObject({
-    to: failedRecipient.email,
-    subject: 'Restricted Retry Fleet: 2026-01-14 (Europe/Warsaw)',
-  });
-  const body = mail.send.mock.calls[0]?.[0]?.text as string;
-  expect(body).toContain('All Units Van');
-  expect(body).not.toContain('Restricted Subset Van');
-  for (const call of mail.send.mock.calls) expect(call[0]?.to).not.toBe(sentRecipient.email);
-  expect(retried.run).toMatchObject({
-    id: first.run.id,
-    status: 'sent',
-    subject: 'Restricted Retry Fleet: 2026-01-14 (Europe/Warsaw)',
-    body,
-    recipients: [
-      expect.objectContaining({
-        userId: sentRecipient.id,
-        status: 'sent',
-        providerAttempted: true,
-        outcome: { sent: true, attempted: true },
-      }),
-      expect.objectContaining({
-        userId: failedRecipient.id,
-        status: 'sent',
-        providerAttempted: true,
-        outcome: { sent: true, attempted: true },
-      }),
-    ],
-  });
-  const [stored] = await db
-    .select()
-    .from(reportScheduleRun)
-    .where(eq(reportScheduleRun.id, first.run.id));
-  expect(stored?.preparedBy).toBe(operator.id);
-});
+    if ('error' in retried) throw new Error(retried.error);
+    expect(mail.send).toHaveBeenCalledTimes(1);
+    expect(mail.send.mock.calls[0]?.[0]).toMatchObject({
+      to: failedRecipient.email,
+      subject: 'Restricted Retry Fleet: 2026-01-14 (Europe/Warsaw)',
+    });
+    const body = mail.send.mock.calls[0]?.[0]?.text as string;
+    expect(body).toContain('All Units Van');
+    expect(body).not.toContain('Restricted Subset Van');
+    for (const call of mail.send.mock.calls) expect(call[0]?.to).not.toBe(sentRecipient.email);
+    expect(retried.run).toMatchObject({
+      id: first.run.id,
+      status: 'sent',
+      subject: 'Restricted Retry Fleet: 2026-01-14 (Europe/Warsaw)',
+      body,
+      recipients: [
+        expect.objectContaining({
+          userId: sentRecipient.id,
+          status: 'sent',
+          providerAttempted: true,
+          outcome: { sent: true, attempted: true },
+        }),
+        expect.objectContaining({
+          userId: failedRecipient.id,
+          status: 'sent',
+          providerAttempted: true,
+          outcome: { sent: true, attempted: true },
+        }),
+      ],
+    });
+    const [stored] = await db
+      .select()
+      .from(reportScheduleRun)
+      .where(eq(reportScheduleRun.id, first.run.id));
+    expect(stored?.preparedBy).toBe(actor.id);
+  },
+);
 
 it('retries the same saved boundary period and zone after the schedule was edited', async () => {
   const owner = await addPerson('owner');

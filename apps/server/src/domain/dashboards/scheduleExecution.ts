@@ -1,7 +1,7 @@
-// Executing one saved-report schedule boundary: resolve the persisted scheduling principal against
-// the live member, run the latest saved definition with the principal's current role, and preserve
-// the subject/body plus each recipient's provider outcome. A boundary key is claimed once; a
-// failed or partial run may be retried explicitly without contacting a recipient already accepted.
+// Executing one saved-report schedule boundary: due execution resolves the persisted scheduling
+// principal; retry resolves the live actor. Both render over current visibility, with a retry
+// keeping its fixed boundary and never contacting a recipient already accepted. A boundary key
+// is claimed once.
 import {
   can,
   measurementOf,
@@ -202,42 +202,31 @@ export async function attemptScheduleBoundary(
           `Scheduling principal ${shownName} is unauthorized: saved report ${schedule.reportId} is no longer visible.`,
         );
 
-  const reusePrepared =
-    preparedRetry && activeRetry !== null && claimed.preparedBy === activeRetry.id;
   const selectedIds = schedule.recipientIds ?? [];
-  let subject: string;
-  let body: string;
-  let outcomes: ReportRecipientOutcome[];
-  if (reusePrepared) {
-    subject = claimed.subject;
-    body = claimed.body;
-    outcomes = await retryRecipients(claimed.recipients, selectedIds);
-  } else {
-    const result = await runReport(
-      { reportId: schedule.reportId, from: occ.fromDay, to: occ.toDay },
-      zone,
-      role,
-    );
-    if ('error' in result) {
-      if ('forbidden' in result && result.forbidden)
-        return fail(
-          `${mode === 'retry' ? 'Retry actor' : 'Scheduling principal'} ${shownName} is unauthorized for report ${report.name}: ${result.error}`,
-        );
-      return fail(`Report ${report.name} failed: ${result.error}`);
-    }
-    const range = occ.fromDay === occ.toDay ? occ.fromDay : `${occ.fromDay} to ${occ.toDay}`;
-    subject = `${report.name}: ${range} (${zone})`;
-    body = `# ${report.name}\n\nPeriod: ${range} (${zone})\n\n${render(
-      result,
-      'md',
-      measurement,
-      zone,
-    )}\n`;
-    outcomes =
-      claimed.recipients.length > 0
-        ? await retryRecipients(claimed.recipients, selectedIds)
-        : await liveRecipients(selectedIds);
+  const result = await runReport(
+    { reportId: schedule.reportId, from: occ.fromDay, to: occ.toDay },
+    zone,
+    role,
+  );
+  if ('error' in result) {
+    if ('forbidden' in result && result.forbidden)
+      return fail(
+        `${mode === 'retry' ? 'Retry actor' : 'Scheduling principal'} ${shownName} is unauthorized for report ${report.name}: ${result.error}`,
+      );
+    return fail(`Report ${report.name} failed: ${result.error}`);
   }
+  const range = occ.fromDay === occ.toDay ? occ.fromDay : `${occ.fromDay} to ${occ.toDay}`;
+  const subject = `${report.name}: ${range} (${zone})`;
+  const body = `# ${report.name}\n\nPeriod: ${range} (${zone})\n\n${render(
+    result,
+    'md',
+    measurement,
+    zone,
+  )}\n`;
+  const outcomes =
+    claimed.recipients.length > 0
+      ? await retryRecipients(claimed.recipients, selectedIds)
+      : await liveRecipients(selectedIds);
   const prepared = await db
     .update(reportScheduleRun)
     .set({
