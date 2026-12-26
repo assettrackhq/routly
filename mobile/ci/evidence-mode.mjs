@@ -6,9 +6,10 @@ const modes = {
     fixture: 'mobile/src/api/navigation.fixture.ts',
     kind: 'hosted-expo-development-navigation-fixture',
     schema: 'routly.mobile.hosted-navigation.v1',
-    scope: 'Fleet, Events, Find and Videos roots, plus final screen; simulator only',
+    scope:
+      'Recovery and account forms, Fleet, Events, Find, Videos and More roots, Tachograph, plus final screen; simulator only',
     missing: { method: 'GET', path: '/v1/media' },
-    blank: '05-videos.png',
+    blank: '09-videos.png',
   },
   'unit-management': {
     mode: 'unit-management',

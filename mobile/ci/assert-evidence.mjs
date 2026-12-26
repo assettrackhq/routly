@@ -109,7 +109,7 @@ const manifest = {
   },
   scope:
     evidence.mode === 'navigation'
-      ? 'Fleet, Events, Find, Videos and More roots, plus Tachograph due list, filters, vehicle and driver details, an empty install and the final screen; simulator only'
+      ? 'Recovery and account forms, Fleet, Events, Find, Videos and More roots, plus Tachograph due list, filters, vehicle and driver details, an empty install and the final screen; simulator only'
       : evidence.scope,
   dependencies: {
     'packages/contract/openapi.json': {

@@ -13,11 +13,50 @@ appId: app.routly.mobile
       id: Install address
     timeout: 180000
 - takeScreenshot: 00-sign-in
-# The app recovers its install address from the build's configured initial session.
+# Recovery forms are reachable from sign-in before any session exists. The fixture answers the
+# forgot ask without mail and the reset ask with a used link; secrets are cleared before a frame.
+- tapOn:
+    text: "Forgot password?"
+- extendedWaitUntil:
+    visible:
+      id: Send reset letter
+    timeout: 30000
+- takeScreenshot: 01-forgot
+- tapOn:
+    id: Email
+- inputText: evidence@fixture.invalid
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "This install sends no mail.*"
+    timeout: 30000
+- takeScreenshot: 02-forgot-no-mail
+- tapOn:
+    text: "I have a reset code"
+- extendedWaitUntil:
+    visible:
+      id: Reset token
+    timeout: 30000
+- takeScreenshot: 03-reset
+- tapOn:
+    id: Reset token
+- inputText: fixture-reset-token
+- tapOn:
+    id: New password
+- inputText: fixture-new-password
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "This link has been used already.*"
+    timeout: 30000
+- takeScreenshot: 04-reset-refusal
+- tapOn:
+    text: "Back to sign in"
+# After the recovery forms return, wait for the restored install form before typing credentials.
+- extendedWaitUntil:
+    visible:
+      id: Install address
+      text: http://routly-fixture.invalid
+    timeout: 30000
 # Only the credentials need typing; inputText would append to this already-populated field.
-- assertVisible:
-    id: Install address
-    text: http://routly-fixture.invalid
 - tapOn:
     id: Email
 - inputText: evidence@fixture.invalid
@@ -32,7 +71,7 @@ appId: app.routly.mobile
     id: Sign in
     enabled: true
 # Password's Go action submits and replaces this form. The new screen must follow next.
-- takeScreenshot: 01-filled-sign-in
+- takeScreenshot: 05-filled-sign-in
 - pressKey: Enter
 # iOS can offer to store the submitted password above the Fleet screen. Its arrival is asynchronous;
 # require and dismiss that native sheet, never skip the wait and leave the original assertions behind it.
@@ -49,7 +88,7 @@ appId: app.routly.mobile
 - extendedWaitUntil:
     notVisible: "Asking the install for the fleet…"
     timeout: 90000
-- takeScreenshot: 02-fleet
+- takeScreenshot: 06-fleet
 # Sign-in sets the in-memory session. Only a launch with its persisted cookie exercises the
 # authenticated session-restoration request, so the installed app is stopped before relaunch.
 - stopApp
@@ -76,7 +115,7 @@ appId: app.routly.mobile
 - extendedWaitUntil:
     notVisible: "Asking the install for the queue…"
     timeout: 30000
-- takeScreenshot: 03-events
+- takeScreenshot: 07-events
 - extendedWaitUntil:
     visible:
       text: Find
@@ -96,7 +135,7 @@ appId: app.routly.mobile
 - extendedWaitUntil:
     visible: "Find passages"
     timeout: 30000
-- takeScreenshot: 04-find
+- takeScreenshot: 08-find
 - extendedWaitUntil:
     visible:
       text: Videos
@@ -108,7 +147,7 @@ appId: app.routly.mobile
       text: "Name of a story"
       index: 0
     timeout: 30000
-- takeScreenshot: 05-videos
+- takeScreenshot: 09-videos
 - extendedWaitUntil:
     visible:
       text: More
@@ -118,7 +157,97 @@ appId: app.routly.mobile
 - extendedWaitUntil:
     visible: Tachograph
     timeout: 30000
-- takeScreenshot: 06-more
+- takeScreenshot: 10-more
+# The account forms open from More on the same fixture session; each frame shows its form, and
+# the password frame is taken after the wrong-password refusal cleared both secret fields.
+- tapOn:
+    text: Account
+- extendedWaitUntil:
+    visible:
+      text: Evidence Reader
+    timeout: 30000
+- takeScreenshot: 11-account
+- tapOn:
+    text: Profile
+- extendedWaitUntil:
+    visible:
+      id: Save name
+    timeout: 30000
+- takeScreenshot: 12-profile
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible:
+      text: Evidence Reader
+    timeout: 30000
+- tapOn:
+    text: Password
+- extendedWaitUntil:
+    visible:
+      id: Current password
+    timeout: 30000
+- takeScreenshot: 13-password
+- tapOn:
+    id: Current password
+- inputText: wrong-fixture-password
+- tapOn:
+    id: New password
+- inputText: fixture-new-password
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Wrong password"
+    timeout: 30000
+- takeScreenshot: 14-password-refusal
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible:
+      text: Evidence Reader
+    timeout: 30000
+- tapOn:
+    text: Email address
+- extendedWaitUntil:
+    visible: "This install sends no mail.*"
+    timeout: 30000
+- takeScreenshot: 15-email-no-mail
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible:
+      text: Evidence Reader
+    timeout: 30000
+- tapOn:
+    text: Units
+- extendedWaitUntil:
+    visible:
+      text: Temperature
+    timeout: 30000
+- takeScreenshot: 16-units
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible:
+      text: Evidence Reader
+    timeout: 30000
+- tapOn:
+    text: Appearance
+- extendedWaitUntil:
+    visible:
+      text: Theme
+    timeout: 30000
+- takeScreenshot: 17-appearance
+# Returning from the account forms lands on More again before the Tachograph screens.
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible:
+      text: Evidence Reader
+    timeout: 30000
+- tapOn:
+    id: Back
+- extendedWaitUntil:
+    visible: Tachograph
+    timeout: 30000
 - tapOn:
     text: Tachograph
 - extendedWaitUntil:
@@ -133,7 +262,7 @@ appId: app.routly.mobile
 - extendedWaitUntil:
     visible: Evidence driver 2
     timeout: 30000
-- takeScreenshot: 07-tacho-due
+- takeScreenshot: 18-tacho-due
 # The two filter requests are part of the typed fixture journal; clearing them returns to the
 # unfiltered list before opening both detail cards.
 - tapOn:
@@ -146,7 +275,7 @@ appId: app.routly.mobile
 - extendedWaitUntil:
     visible: No downloads match these filters.
     timeout: 30000
-- takeScreenshot: 08-tacho-filters
+- takeScreenshot: 19-tacho-filters
 - tapOn:
     text: Overdue
 - extendedWaitUntil:
@@ -167,7 +296,7 @@ appId: app.routly.mobile
       text: Nordic Freight
     direction: DOWN
     timeout: 30000
-- takeScreenshot: 09-tacho-vehicle
+- takeScreenshot: 20-tacho-vehicle
 - tapOn:
     id: Back
 - extendedWaitUntil:
@@ -178,13 +307,13 @@ appId: app.routly.mobile
 - extendedWaitUntil:
     visible: Opening the driver screen needs drivers.read.
     timeout: 30000
-- takeScreenshot: 10-tacho-driver-refusal
+- takeScreenshot: 21-tacho-driver-refusal
 - scrollUntilVisible:
     element:
       text: Card expiry
     direction: DOWN
     timeout: 30000
-- takeScreenshot: 11-tacho-driver-expiry
+- takeScreenshot: 22-tacho-driver-expiry
 # The fixture now reports an install with no tracked units or cards; the unfiltered list owns that
 # copy, unlike the filtered no-match screenshot above.
 - tapOn:
@@ -192,4 +321,4 @@ appId: app.routly.mobile
 - extendedWaitUntil:
     visible: No vehicle unit or driver card is tracked yet.
     timeout: 30000
-- takeScreenshot: 12-tacho-empty
+- takeScreenshot: 23-tacho-empty
