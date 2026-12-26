@@ -30,6 +30,7 @@ export type FetchDocument = (
 
 const UNREADABLE = 'the metadata document could not be read';
 const TOO_LARGE = 'the metadata document is too large';
+const TOO_LONG = 'the metadata document took too long';
 const LOOPBACK = /^(localhost|127\.0\.0\.1|\[::1\])$/;
 
 /** The response fields this module reads. A node:https IncomingMessage fits it; tests pass fakes. */
@@ -76,17 +77,27 @@ export function fetchClientDocument(
   if (literal) return Promise.resolve({ refused: literal });
   return new Promise((done) => {
     let settled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const finish = (answer: { status?: number; body?: string; refused?: string }) => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
       done(answer);
     };
+    /// The deadline settles the answer itself and then aborts the request: `AbortSignal.timeout`
+    /// only surfaces as an `AbortError` whose cause names the timeout, so a transport that never
+    /// answers, or aborts with another error shape, would still leave the caller waiting.
+    const control = new AbortController();
+    timer = setTimeout(() => {
+      finish({ refused: TOO_LONG });
+      control.abort();
+    }, timeoutMs);
     const req = send(
       url,
       {
         method: 'GET',
         headers: { accept: 'application/json' },
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: control.signal,
         lookup: pinned(resolve),
       },
       (res) => {
@@ -119,9 +130,8 @@ export function fetchClientDocument(
     );
     req.on('error', (err: NodeJS.ErrnoException) => {
       if (err.code === 'PRIVATE') return finish({ refused: err.message });
-      finish({
-        refused: err.name === 'TimeoutError' ? 'the metadata document took too long' : UNREADABLE,
-      });
+      const aborted = err.code === 'ABORT_ERR' || err.name === 'AbortError';
+      finish({ refused: aborted ? TOO_LONG : UNREADABLE });
     });
     req.end();
   });

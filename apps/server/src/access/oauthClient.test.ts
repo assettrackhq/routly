@@ -213,7 +213,7 @@ function fakeResponse(status: number, headers: Record<string, string> = {}) {
 
 function fakeSend(
   res?: ReturnType<typeof fakeResponse>,
-  after?: (request: { fail: (error: Error) => void }) => void,
+  after?: (request: { fail: (error: Error) => void; signal: AbortSignal }) => void,
 ) {
   const state = {
     calls: 0,
@@ -236,7 +236,7 @@ function fakeSend(
       },
       end() {
         if (res) onResponse(res as never);
-        after?.({ fail: (error) => onError(error) });
+        after?.({ fail: (error) => onError(error), signal: state.signal as AbortSignal });
       },
     };
     return req;
@@ -279,20 +279,53 @@ it('cuts off a body that streams past the byte ceiling', async () => {
   expect(res.destroy).toHaveBeenCalled();
 });
 
-it('reports a fetch that runs past its deadline, and gives it a bounded signal', async () => {
-  const res = fakeResponse(200);
-  const { send, state } = fakeSend(res, ({ fail }) =>
-    fail(Object.assign(new Error('timeout'), { name: 'TimeoutError' })),
-  );
+it('gives up on a transport that never answers once the deadline passes', async () => {
+  const { send, state } = fakeSend();
+  const before = Date.now();
   const answer = await fetchClientDocument(
     'https://chat.example.com/client.json',
     limits.oauthClient.bytes,
-    limits.oauthClient.timeout,
+    30,
     noDns,
     send,
   );
   expect(answer).toEqual({ refused: 'the metadata document took too long' });
+  expect(Date.now() - before).toBeGreaterThanOrEqual(20);
   expect(state.signal).toBeInstanceOf(AbortSignal);
+  expect(state.signal?.aborted).toBe(true);
+});
+
+it('reports the AbortError Node really emits when the deadline aborts the request', async () => {
+  const { send } = fakeSend(undefined, ({ fail, signal }) => {
+    signal.addEventListener('abort', () =>
+      fail(
+        Object.assign(new Error('This operation was aborted'), {
+          name: 'AbortError',
+          code: 'ABORT_ERR',
+        }),
+      ),
+    );
+  });
+  const answer = await fetchClientDocument(
+    'https://chat.example.com/client.json',
+    limits.oauthClient.bytes,
+    20,
+    noDns,
+    send,
+  );
+  expect(answer).toEqual({ refused: 'the metadata document took too long' });
+});
+
+it('reports a transport that fails for another reason as unreadable', async () => {
+  const { send } = fakeSend(undefined, ({ fail }) => fail(new Error('socket hang up')));
+  const answer = await fetchClientDocument(
+    'https://chat.example.com/client.json',
+    limits.oauthClient.bytes,
+    1000,
+    noDns,
+    send,
+  );
+  expect(answer).toEqual({ refused: 'the metadata document could not be read' });
 });
 
 it('returns a 3xx as it is, without asking a second time', async () => {
