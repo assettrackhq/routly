@@ -2,6 +2,7 @@
 // /.well-known/oauth-authorization-server. The document names where the browser approves a
 // connection and where the app exchanges its code, so a client never guesses a path.
 import { z } from 'zod';
+import { OAUTH_ACCESS } from './plain/oauth.js';
 import { answer, apiError } from './primitives.js';
 import type { Route } from './route.js';
 
@@ -29,6 +30,94 @@ export const authorizationServer = answer({
 }).meta({ id: 'AuthorizationServer' });
 export type AuthorizationServer = z.infer<typeof authorizationServer>;
 
+/// The authorization request's parameters as the app sent them to the authorization endpoint,
+/// handed to `GET /v1/oauth/request` unchanged. Every one is text and checked by the server, so a
+/// missing or nonsense value is the refusal the route describes rather than a schema error. The
+/// standard parameters this install does not implement are named too: a request carrying one is
+/// refused with an OAuth error, never answered as if it had not been sent.
+export const oauthRequestQuery = z.object({
+  response_type: z.string().optional().describe('Only `code` is supported.'),
+  client_id: z.string().optional().describe('The app’s Client ID Metadata Document URL.'),
+  redirect_uri: z
+    .string()
+    .optional()
+    .describe('Must match one the document lists, character for character.'),
+  scope: z
+    .string()
+    .optional()
+    .describe('Space-separated: `read`, `write`, `offline_access`; `read` when left out.'),
+  state: z.string().optional().describe('The app’s own value, handed back on the redirect.'),
+  code_challenge: z
+    .string()
+    .optional()
+    .describe('PKCE S256: base64url SHA-256 of the verifier, 43 characters.'),
+  code_challenge_method: z
+    .string()
+    .optional()
+    .describe('Only `S256` is accepted; a missing method or `plain` is refused.'),
+  resource: z
+    .string()
+    .optional()
+    .describe('Required: this install’s MCP endpoint, `<origin>/v1/mcp`.'),
+  prompt: z
+    .string()
+    .optional()
+    .describe('Not supported: only `consent` is accepted, others refused.'),
+  response_mode: z.string().optional().describe('Not supported: only `query` is accepted.'),
+  request: z.string().optional().describe('Not supported: request objects are refused.'),
+  request_uri: z.string().optional().describe('Not supported: request objects are refused.'),
+  nonce: z.string().optional().describe('Not supported: this is OAuth, not OpenID Connect.'),
+});
+
+/// What the consent page shows for one authorization request. `pending` names the server-side
+/// request the person answers; `redirect` is set instead when the request was refused in a way the
+/// app must hear about, and is where the browser goes next.
+export const oauthConsentRequest = answer({
+  pending: z
+    .string()
+    .nullable()
+    .describe(
+      'The single-use request to answer, and the form’s CSRF token. Null when there is nothing to approve.',
+    ),
+  redirect: z
+    .string()
+    .nullable()
+    .describe('Where to send the browser instead; set only when there is nothing to approve.'),
+  app: answer({
+    name: z.string().describe('The name the app’s metadata document gives itself.'),
+    domain: z.string().describe('The host of the `client_id` the app is identified by.'),
+  }),
+  fleet: z.string().describe('The fleet’s name, as the page greets the person.'),
+  choices: z
+    .array(z.enum(OAUTH_ACCESS))
+    .nullable()
+    .describe(
+      'What the person may grant: read alone, or read and write when the app asked for it. ' +
+        'Null when there is nothing to approve.',
+    ),
+}).meta({ id: 'OAuthConsentRequest' });
+export type OAuthConsentRequest = z.infer<typeof oauthConsentRequest>;
+
+/// The person’s answer to one pending authorization request.
+export const oauthConsentDecision = z
+  .strictObject({
+    pending: z.string().trim().min(1),
+    decision: z.enum(['allow', 'deny']),
+    access: z
+      .enum(OAUTH_ACCESS)
+      .optional()
+      .describe('What the person chose to grant; `read` when left out.'),
+  })
+  .meta({ id: 'OAuthConsentDecision' });
+export type OAuthConsentDecision = z.infer<typeof oauthConsentDecision>;
+
+/// Where the browser goes when the consent page is done: the app’s redirect URI carrying the code,
+/// or the refusal, with the app’s `state` and this install’s `iss`.
+export const oauthRedirect = answer({
+  redirect: z.string(),
+}).meta({ id: 'OAuthRedirect' });
+export type OAuthRedirect = z.infer<typeof oauthRedirect>;
+
 export const OAUTH_ROUTES: Route[] = [
   {
     method: 'get',
@@ -36,5 +125,35 @@ export const OAUTH_ROUTES: Route[] = [
     summary: 'Where a chat app sends a person to approve a connection, and exchanges its code.',
     action: null,
     answers: { 200: authorizationServer, 400: apiError },
+  },
+  {
+    method: 'get',
+    path: '/v1/oauth/request',
+    summary:
+      'What a signed-in person is asked to approve for an app’s authorization request: the app, ' +
+      'the fleet, and the access the app asked for. A request refused against a valid app and ' +
+      'redirect URI answers where to send the browser instead.',
+    action: null,
+    query: oauthRequestQuery,
+    answers: { 200: oauthConsentRequest, 400: apiError, 401: apiError, 413: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/oauth/consent',
+    summary:
+      'Approve or refuse an authorization request. Approving connects the app and answers the ' +
+      'redirect carrying a short-lived code; refusing answers the redirect carrying ' +
+      '`access_denied`. Refused in a session opened for someone else.',
+    action: null,
+    body: oauthConsentDecision,
+    answers: {
+      200: oauthRedirect,
+      400: apiError,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      409: apiError,
+      413: apiError,
+    },
   },
 ];

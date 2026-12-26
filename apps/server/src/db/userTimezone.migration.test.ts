@@ -66,13 +66,14 @@ it('adds a nullable personal zone and can only be applied once', async () => {
     await migrate(database, { migrationsFolder: through() });
     // 0064 adds the reader zone; Clock alerts' 0065, driver groups' 0066, the open-task
     // index's 0067 and sensor provenance's 0068/0069 follow it. The file-removal queue is 0070,
-    // OAuth grants are 0071, report schedules are 0072, and run sensitivity is 0073.
+    // OAuth grants are 0071, report schedules are 0072, run sensitivity is 0073, and the pending
+    // OAuth consent row is 0074.
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 10,
+      before.rows.length + 11,
     );
     await migrate(database, { migrationsFolder: through() });
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 10,
+      before.rows.length + 11,
     );
     await client.exec('set role fs_system');
     expect((await client.query('select id, timezone from "user" order by id')).rows).toEqual([
