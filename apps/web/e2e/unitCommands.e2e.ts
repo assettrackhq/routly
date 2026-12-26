@@ -63,6 +63,38 @@ test('at desk and phone widths the tabs stay on one line, and switch the open mo
   }
 });
 
+test('a hidden tab leaves the card at once, an open tab keeps no history step, and focus follows it', async ({
+  page,
+}) => {
+  const { unit } = await stand(page);
+  await page.goto(`/?unit=${unit.id}`);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Timeline' }).click();
+  await expect(page.getByRole('button', { name: 'Timeline', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Timeline' })).toHaveCount(0);
+
+  const commands = page.getByRole('button', { name: 'Commands', exact: true });
+  await commands.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/module=commands/);
+  await expect(commands).toHaveAttribute('aria-pressed', 'true');
+  await expect(commands).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.goBack();
+  await expect(page).not.toHaveURL(/module=/);
+  await expect(commands).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/module=commands/);
+  await expect(commands).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/module=/);
+  await expect(commands).toBeFocused();
+});
+
 test('a command asks first, from Cancel, and says Queue for a unit that is offline', async ({
   page,
 }) => {

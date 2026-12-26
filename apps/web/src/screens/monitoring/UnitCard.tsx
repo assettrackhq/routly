@@ -100,7 +100,7 @@ export function UnitCard({
       {editing ? (
         <CardRows rows={rows} onRows={setRows} />
       ) : (
-        <CardTabs unit={unit} me={me} module={null} onModule={onModule} />
+        <CardTabs unit={unit} me={me} rows={stored} module={null} onModule={onModule} />
       )}
       <Modal
         open={grouping}
