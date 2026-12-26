@@ -71,13 +71,18 @@ function driverEntry(row: AuditRow, detail: Detail): CommandEntry {
     template: null,
     kind: null,
     models: [],
-    outcomes: driverDeliveries(row.detail).map((one) => ({
-      unitId: unitOf.get(one.driverId) ?? '',
-      unitName: null,
-      state: one.delivery?.state ?? null,
-      error: one.error,
-      refusal: null,
-    })),
+    outcomes: driverDeliveries(row.detail).map((one) => {
+      const state = one.delivery?.state ?? null;
+      const failed = state === null && (!!one.error || one.outcome === 'send_failed');
+      const refused = state === null && !failed && one.outcome !== 'accepted';
+      return {
+        unitId: unitOf.get(one.driverId) ?? '',
+        unitName: null,
+        state: state ?? (failed ? ('failed' as const) : null),
+        error: one.error,
+        refusal: refused ? deliveryLabel(null, null, one.outcome) : null,
+      };
+    }),
   };
 }
 

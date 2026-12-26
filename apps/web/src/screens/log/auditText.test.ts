@@ -432,6 +432,60 @@ it('shows each driver left out of a group text and why, on the page and in the e
   expect(line).not.toContain('Private words');
 });
 
+const countedDrivers = row('driver-groups.message', 'dg1', {
+  selected: [
+    { driverId: 'd1', vehicleId: 'u1' },
+    { driverId: 'd2', vehicleId: 'u2' },
+    { driverId: 'd3', vehicleId: 'u3' },
+  ],
+  results: [
+    {
+      driverId: 'd1',
+      outcome: 'accepted',
+      error: null,
+      delivery: {
+        commandId: 'c1',
+        state: 'answered',
+        evidence: 'terminal_response',
+        driverAction: 'not_reported',
+      },
+    },
+    { driverId: 'd2', outcome: 'send_failed', error: null, delivery: null },
+    { driverId: 'd3', outcome: 'no_assignment', error: null, delivery: null },
+  ],
+});
+
+it('counts a failed and a refused driver beside a delivered one on the page and in the export', async () => {
+  const status = auditColumns({
+    names,
+    unitIds: units,
+    open: new Set(),
+    onActor: () => undefined,
+    commands: true,
+  }).find((column) => column.key === 'status');
+  const html = renderToStaticMarkup(createElement('div', null, status?.cell(countedDrivers)));
+  expect(html).toMatch(/Failed<\/span>1/);
+  expect(html).toMatch(/Delivered<\/span>1/);
+  expect(html).toMatch(/Refused<\/span>1/);
+  save.mockClear();
+  get.mockImplementation(async () => ({ entries: [countedDrivers], total: 1, pageSize: 200 }));
+  await exportAudit(new URLSearchParams(), names);
+  const details = save.mock.calls[0]?.[0][1][5] as string;
+  expect(details).toContain('Status: Failed 1, Delivered 1, Refused 1');
+});
+
+it('marks a send_failed driver with the danger badge in the opened row', () => {
+  const action = auditColumns({
+    names,
+    unitIds: units,
+    open: new Set(),
+    onActor: () => undefined,
+    commands: true,
+  }).find((column) => column.key === 'action');
+  const html = renderToStaticMarkup(createElement('div', null, action?.cell(countedDrivers)));
+  expect(html).toMatch(/<code>d2<\/code>[\s\S]*?bg-danger\/12[^>]*>Failed<\/span>/);
+});
+
 it('shows no error on the page for a dropped command, which says why it was dropped', () => {
   const dropped = row('unit.command.dropped', 'u1', {
     command: 'reboot',
