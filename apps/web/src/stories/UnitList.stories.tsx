@@ -175,7 +175,9 @@ const press =
     for (const name of names) {
       const find = () =>
         [...page.querySelectorAll('button')].find(
-          (b) => b.getAttribute('aria-label')?.endsWith(name) || b.textContent?.includes(name),
+          (b) =>
+            !b.disabled &&
+            (b.getAttribute('aria-label')?.endsWith(name) || b.textContent?.includes(name)),
         );
       for (let tries = 0; !find() && tries < 20; tries += 1)
         await new Promise((done) => setTimeout(done, 100));
@@ -278,11 +280,17 @@ export const CommandsPaneConfirm: StoryObj = {
   play: press('— Send'),
 };
 
-/** The unit page's tab, which reads the same history: a table, and a phone's cards. */
+/** The unit page's tab, which reads the same history: its button, its table, and a phone's cards. */
 export const CommandsTab: StoryObj = { render: () => <UnitCommands unit={units[0]!} me={me} /> };
-/** As many waiting as may. */
+export const CommandsTabSend: StoryObj = {
+  render: () => <UnitCommands unit={units[0]!} me={me} />,
+  play: press('Send command'),
+};
+
+/** One more to a full queue: the question names the one that goes. */
 export const CommandsQueueFull: StoryObj = {
   render: () => <UnitCommands unit={{ ...units[2]!, connected: false }} me={me} />,
+  play: press('Send command', '— Queue'),
 };
 
 /** The list as the screen wires it, over the demo fleet. */

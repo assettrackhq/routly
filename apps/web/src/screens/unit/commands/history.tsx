@@ -65,6 +65,8 @@ function Answer({ c }: { c: UnitCommand }) {
 /** Every command this unit was sent, the waiting ones first, with what came of each. */
 export function CommandHistory({
   title,
+  action,
+  empty,
   commands,
   loading,
   waiting,
@@ -76,6 +78,10 @@ export function CommandHistory({
   pager,
 }: {
   title: string;
+  /** Beside the title; on a phone, above everything. */
+  action?: ReactNode;
+  /** In place of the usual words when nothing was sent. */
+  empty?: ReactNode;
   commands: UnitCommand[] | null;
   loading: boolean;
   /** How many wait, of how many that may. */
@@ -92,9 +98,9 @@ export function CommandHistory({
   const count = waiting ? m.commands_text_waiting({ count: waiting, limit }) : undefined;
   const full = maySend && limit > 0 && waiting >= limit ? m.commands_text_full() : null;
   // A failed load has no rows to call none: the line above says why.
-  const none = commands ? (
-    <EmptyState title={m.commands_empty_none()} text={m.commands_empty_none_text()} />
-  ) : null;
+  const none = commands
+    ? (empty ?? <EmptyState title={m.commands_empty_none()} text={m.commands_empty_none_text()} />)
+    : null;
   const remove = (c: UnitCommand, className?: string) =>
     c.state === 'queued' && mayRemove(c) ? (
       <Button
@@ -111,7 +117,8 @@ export function CommandHistory({
   if (pane || phone)
     return (
       <div className={cn('grid', !pane && 'gap-3')}>
-        <CardHead title={title} hint={count} />
+        {pane ? <CardHead title={title} hint={count} /> : action}
+        {!pane && count ? <p className="text-label text-muted-foreground">{count}</p> : null}
         {full ? <Warning className={cn(pane && 'mb-2')}>{full}</Warning> : null}
         {loading ? <Skeletons n={3} className="h-14" /> : null}
         {commands?.length ? (
@@ -174,7 +181,7 @@ export function CommandHistory({
 
   return (
     <Card className="overflow-hidden">
-      <CardHead title={title} hint={count} />
+      <CardHead title={title} hint={count} action={action} />
       {full ? <Warning className="rounded-none px-4">{full}</Warning> : null}
       <DataTable
         rows={commands ?? (loading ? undefined : [])}

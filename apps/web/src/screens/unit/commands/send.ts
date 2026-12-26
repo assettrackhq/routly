@@ -1,31 +1,21 @@
-import { api, type Unit, type UnitCommand, type UnitCommandBody, useSend } from '@/api';
+import { api, type Unit, useSend } from '@/api';
 import { m } from '@/paraglide/messages.js';
 
-export const commandsPath = (unit: Unit) => `/vehicles/${unit.id}/commands`;
+export const commandsPath = (unitId: string) => `/vehicles/${unitId}/commands`;
 
-/** Sends one command and takes a queued one out; `done` asks the history again. */
-export function useCommands(unit: Unit, done: () => void) {
-  const { send, busy, error, clear } = useSend();
-  const path = commandsPath(unit);
+/** Takes a queued command out; `done` asks the history again. */
+export function useRemoval(unit: Unit, done: () => void) {
+  const { send, busy, error } = useSend();
   return {
     busy,
     error,
-    clear,
-    order: async (body: UnitCommandBody) => {
-      const made = await send(
-        () => api.post<UnitCommand>(path, body),
-        unit.connected ? m.commands_receipt_sent() : m.commands_receipt_queued(),
-      );
-      if (made === undefined) return false;
-      done();
-      return true;
-    },
     remove: async (id: string) => {
-      await send(() => api.post(`${path}/${id}/cancel`), m.commands_receipt_removed());
+      await send(
+        () => api.post(`${commandsPath(unit.id)}/${id}/cancel`),
+        m.commands_receipt_removed(),
+      );
       // A refusal means the row moved on since it was read, so the history is asked either way.
       done();
     },
   };
 }
-
-export type Commands = ReturnType<typeof useCommands>;

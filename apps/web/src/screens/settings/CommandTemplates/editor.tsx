@@ -193,7 +193,7 @@ export function CommandTemplateEditor({
       </PaneSection>
       {running && template && mayRun ? (
         <RunTemplate
-          id={template.id}
+          template={template}
           revision={revision}
           onClose={() => setRunning(false)}
           onRun={() => onRun(template.id)}

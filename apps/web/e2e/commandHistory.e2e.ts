@@ -1,7 +1,7 @@
-// The history on the unit's Commands tab: what is waiting and what became of each command.
+// The unit's Commands tab: what is waiting, what a full queue drops and what became of each command.
 import { expect, type Page, test } from '@playwright/test';
 import type { UnitCommand } from '@routly/contract';
-import { stand } from './commandStand.ts';
+import { go, stand } from './commandStand.ts';
 
 /** The unit's history, answered from `rows`: what waits is its queued ones, the oldest first. */
 async function history(page: Page, unitId: string, rows: UnitCommand[]) {
@@ -43,8 +43,10 @@ const row = (
   ...over,
 });
 
-test('one table says what became of each command and removes a waiting one', async ({ page }) => {
-  const { unit } = await stand(page);
+test('the tab is one button and one table that says what became of each command', async ({
+  page,
+}) => {
+  const { unit, send, runs } = await stand(page);
   const rows = [
     row('q', 'Night mode'),
     row('p', 'Restart', { state: 'sent', group: { id: 'g', name: 'North depot' } }),
@@ -65,6 +67,9 @@ test('one table says what became of each command and removes a waiting one', asy
   await page.goto(`/units/${unit.id}?tab=commands`);
   await expect(page.getByRole('table')).toHaveCount(1);
   await expect(page.getByText('1 of 10 waiting')).toBeVisible();
+  // Nothing is sent but a saved command.
+  for (const gone of ['Raw command', 'Change settings', 'Outputs'])
+    await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
   const line = (text: string) => page.getByRole('row').filter({ hasText: text });
   await expect(line('North depot')).toContainText('Sending');
   await expect(line('Read settings: 0x0029')).toContainText('DeliveredAlex Moreno');
@@ -74,4 +79,66 @@ test('one table says what became of each command and removes a waiting one', asy
   await page.getByRole('button', { name: /^Remove — Night mode/ }).click();
   await expect(line('Night mode')).toContainText('Removedby Owner');
   await expect(page.getByRole('button', { name: /^Remove/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Send command' }).click();
+  await expect(send('First')).toBeVisible();
+  await expect(send('Second')).toBeVisible();
+  await page.getByRole('link', { name: 'Manage commands' }).click();
+  await expect(page).toHaveURL(/\/settings\/templates\/commands$/);
+  expect(runs).toEqual([]);
+});
+
+test('a full queue names the command that goes before one more is sent', async ({ page }) => {
+  const { unit, runs, ask } = await stand(page);
+  await history(
+    page,
+    unit.id,
+    Array.from({ length: 10 }, (_, i) =>
+      row(`w${i}`, `Waiting ${i}`, { createdAt: `2026-01-15T10:0${9 - i}:00.000Z` }),
+    ),
+  );
+  await page.goto(`/units/${unit.id}?tab=commands`);
+  await expect(page.getByText('10 of 10 waiting')).toBeVisible();
+  await expect(page.getByText(/^Queue full\./)).toBeVisible();
+  await page.getByRole('button', { name: 'Send command' }).click();
+  const check = await ask('First');
+  await expect(
+    check.getByText(/“Waiting 9” from .* sent by Alex Moreno, will be removed\./),
+  ).toBeVisible();
+  expect(runs).toEqual([]);
+  await check.getByRole('button', { name: go }).click();
+  await expect.poll(() => runs.length).toBe(1);
+  await runs.pop()!.fulfill({ json: { targets: [{ compatible: true, state: 'queued' }] } });
+  await expect(check).toHaveCount(0);
+});
+
+test('on a phone the tab row shows the Commands tab and gives the others by scroll and keyboard', async ({
+  page,
+}) => {
+  const { unit } = await stand(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/units/${unit.id}?tab=commands`);
+  const tab = (name: RegExp) => page.locator('button[aria-pressed]').filter({ hasText: name });
+  const [general, commands, settings] = [tab(/^General/), tab(/^Commands/), tab(/^Settings/)];
+  await expect(commands).toHaveText('Commands2');
+  await expect(commands).toHaveAttribute('aria-pressed', 'true');
+  await expect(commands).toBeInViewport({ ratio: 1 });
+  await expect(general).not.toBeInViewport({ ratio: 1 });
+
+  await commands.hover();
+  await page.mouse.wheel(-1000, 0);
+  await expect(general).toBeInViewport({ ratio: 1 });
+  await page.mouse.wheel(2000, 0);
+  await expect(settings).toBeInViewport({ ratio: 1 });
+
+  await commands.focus();
+  await page.keyboard.press('Tab');
+  await expect(settings).toBeFocused();
+  await expect(settings).toBeInViewport({ ratio: 1 });
+  for (let i = 0; i < 10 && !(await general.evaluate((e) => e === document.activeElement)); i += 1)
+    await page.keyboard.press('Shift+Tab');
+  await expect(general).toBeFocused();
+  await expect(general).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Enter');
+  await expect(general).toHaveAttribute('aria-pressed', 'true');
 });

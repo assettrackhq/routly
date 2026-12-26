@@ -91,7 +91,7 @@ export function UnitCard({
     POLL_MS.slow,
   );
   const { data: sent } = useLoad<UnitCommands>(
-    mayCommand ? `${commandsPath(unit)}?page=1&pageSize=1` : null,
+    mayCommand ? `${commandsPath(unit.id)}?page=1&pageSize=1` : null,
     POLL_MS.slow,
   );
   const last = sent?.commands[0];

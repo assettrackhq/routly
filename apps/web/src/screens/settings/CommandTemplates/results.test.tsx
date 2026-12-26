@@ -1,4 +1,4 @@
-import type { CommandTemplateRun, CommandTemplateRuns, CommandTemplates } from '@routly/contract';
+import type { CommandTemplateRun, CommandTemplateRuns } from '@routly/contract';
 import { MemoryRouter } from 'react-router-dom';
 import {
   act,
@@ -7,9 +7,8 @@ import {
   type ReactTestRendererJSON,
 } from 'react-test-renderer';
 import { expect, it, vi } from 'vitest';
-import type { Me, Unit } from '@/api';
 
-const responses = new Map<string, CommandTemplateRuns | CommandTemplates>();
+const responses = new Map<string, CommandTemplateRuns>();
 const paths: string[] = [];
 vi.mock('@/api', async (original) => ({
   ...(await original<typeof import('@/api')>()),
@@ -23,14 +22,7 @@ vi.mock('@/api', async (original) => ({
     };
   },
 }));
-vi.mock('@/components/ui/field/select', () => ({
-  Select: ({ children, ...props }: React.ComponentProps<'select'>) => (
-    <select {...props}>{children}</select>
-  ),
-}));
-vi.mock('@/screens/settings/CommandTemplates/run', () => ({ RunTemplate: () => null }));
 
-import { UnitTemplates } from '../../unit/commands/templates';
 import { CommandResults, RunResults } from './results';
 
 const run = (id: string, unitId: string): CommandTemplateRun => ({
@@ -66,21 +58,6 @@ const page = (pageNumber = 1): CommandTemplateRuns => ({
   page: pageNumber,
   pageSize: 1,
   total: 2,
-});
-const template = (id: string): CommandTemplates['templates'][number] => ({
-  id,
-  name: id,
-  command: 'reboot',
-  profiles: ['FMB'],
-  protocol: 'teltonika',
-  properties: {},
-  revision: 1,
-  ownerId: null,
-  ownerName: null,
-  createdBy: null,
-  createdByName: null,
-  createdAt: run(id, id).createdAt,
-  updatedAt: run(id, id).createdAt,
 });
 const body = (root: ReactTestRenderer) => {
   const text = (node: ReactTestRendererJSON | string | null): string =>
@@ -283,53 +260,6 @@ it('keeps the freshest known targets while a later target page is loading', asyn
   expect(body(root)).toContain('many-unit');
   expect(body(root)).toContain('Page 1 of 2');
   expect(body(root)).not.toContain('Refused');
-  act(() => {
-    root.unmount();
-  });
-});
-
-it('uses the served cap and recovers a vanished unit-template page', async () => {
-  responses.set('/commands/templates?page=1&pageSize=20', {
-    templates: [template('one')],
-    page: 1,
-    pageSize: 10,
-    total: 21,
-  });
-  responses.set('/commands/templates?page=2&pageSize=20', {
-    templates: [template('two')],
-    page: 2,
-    pageSize: 10,
-    total: 21,
-  });
-  let root!: ReactTestRenderer;
-  const me = { role: 'owner' } as Me;
-  const unit = { id: 'one', protocol: 'teltonika', model: 'FMB' } as Unit;
-  await act(async () => {
-    root = create(
-      <MemoryRouter>
-        <UnitTemplates me={me} unit={unit} />
-      </MemoryRouter>,
-    );
-  });
-  await act(async () => {
-    button(root, 'Next').props.onClick();
-  });
-  expect(paths.at(-1)).toContain('templates?page=2');
-  expect(body(root)).toContain('Page 2 of 3');
-  responses.set('/commands/templates?page=2&pageSize=20', {
-    templates: [],
-    page: 2,
-    pageSize: 10,
-    total: 10,
-  });
-  await act(async () => {
-    root.update(
-      <MemoryRouter>
-        <UnitTemplates me={me} unit={unit} />
-      </MemoryRouter>,
-    );
-  });
-  expect(paths.at(-1)).toContain('templates?page=1');
   act(() => {
     root.unmount();
   });

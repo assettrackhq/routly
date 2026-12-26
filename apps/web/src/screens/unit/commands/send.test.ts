@@ -1,25 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Unit } from '@/api';
-import { useCommands } from './send';
+import { useRemoval } from './send';
 
 // A refused call: `send` says why and answers undefined.
 vi.mock('@/api', () => ({
   api: { post: vi.fn() },
-  useSend: () => ({ send: async () => undefined, busy: false, error: null, clear: () => {} }),
+  useSend: () => ({ send: async () => undefined, busy: false, error: null }),
 }));
 
-describe('a refused command', () => {
+describe('a refused removal', () => {
   const unit = { id: 'u1', connected: true } as Unit;
 
-  it('leaves the history as it is when ordered', async () => {
+  it('asks the history again all the same', async () => {
     const done = vi.fn();
-    await expect(useCommands(unit, done).order({ name: 'reboot' })).resolves.toBe(false);
-    expect(done).not.toHaveBeenCalled();
-  });
-
-  it('asks the history again when removed', async () => {
-    const done = vi.fn();
-    await useCommands(unit, done).remove('c1');
+    await useRemoval(unit, done).remove('c1');
     expect(done).toHaveBeenCalledOnce();
   });
 });
