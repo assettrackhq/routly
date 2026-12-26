@@ -13,6 +13,7 @@ import { RecordMissing } from '@/navigation/RecordMissing';
 import { to } from '@/navigation/routes';
 import { Busy, Button, Group, Inset, ListRow, Page, Refusal, Txt } from '@/ui';
 import { DeleteZone } from './DeleteZone';
+import { useZoneReceipt } from './receipt';
 import { zoneShapeText } from './shape';
 import { SavedZoneNote, ZoneEditor } from './ZoneEditor';
 import { ZoneVisits } from './ZoneVisits';
@@ -58,11 +59,11 @@ function ShapeRows({ zone }: { zone: ZoneRecord }) {
   );
 }
 
-export function Zone({ id }: { id: string }) {
-  return <ZoneDetail key={id} id={id} />;
+export function Zone({ id, createdAt }: { id: string; createdAt?: string }) {
+  return <ZoneDetail key={id} id={id} createdAt={createdAt} />;
 }
 
-function ZoneDetail({ id }: { id: string }) {
+function ZoneDetail({ id, createdAt }: { id: string; createdAt?: string }) {
   const zone = usePoll('/v1/zones/{id}', { params: { id } });
   const units = usePoll('/v1/unit-groups');
   const groups = usePoll('/v1/zone-groups');
@@ -71,6 +72,8 @@ function ZoneDetail({ id }: { id: string }) {
   const canWrite = decision.state === 'ready';
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState<ZoneRecord | null>(null);
+  const receipt = useZoneReceipt(id, createdAt);
+  const accepted = saved ?? receipt;
   // A poll keeps its previous answer while the route id changes and after that id's read fails.
   const committed = useRef<string | null>(null);
   if (!zone.pending && zone.data && !zone.error) committed.current = id;
@@ -84,7 +87,7 @@ function ZoneDetail({ id }: { id: string }) {
       </RecordMissing>
     );
   }
-  const held = saved ? { ...saved, unitsInside: heldAnswer.unitsInside } : heldAnswer;
+  const held = accepted ? { ...accepted, unitsInside: heldAnswer.unitsInside } : heldAnswer;
   if (editing) {
     return (
       <ZoneEditor
@@ -114,7 +117,7 @@ function ZoneDetail({ id }: { id: string }) {
       {zone.error ? <Refusal inset>{readFailure(zone.error, zone.cause)}</Refusal> : null}
       {units.error ? <Refusal inset>{readFailure(units.error, units.cause)}</Refusal> : null}
       {groups.error ? <Refusal inset>{readFailure(groups.error, groups.cause)}</Refusal> : null}
-      {saved ? <SavedZoneNote zone={saved} /> : null}
+      {accepted ? <SavedZoneNote zone={accepted} /> : null}
       <ZoneMap
         zone={held}
         fallback={

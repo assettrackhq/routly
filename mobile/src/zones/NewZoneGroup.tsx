@@ -7,7 +7,15 @@ import { useUnsavedChanges } from '@/navigation/unsaved';
 import { Button, Group, Page, Refusal, RowField } from '@/ui';
 import { ZoneWriteGate } from './AccessGate';
 
-export function NewZoneGroup({ canWrite, onAdded }: { canWrite: boolean; onAdded: () => void }) {
+export function NewZoneGroup({
+  canWrite,
+  onAdded,
+  onCancel,
+}: {
+  canWrite: boolean;
+  onAdded: () => void;
+  onCancel?: () => void;
+}) {
   const save = useSend('post', '/v1/zone-groups');
   const [name, setName] = useState('');
   const { running, writable, write } = useWriteGuard(canWrite);
@@ -23,7 +31,6 @@ export function NewZoneGroup({ canWrite, onAdded }: { canWrite: boolean; onAdded
       },
     );
   };
-  if (!canWrite) return <Refusal inset>This screen needs zones.write.</Refusal>;
   return (
     <Group title="New zone group">
       <RowField
@@ -32,14 +39,21 @@ export function NewZoneGroup({ canWrite, onAdded }: { canWrite: boolean; onAdded
         onChangeText={(value) => {
           if (writable.current && !running.current) setName(value);
         }}
+        disabled={!canWrite}
       />
+      {!canWrite ? <Refusal inset>This screen needs zones.write.</Refusal> : null}
       <Refusal inset>{save.error}</Refusal>
-      <Button
-        label="Create group"
-        busy={save.busy}
-        disabled={!name.trim()}
-        onPress={() => void done()}
-      />
+      {canWrite ? (
+        <Button
+          label="Create group"
+          busy={save.busy}
+          disabled={!name.trim()}
+          onPress={() => void done()}
+        />
+      ) : null}
+      {onCancel ? (
+        <Button label="Cancel new group" kind="plain" onPress={() => leave(onCancel)} />
+      ) : null}
     </Group>
   );
 }

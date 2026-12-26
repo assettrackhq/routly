@@ -77,7 +77,7 @@ export const ROUTES = {
   zone: {
     pathname: '/more/zone/[id]',
     file: '(app)/(more)/more/zone/[id].tsx',
-    parameters: ['id'],
+    parameters: ['id', 'created'],
   },
   newZone: { pathname: '/more/zone/new', file: '(app)/(more)/more/zone/new.tsx', parameters: [] },
   newZoneGroup: {
@@ -197,7 +197,7 @@ export interface RouteParams {
   unitGroups: None;
   unitGroup: { id: string };
   unitImport: None;
-  zone: { id: string };
+  zone: { id: string; created?: string };
   newZone: None;
   newZoneGroup: None;
   zoneGroup: { id: string };

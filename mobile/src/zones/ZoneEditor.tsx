@@ -20,6 +20,7 @@ import {
   zoneDraft,
 } from './draft';
 import { MembershipPicker } from './Memberships';
+import { saveZoneReceipt } from './receipt';
 
 export function SavedZoneNote({ zone }: { zone: Zone }) {
   return (
@@ -79,8 +80,13 @@ export function ZoneEditor({
         setDraft(accepted);
         setSaved(answer);
         onSaved?.(answer);
-        // A held create callback now runs against the accepted record, so it cannot create a twin.
-        if (!record) leave(() => router.replace(to('zone', { id: answer.id })), { discard: true });
+        // The destination claims the accepted version, keeping its recompute receipt visible there.
+        if (!record) {
+          saveZoneReceipt(answer);
+          leave(() => router.replace(to('zone', { id: answer.id, created: answer.updatedAt })), {
+            discard: true,
+          });
+        }
       },
     );
   };

@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,6 +35,7 @@ const probe = vi.hoisted(() => ({
   canWrite: true,
   errors: {} as Record<string, string>,
   id: 'fixture-port',
+  created: undefined as string | undefined,
 }));
 
 const fixture = <T,>(path: string): T => {
@@ -98,13 +100,21 @@ vi.mock('@/navigation/unsaved', () => ({
     probe.dirty = dirty;
     return (then: () => void, options?: { discard?: boolean }) => {
       if (options?.discard) probe.discard += 1;
-      if (options?.discard || !dirty) then();
+      if (options?.discard || !dirty) return then();
+      probe.ask(
+        'Discard unsaved changes?',
+        [{ label: 'Discard', destructive: true }],
+        (at: number | null) => {
+          if (at === 0) then();
+        },
+        'Your changes have not been saved.',
+      );
     };
   },
 }));
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({ id: probe.id }),
+  useLocalSearchParams: () => ({ id: probe.id, created: probe.created }),
   useCanGoBack: () => false,
   router: { push: vi.fn(), replace: vi.fn(), back: vi.fn() },
 }));
@@ -121,7 +131,13 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 vi.mock('@/ui', () => ({
-  Page: box,
+  Page: (props: Children) => {
+    probe.fields.length = 0;
+    probe.rows.length = 0;
+    probe.buttons.length = 0;
+    probe.segments.length = 0;
+    return box(props);
+  },
   Group: box,
   Inset: box,
   Row: box,
@@ -195,6 +211,7 @@ beforeEach(() => {
   probe.onDraft = undefined;
   probe.discard = 0;
   probe.dirty = false;
+  probe.created = undefined;
   probe.id = 'fixture-port';
   probe.canWrite = true;
   probe.errors = {};
@@ -256,12 +273,36 @@ describe('native zone authoring', () => {
         zoneGroups: ['fixture-zg-deliveries'],
       },
     });
-    await act(async () => pending.resolve({ ...yard, name: 'Quay approach' }));
+    const accepted = {
+      ...yard,
+      name: 'Quay approach',
+      unitsInside: 9,
+      updatedAt: '2026-12-26T23:20:00.000Z',
+    };
+    await act(async () => pending.resolve(accepted));
     expect(JSON.stringify(widget.toJSON())).toContain('Visits are being recomputed');
     expect(button('Save zone').disabled).toBe(true);
     await act(async () => button('Save zone').onPress?.());
     expect(probe.send).toHaveBeenCalledTimes(1);
     await act(async () => widget.unmount());
+
+    probe.id = accepted.id;
+    probe.created = accepted.updatedAt;
+    const poll = probe.poll.getMockImplementation();
+    probe.poll.mockImplementation((path: string, options: unknown) =>
+      path === '/v1/zones/{id}' ? reading(accepted) : poll?.(path, options),
+    );
+    expect(router.replace).toHaveBeenCalledWith({
+      pathname: '/more/zone/[id]',
+      params: { id: accepted.id, created: accepted.updatedAt },
+    });
+    const destination = await mount(<ZoneScreen />);
+    const rendered = JSON.stringify(destination.toJSON());
+    expect(rendered).toContain('Visits are being recomputed');
+    expect(rendered).not.toContain('Create zone');
+    expect(field('Inside now').value).toBe('9');
+    expect(field('Updated').value).toBe(accepted.updatedAt);
+    await act(async () => destination.unmount());
   });
 
   it('replaces a polygon without dropping its parts, holes or memberships', async () => {
@@ -434,6 +475,25 @@ describe('native zone group authoring', () => {
       params: { id: 'fixture-zg-deliveries' },
     });
     expect(probe.discard).toBe(1);
+    await act(async () => widget.unmount());
+  });
+
+  it('asks before cancelling an edited inline group and can preserve its draft', async () => {
+    const widget = await mount(<ZonesScreen />);
+    await act(async () => button('New zone group').onPress?.());
+    await act(async () => field('Name').onChangeText('Customers'));
+    await act(async () => button('Cancel new group').onPress?.());
+    expect(probe.ask).toHaveBeenCalledTimes(1);
+    expect(field('Name').value).toBe('Customers');
+    expect(button('Create group').disabled).toBe(false);
+    const again = probe.buttons.findLast(
+      (entry) => entry.label === 'New zone group' && !entry.disabled,
+    );
+    await act(async () => again?.onPress?.());
+    await act(async () => button('Cancel new group').onPress?.());
+    const confirm = probe.ask.mock.calls.at(-1)?.[2] as (at: number | null) => void;
+    await act(async () => confirm(0));
+    expect(probe.fields).toHaveLength(0);
     await act(async () => widget.unmount());
   });
 

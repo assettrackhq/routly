@@ -49,13 +49,23 @@ export function Zones() {
         <Inset gap={8}>
           <Button label="New zone" kind="tinted" onPress={go(to('newZone'))} />
           <Button
-            label={adding ? 'Cancel new group' : 'New zone group'}
+            label="New zone group"
             kind="tinted"
-            onPress={() => setAdding((held) => !held)}
+            disabled={adding}
+            onPress={() => setAdding(true)}
           />
         </Inset>
       ) : null}
-      {adding && canWrite ? <NewZoneGroup canWrite onAdded={groups.reload} /> : null}
+      {adding ? (
+        <NewZoneGroup
+          canWrite={canWrite}
+          onAdded={() => {
+            setAdding(false);
+            groups.reload();
+          }}
+          onCancel={() => setAdding(false)}
+        />
+      ) : null}
       {choices.length > 0 ? (
         <View style={{ gap: SPACE.sm }}>
           <Chips label="Zone group" choices={choices} chosen={groupId} onChoose={setGroupId} />
