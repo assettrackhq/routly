@@ -121,6 +121,7 @@ export function Worklist({
         </div>
       ) : null}
       {/* Measured out here: inside, a system's scrollbar would take its width off the steps. */}
+      {/* Loaded groups keep their named zero-unit sections outside a search or a flat list. */}
       <div className="@container/list flex min-h-0 flex-1 flex-col">
         <ScrollArea ref={scroller} className="flex-1">
           {error && !units ? (
@@ -131,7 +132,7 @@ export function Worklist({
             />
           ) : !units || !found ? (
             <Skeletons n={6} className={ROW_SKELETON} />
-          ) : found.length === 0 ? (
+          ) : found.length === 0 && (!groups?.length || needle || skipEmpty) ? (
             <EmptyState
               icon={<VehicleFront />}
               title={units.length === 0 ? empty : m.common_empty_nothing_matches()}

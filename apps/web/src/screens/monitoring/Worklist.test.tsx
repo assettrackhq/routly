@@ -75,10 +75,10 @@ const GROUPS: UnitGroup[] = [
   { id: 'c', name: 'Empty', unitIds: [], createdAt: '' },
 ];
 const UNITS = [van('v1', 3), van('v2', 9), van('v3', 0)];
-const sections = (groups = GROUPS, skipEmpty = false) =>
+const sections = (groups = GROUPS, skipEmpty = false, units = UNITS) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <Worklist units={UNITS} chosen={null} onPick={() => {}} {...{ groups, skipEmpty }} />
+      <Worklist units={units} chosen={null} onPick={() => {}} {...{ groups, skipEmpty }} />
     </MemoryRouter>,
   );
 const names = (html: string) =>
@@ -96,4 +96,18 @@ it('splits into a section for each group, an empty one too, with its units and t
   expect(html).toContain('>0 units<');
   expect(names(sections(GROUPS, true))).toEqual(['North', 'South', 'No group']);
   expect(names(sections([]))).toEqual([]);
+});
+
+it('keeps the picked empty group and every group for a loaded empty fleet', () => {
+  const picked = sections([GROUPS[2] as UnitGroup], false, []);
+  expect(names(picked)).toEqual(['Empty']);
+  expect(picked).toContain('>0 units<');
+  expect(picked).not.toContain('No units yet');
+
+  const empty = sections(GROUPS, false, []);
+  expect(names(empty)).toEqual(['North', 'South', 'Empty']);
+  expect(empty.match(/>0 units</g)).toHaveLength(3);
+  expect(empty).not.toContain('No units yet');
+  expect(sections([], false, [])).toContain('No units yet');
+  expect(sections(GROUPS, true, [])).toContain('No units yet');
 });

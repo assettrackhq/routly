@@ -30,7 +30,7 @@ export function useGrouping(units: Unit[] | null, groupId: string | null) {
     /** The units of the list, the map and Live; null while the units or their groups load. */
     shown,
     /** The groups the list is split into; none for a flat list. */
-    split: grouped && !picked ? groups : NO_GROUPS,
+    split: grouped ? (picked ? [picked] : groups) : NO_GROUPS,
     grouped,
     setGrouped,
     error,

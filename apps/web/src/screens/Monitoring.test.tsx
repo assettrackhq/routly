@@ -44,7 +44,10 @@ import { Monitoring } from './Monitoring';
 const vehicles = (['moving', 'offline', 'stopped'] as const).map((s, i) =>
   unit(`v${i}`, s, s, s, {}),
 );
-const groups = [{ id: 'g1', name: 'North depot', unitIds: ['v0'], createdAt: '' }];
+const groups = [
+  { id: 'g1', name: 'North depot', unitIds: ['v0'], createdAt: '' },
+  { id: 'quiet', name: 'Quiet depot', unitIds: [], createdAt: '' },
+];
 
 const open = (at: string, answer: unknown) => {
   seen.groups = answer;
@@ -68,4 +71,10 @@ it('shows no unit until the groups have answered', () => {
   open('/?group=g1', null);
   expect(seen.map).toEqual([]);
   expect(seen.list?.units).toBeNull();
+});
+
+it('keeps an empty picked group named for the sections of the grouped list', () => {
+  open('/?group=quiet', { groups });
+  expect(seen.map).toEqual([]);
+  expect(seen.list).toMatchObject({ title: 'Quiet depot', units: [], groups: [groups[1]] });
 });
