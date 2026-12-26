@@ -19,6 +19,7 @@ const probe = vi.hoisted(() => ({
   canWrite: true,
   permissionFailure: false,
   appStates: new Set<(state: string) => void>(),
+  focusEffects: new Map<() => undefined | (() => void), (() => void) | undefined>(),
   lost: vi.fn(),
   error: null as string | null,
   send: vi.fn(),
@@ -29,10 +30,11 @@ const probe = vi.hoisted(() => ({
   preventCallback: undefined as ((options: { repeat: () => void }) => void) | undefined,
   repeat: vi.fn(),
   unit: null as Unit | null,
+  unitFor: null as ((url: URL, init?: RequestInit) => Response | Promise<Response> | null) | null,
   log: { entries: [], total: 0, page: 1, pageSize: 20 } as DeviceLogPage,
   logFailure: false,
   deferLog: null as Promise<Response> | null,
-  logFor: null as ((url: URL) => Response | Promise<Response> | null) | null,
+  logFor: null as ((url: URL, init?: RequestInit) => Response | Promise<Response> | null) | null,
   saveBusy: false,
 }));
 type Children = { children?: ReactNode };
@@ -48,7 +50,16 @@ vi.mock('@/api/session', () => ({
   useSession: () => ({ base: 'https://fleet.test', lost: probe.lost }),
 }));
 vi.mock('expo-router', () => ({
-  useFocusEffect: (effect: () => undefined | (() => void)) => useEffect(effect, [effect]),
+  useFocusEffect: (effect: () => undefined | (() => void)) => {
+    useEffect(() => {
+      const cleanup = effect();
+      probe.focusEffects.set(effect, cleanup ?? undefined);
+      return () => {
+        cleanup?.();
+        probe.focusEffects.delete(effect);
+      };
+    }, [effect]);
+  },
   Stack: {
     Screen: ({ options }: { options: { headerRight?: () => ReactNode } }) => {
       probe.headerRight = options.headerRight;
@@ -106,7 +117,12 @@ vi.mock('@/ui', () => ({
     probe.fields.push(props);
     return (
       <div>
-        <input aria-label={props.accessibilityLabel ?? props.label} value={props.value} readOnly />
+        <input
+          aria-label={props.accessibilityLabel ?? props.label}
+          value={props.value}
+          placeholder={props.placeholder}
+          readOnly
+        />
         {props.trailing}
       </div>
     );
@@ -170,6 +186,41 @@ async function mount() {
   return widget;
 }
 
+async function background() {
+  await act(async () => {
+    for (const change of probe.appStates) change('background');
+  });
+  await settle();
+}
+
+async function foreground() {
+  await act(async () => {
+    for (const change of probe.appStates) change('active');
+  });
+  await settle();
+  await settle();
+}
+
+async function leaveScreen() {
+  await act(async () => {
+    for (const [effect, cleanup] of [...probe.focusEffects]) {
+      cleanup?.();
+      probe.focusEffects.set(effect, undefined);
+    }
+  });
+  await settle();
+}
+
+async function returnToScreen() {
+  await act(async () => {
+    for (const [effect, cleanup] of [...probe.focusEffects]) {
+      if (cleanup === undefined) probe.focusEffects.set(effect, effect() ?? undefined);
+    }
+  });
+  await settle();
+  await settle();
+}
+
 function renderHeaderSave() {
   if (probe.headerRight) renderToStaticMarkup(probe.headerRight());
 }
@@ -195,16 +246,18 @@ beforeEach(() => {
   probe.canWrite = true;
   probe.permissionFailure = false;
   probe.appStates.clear();
+  probe.focusEffects.clear();
   probe.prevent.length = 0;
   probe.preventCallback = undefined;
   probe.unit = unit;
+  probe.unitFor = null;
   probe.log = { entries: [], total: 0, page: 1, pageSize: 20 };
   probe.logFailure = false;
   probe.deferLog = null;
   probe.logFor = null;
   probe.saveBusy = false;
   vi.stubGlobal('fetch', fetched);
-  fetched.mockImplementation(async (url) => {
+  fetched.mockImplementation(async (url, init) => {
     const path = new URL(String(url)).pathname;
     if (path === '/v1/users/allowed') {
       const allowed = probe.canWrite ? ['settings.write'] : [];
@@ -212,9 +265,13 @@ beforeEach(() => {
         ? Response.json({ error: 'Offline' }, { status: 403 })
         : Response.json({ role: 'viewer', actions: allowed, allowed });
     }
-    if (path === `/v1/vehicles/${unit.id}`) return Response.json(probe.unit);
+    if (path === `/v1/vehicles/${unit.id}`) {
+      const scripted = probe.unitFor?.(new URL(String(url)), init);
+      if (scripted) return scripted;
+      return Response.json(probe.unit);
+    }
     if (path === `/v1/vehicles/${unit.id}/log`) {
-      const scripted = probe.logFor?.(new URL(String(url)));
+      const scripted = probe.logFor?.(new URL(String(url)), init);
       if (scripted) return scripted;
       if (probe.deferLog) return probe.deferLog;
       return probe.logFailure
@@ -349,6 +406,424 @@ describe('exact settings patch', () => {
     expect(field('Moving speed (km/h)')?.value).toBe('5');
     expect(JSON.stringify(widget.toJSON())).toContain('Install default');
     expect(probe.done).toHaveBeenCalledOnce();
+    await act(async () => widget.unmount());
+  });
+
+  it('shows the install default immediately after an accepted clear and keeps a dirty field across the reload', async () => {
+    unit = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, movingKmh: 9 },
+        own: ['movingKmh'],
+        ignitionSensor: true,
+      },
+    });
+    probe.unit = unit;
+    let deferReload = false;
+    let release!: (answer: Response) => void;
+    probe.unitFor = () => {
+      if (!deferReload) return Response.json(probe.unit);
+      return new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+    };
+    probe.send.mockImplementation(async ({ body }: { body: { name?: string } }) => {
+      deferReload = true;
+      const held = probe.unit;
+      if (!held) throw new Error('missing unit fixture');
+      const accepted = { ...held, name: body.name ?? held.name };
+      const answer = { ...accepted };
+      delete (answer as { trip?: unknown }).trip;
+      probe.unit = trimUnit({
+        name: accepted.name,
+        trip: {
+          settings: { ...makeUnit().trip.settings, movingKmh: 5 },
+          own: [],
+          ignitionSensor: true,
+        },
+      });
+      return answer;
+    });
+    const widget = await mount();
+    expect(field('Moving speed (km/h)')?.value).toBe('9');
+    await act(async () => {
+      field('Name')?.onChangeText?.('Accepted name');
+      field('Moving speed (km/h)')?.onChangeText?.('');
+    });
+    expect(field('Moving speed (km/h)')?.placeholder).toBeUndefined();
+    await clickSave();
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: unit.id },
+      body: { name: 'Accepted name', trip: { movingKmh: null } },
+    });
+    expect(field('Moving speed (km/h)')?.value).toBe('');
+    expect(field('Moving speed (km/h)')?.placeholder).toBe('Install default');
+    expect(field('Name')?.value).toBe('Accepted name');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(true);
+    await act(async () => {
+      field('Plate')?.onChangeText?.('Dirty plate');
+    });
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(false);
+    await act(async () => {
+      release(Response.json(probe.unit));
+    });
+    await settle();
+    await settle();
+    expect(field('Moving speed (km/h)')?.value).toBe('5');
+    expect(field('Moving speed (km/h)')?.placeholder).toBeUndefined();
+    expect(field('Name')?.value).toBe('Accepted name');
+    expect(field('Plate')?.value).toBe('Dirty plate');
+    expect(probe.prevent.at(-1)).toBe(true);
+    expect(JSON.stringify(widget.toJSON())).toContain('Install default');
+    await act(async () => widget.unmount());
+  });
+
+  it('sends the same own speed again after an accepted clear and keeps its Unit setting', async () => {
+    unit = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, movingKmh: 9 },
+        own: ['movingKmh'],
+        ignitionSensor: true,
+      },
+    });
+    probe.unit = unit;
+    let reloads = 0;
+    let release!: (answer: Response) => void;
+    probe.unitFor = () => {
+      reloads += 1;
+      if (reloads === 2) {
+        return new Promise<Response>((resolve) => {
+          release = resolve;
+        });
+      }
+      return Response.json(probe.unit);
+    };
+    let saves = 0;
+    probe.send.mockImplementation(async ({ body }: { body: { plate?: string } }) => {
+      saves += 1;
+      const held = probe.unit;
+      if (!held) throw new Error('missing unit fixture');
+      if (saves === 1) {
+        probe.unit = trimUnit({
+          trip: {
+            settings: { ...makeUnit().trip.settings, movingKmh: 5 },
+            own: [],
+            ignitionSensor: true,
+          },
+        });
+      } else if (saves === 2) {
+        probe.unit = trimUnit({
+          trip: {
+            settings: { ...makeUnit().trip.settings, movingKmh: 9 },
+            own: ['movingKmh'],
+            ignitionSensor: true,
+          },
+        });
+      } else if (body.plate !== undefined) {
+        probe.unit = { ...held, plate: body.plate };
+      }
+      return rowOf(probe.unit ?? held);
+    });
+    const widget = await mount();
+    await act(async () => {
+      field('Moving speed (km/h)')?.onChangeText?.('');
+    });
+    await clickSave();
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: unit.id },
+      body: { trip: { movingKmh: null } },
+    });
+    expect(field('Moving speed (km/h)')?.value).toBe('');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(true);
+
+    await act(async () => {
+      field('Moving speed (km/h)')?.onChangeText?.('9');
+    });
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(false);
+    await clickSave();
+    expect(probe.send).toHaveBeenCalledTimes(2);
+    expect(probe.send).toHaveBeenNthCalledWith(2, {
+      params: { id: unit.id },
+      body: { trip: { movingKmh: 9 } },
+    });
+    expect(field('Moving speed (km/h)')?.value).toBe('9');
+    expect(JSON.stringify(widget.toJSON())).toContain('Unit setting');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(true);
+
+    await act(async () => {
+      field('Plate')?.onChangeText?.('NEW-9');
+    });
+    await clickSave();
+    expect(probe.send).toHaveBeenCalledTimes(3);
+    expect(probe.send).toHaveBeenNthCalledWith(3, {
+      params: { id: unit.id },
+      body: { plate: 'NEW-9' },
+    });
+    await act(async () => {
+      release(Response.json(probe.unit));
+    });
+    await settle();
+    await act(async () => widget.unmount());
+  });
+
+  it('keeps the re-entered own value when the full fresh Unit read lands before Save', async () => {
+    unit = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, movingKmh: 9 },
+        own: ['movingKmh'],
+        ignitionSensor: true,
+      },
+    });
+    probe.unit = unit;
+    let deferReload = false;
+    let release!: (answer: Response) => void;
+    probe.unitFor = () => {
+      if (!deferReload) return Response.json(probe.unit);
+      return new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+    };
+    let saves = 0;
+    probe.send.mockImplementation(async () => {
+      saves += 1;
+      const held = probe.unit;
+      if (!held) throw new Error('missing unit fixture');
+      if (saves === 1) {
+        deferReload = true;
+        probe.unit = trimUnit({
+          trip: {
+            settings: { ...makeUnit().trip.settings, movingKmh: 5 },
+            own: [],
+            ignitionSensor: true,
+          },
+        });
+      } else {
+        probe.unit = trimUnit({
+          trip: {
+            settings: { ...makeUnit().trip.settings, movingKmh: 9 },
+            own: ['movingKmh'],
+            ignitionSensor: true,
+          },
+        });
+      }
+      return rowOf(probe.unit ?? held);
+    });
+    const widget = await mount();
+    await act(async () => {
+      field('Moving speed (km/h)')?.onChangeText?.('');
+    });
+    await clickSave();
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: unit.id },
+      body: { trip: { movingKmh: null } },
+    });
+    expect(field('Moving speed (km/h)')?.value).toBe('');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(true);
+
+    await act(async () => {
+      field('Moving speed (km/h)')?.onChangeText?.('9');
+    });
+    deferReload = false;
+    await act(async () => {
+      release(Response.json(probe.unit));
+    });
+    await settle();
+    await settle();
+    expect(field('Moving speed (km/h)')?.value).toBe('9');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(false);
+    await clickSave();
+    expect(probe.send).toHaveBeenCalledTimes(2);
+    expect(probe.send).toHaveBeenNthCalledWith(2, {
+      params: { id: unit.id },
+      body: { trip: { movingKmh: 9 } },
+    });
+    expect(field('Moving speed (km/h)')?.value).toBe('9');
+    expect(JSON.stringify(widget.toJSON())).toContain('Unit setting');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(true);
+    await act(async () => widget.unmount());
+  });
+
+  it('sends a re-entered own speed equal to the fresh install default after the fresh read', async () => {
+    unit = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, movingKmh: 9 },
+        own: ['movingKmh'],
+        ignitionSensor: true,
+      },
+    });
+    probe.unit = unit;
+    let deferReload = false;
+    let release!: (answer: Response) => void;
+    probe.unitFor = () => {
+      if (!deferReload) return Response.json(probe.unit);
+      return new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+    };
+    let saves = 0;
+    probe.send.mockImplementation(async () => {
+      saves += 1;
+      const held = probe.unit;
+      if (!held) throw new Error('missing unit fixture');
+      if (saves === 1) {
+        deferReload = true;
+        probe.unit = trimUnit({
+          trip: {
+            settings: { ...makeUnit().trip.settings, movingKmh: 9, gapMinutes: 30 },
+            own: [],
+            ignitionSensor: true,
+          },
+        });
+      } else {
+        probe.unit = trimUnit({
+          trip: {
+            settings: { ...makeUnit().trip.settings, movingKmh: 9, gapMinutes: 30 },
+            own: ['movingKmh'],
+            ignitionSensor: true,
+          },
+        });
+      }
+      return rowOf(probe.unit ?? held);
+    });
+    const widget = await mount();
+    expect(field('Moving speed (km/h)')?.value).toBe('9');
+    await act(async () => {
+      field('Moving speed (km/h)')?.onChangeText?.('');
+      field('Gap minutes')?.onChangeText?.('');
+    });
+    await clickSave();
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: unit.id },
+      body: { trip: { movingKmh: null, gapMinutes: null } },
+    });
+    expect(field('Moving speed (km/h)')?.value).toBe('');
+    expect(field('Gap minutes')?.value).toBe('');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(true);
+
+    await act(async () => {
+      field('Moving speed (km/h)')?.onChangeText?.('9');
+    });
+    deferReload = false;
+    await act(async () => {
+      release(Response.json(probe.unit));
+    });
+    await settle();
+    await settle();
+    expect(field('Moving speed (km/h)')?.value).toBe('9');
+    expect(field('Gap minutes')?.value).toBe('30');
+    expect(field('Gap minutes')?.placeholder).toBeUndefined();
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(false);
+    await clickSave();
+    expect(probe.send).toHaveBeenCalledTimes(2);
+    expect(probe.send).toHaveBeenNthCalledWith(2, {
+      params: { id: unit.id },
+      body: { trip: { movingKmh: 9 } },
+    });
+    expect(field('Moving speed (km/h)')?.value).toBe('9');
+    expect(JSON.stringify(widget.toJSON())).toContain('Unit setting');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(true);
+    await act(async () => widget.unmount());
+  });
+
+  it('sends a re-entered own detection equal to the fresh install default after the fresh read', async () => {
+    unit = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, detection: 'ignition' },
+        own: ['detection'],
+        ignitionSensor: true,
+      },
+    });
+    probe.unit = unit;
+    let pick = 'Install default';
+    probe.ask.mockImplementation((title: string, picks: Array<{ label: string }>, then) => {
+      if (title === 'Trip detection') {
+        then(picks.findIndex((option) => option.label === pick));
+      }
+    });
+    let deferReload = false;
+    let release!: (answer: Response) => void;
+    probe.unitFor = () => {
+      if (!deferReload) return Response.json(probe.unit);
+      return new Promise<Response>((resolve) => {
+        release = resolve;
+      });
+    };
+    let saves = 0;
+    probe.send.mockImplementation(async () => {
+      saves += 1;
+      const held = probe.unit;
+      if (!held) throw new Error('missing unit fixture');
+      if (saves === 1) {
+        deferReload = true;
+        probe.unit = trimUnit({
+          trip: {
+            settings: { ...makeUnit().trip.settings, detection: 'speed' },
+            own: [],
+            ignitionSensor: true,
+          },
+        });
+      } else {
+        probe.unit = trimUnit({
+          trip: {
+            settings: { ...makeUnit().trip.settings, detection: 'speed' },
+            own: ['detection'],
+            ignitionSensor: true,
+          },
+        });
+      }
+      return rowOf(probe.unit ?? held);
+    });
+    const widget = await mount();
+    expect(row('Detection')?.value).toBe('Ignition and speed');
+    await act(async () => {
+      row('Detection')?.onPress?.();
+    });
+    expect(row('Detection')?.value).toBe('Install default');
+    await clickSave();
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: unit.id },
+      body: { trip: { detection: null } },
+    });
+    expect(row('Detection')?.value).toBe('Install default');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(true);
+
+    pick = 'Speed only';
+    await act(async () => {
+      row('Detection')?.onPress?.();
+    });
+    expect(row('Detection')?.value).toBe('Speed only');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(false);
+    deferReload = false;
+    await act(async () => {
+      release(Response.json(probe.unit));
+    });
+    await settle();
+    await settle();
+    expect(row('Detection')?.value).toBe('Speed only');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(false);
+    await clickSave();
+    expect(probe.send).toHaveBeenCalledTimes(2);
+    expect(probe.send).toHaveBeenNthCalledWith(2, {
+      params: { id: unit.id },
+      body: { trip: { detection: 'speed' } },
+    });
+    expect(row('Detection')?.value).toBe('Speed only');
+    expect(JSON.stringify(widget.toJSON())).toContain('Unit setting');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(true);
     await act(async () => widget.unmount());
   });
 });
@@ -646,6 +1121,191 @@ describe('read-only access and connection', () => {
     expect(asked).toEqual([1, 2, 2]);
     expect(row('Device log entries')?.value).toBe('2 of 2');
     expect(JSON.stringify(widget.toJSON())).toContain('Command failed');
+    await act(async () => widget.unmount());
+  });
+
+  it('offers an accessible retry when the first device log page is refused and rereads page one', async () => {
+    let refused = true;
+    const asked: number[] = [];
+    probe.logFor = (url) => {
+      const page = Number(url.searchParams.get('page'));
+      asked.push(page);
+      if (refused) {
+        refused = false;
+        return Response.json({ error: 'device log refused' }, { status: 403 });
+      }
+      return Response.json({
+        entries: [
+          {
+            at: MOMENT,
+            event: 'session.opened',
+            reason: null,
+            detail: null,
+            command: null,
+            rttMs: null,
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+      });
+    };
+    const widget = await mount();
+    let text = JSON.stringify(widget.toJSON());
+    expect(text).toContain('Device log unavailable');
+    expect(text).toContain('Try again');
+    expect(probe.buttons.findLast((item) => item.label === 'Try again')?.busy).toBe(false);
+    await act(async () => button('Try again')?.onPress?.());
+    await settle();
+    await settle();
+    expect(asked).toEqual([1, 1]);
+    text = JSON.stringify(widget.toJSON());
+    expect(text).toContain('Session opened');
+    expect(text).not.toContain('Device log unavailable');
+    expect(text).not.toContain('Try again');
+    await act(async () => widget.unmount());
+  });
+
+  it('keeps loaded entries on a failed foreground refresh and retries every loaded page', async () => {
+    const entry = (detail: string) => ({
+      at: MOMENT,
+      event: 'session.opened' as const,
+      reason: null,
+      detail,
+      command: null,
+      rttMs: null,
+    });
+    const asked: number[] = [];
+    let reads = 0;
+    probe.logFor = (url) => {
+      const page = Number(url.searchParams.get('page'));
+      asked.push(page);
+      reads += 1;
+      if (reads === 4) {
+        return Response.json({ error: 'device log refused' }, { status: 403 });
+      }
+      const round = reads <= 2 ? 'loaded' : 'fresh';
+      return Response.json({
+        entries: page === 2 ? [entry(`${round}-second`)] : [entry(`${round}-first`)],
+        total: 2,
+        page,
+        pageSize: 20,
+      });
+    };
+    const widget = await mount();
+    await act(async () => button('Load more device log entries')?.onPress?.());
+    await settle();
+    await settle();
+    expect(asked).toEqual([1, 2]);
+    await background();
+    await foreground();
+    expect(asked).toEqual([1, 2, 1, 2]);
+    let text = JSON.stringify(widget.toJSON());
+    expect(text).toContain('loaded-first');
+    expect(text).toContain('loaded-second');
+    expect(text).not.toContain('fresh-first');
+    expect(text).toContain('Device log unavailable');
+    expect(text).toContain('Try again');
+    expect(row('Device log entries')?.value).toBe('2 of 2');
+    await act(async () => button('Try again')?.onPress?.());
+    await settle();
+    await settle();
+    expect(asked).toEqual([1, 2, 1, 2, 1, 2]);
+    text = JSON.stringify(widget.toJSON());
+    expect(text).toContain('fresh-first');
+    expect(text).toContain('fresh-second');
+    expect(text).not.toContain('Device log unavailable');
+    expect(text).not.toContain('Try again');
+    await act(async () => widget.unmount());
+  });
+
+  it('refreshes the unit and every explicitly loaded log page on return to the screen', async () => {
+    const entry = (detail: string) => ({
+      at: MOMENT,
+      event: 'session.opened' as const,
+      reason: null,
+      detail,
+      command: null,
+      rttMs: null,
+    });
+    const asked: number[] = [];
+    let unitReads = 0;
+    probe.unitFor = () => {
+      unitReads += 1;
+      return Response.json(probe.unit);
+    };
+    probe.logFor = (url) => {
+      const page = Number(url.searchParams.get('page'));
+      asked.push(page);
+      return Response.json({
+        entries: page === 2 ? [entry('page-two')] : [entry('page-one')],
+        total: 2,
+        page,
+        pageSize: 20,
+      });
+    };
+    const widget = await mount();
+    expect(unitReads).toBe(1);
+    expect(asked).toEqual([1]);
+    await act(async () => button('Load more device log entries')?.onPress?.());
+    await settle();
+    await settle();
+    expect(asked).toEqual([1, 2]);
+    await leaveScreen();
+    await returnToScreen();
+    expect(unitReads).toBe(2);
+    expect(asked).toEqual([1, 2, 1, 2]);
+    const text = JSON.stringify(widget.toJSON());
+    expect(text).toContain('page-one');
+    expect(text).toContain('page-two');
+    expect(row('Device log entries')?.value).toBe('2 of 2');
+    await act(async () => widget.unmount());
+  });
+
+  it('aborts a hidden log refresh and ignores its late answer', async () => {
+    const entry = (detail: string) => ({
+      at: MOMENT,
+      event: 'session.opened' as const,
+      reason: null,
+      detail,
+      command: null,
+      rttMs: null,
+    });
+    let reads = 0;
+    let releaseLate!: (answer: Response) => void;
+    let lateSignal: AbortSignal | undefined;
+    probe.logFor = (url, init) => {
+      const page = Number(url.searchParams.get('page'));
+      reads += 1;
+      if (reads === 2) {
+        lateSignal = init?.signal ?? undefined;
+        return new Promise<Response>((resolve) => {
+          releaseLate = resolve;
+        });
+      }
+      const detail = reads === 1 ? 'initial' : 'fresh';
+      return Response.json({ entries: [entry(detail)], total: 1, page, pageSize: 20 });
+    };
+    const widget = await mount();
+    expect(JSON.stringify(widget.toJSON())).toContain('initial');
+    await background();
+    await foreground();
+    expect(reads).toBe(2);
+    expect(lateSignal?.aborted).toBe(false);
+    await background();
+    expect(lateSignal?.aborted).toBe(true);
+    await foreground();
+    expect(reads).toBe(3);
+    let text = JSON.stringify(widget.toJSON());
+    expect(text).toContain('fresh');
+    expect(text).not.toContain('initial');
+    await act(async () => {
+      releaseLate(Response.json({ entries: [entry('obsolete')], total: 1, page: 1, pageSize: 20 }));
+    });
+    await settle();
+    text = JSON.stringify(widget.toJSON());
+    expect(text).toContain('fresh');
+    expect(text).not.toContain('obsolete');
     await act(async () => widget.unmount());
   });
 

@@ -4,7 +4,7 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { accessDecision, useAccess } from '@/api/access';
 import { useLoad, useSend } from '@/api/hooks';
-import type { Unit, UnitPatch } from '@/api/schema';
+import type { TripSettings as TripSettingKey, Unit, UnitPatch } from '@/api/schema';
 import { feel } from '@/lib/feel';
 import { useUnsavedChanges } from '@/navigation/unsaved';
 import { CameraSettings } from '@/settings/CameraSettings';
@@ -14,9 +14,14 @@ import {
   applyUnitAnswer,
   type GeneralDraft,
   generalDraft,
+  mergeGeneralDraft,
+  mergeTripDraft,
+  pendingAfterRead,
   settingsDirty,
+  TRIP_NUMBER_FIELDS,
   type TripDraft,
   tripDraft,
+  tripDraftAfterPatch,
   unitPatchBody,
 } from '@/settings/generalDraft';
 import { TripSettings } from '@/settings/TripSettings';
@@ -46,21 +51,28 @@ function UnitSettingsForm({
   const sending = useRef(false);
   // Detached callbacks must see the failure before any detached event can use the draft.
   writable.current = canWrite;
-  const dirty = settingsDirty(base, general, trip);
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
+  const baseRef = useRef(base);
+  baseRef.current = base;
+  const tripRef = useRef(trip);
+  tripRef.current = trip;
+  // Accepted clears keep their stale baseline unknown until the fresh unit read answers; editing
+  // the field does not forget that the baseline is stale.
+  const awaiting = useRef(new Set<keyof TripSettingKey>());
+  const dirty = settingsDirty(base, general, trip, awaiting.current);
   const seen = useRef(unit);
   useUnsavedChanges(dirty);
 
-  // A fresh server read wins only when no draft is open; an accepted save triggers one reload so
-  // a cleared trip value can show the install default the server now answers with.
+  // A fresh server read fills accepted clears and untouched fields without discarding another
+  // dirty draft; only still-blank clears resolve, while explicit post-clear values stay pending.
   useEffect(() => {
     if (unit === seen.current) return;
     seen.current = unit;
-    if (dirtyRef.current) return;
+    const previous = baseRef.current;
+    const pending = new Set(awaiting.current);
+    awaiting.current = pendingAfterRead(pending, tripRef.current);
     setBase(unit);
-    setGeneral(generalDraft(unit));
-    setTrip(tripDraft(unit));
+    setGeneral((held) => mergeGeneralDraft(previous, held, unit));
+    setTrip((held) => mergeTripDraft(previous, held, unit, pending));
   }, [unit]);
 
   const submit = async (body: UnitPatch) => {
@@ -69,10 +81,17 @@ function UnitSettingsForm({
     try {
       const answer = await save.send({ params: { id: base.id }, body });
       if (answer === null) return feel.refused();
-      const next = applyUnitAnswer(base, answer, body.trip ?? {});
+      const tripPatch = body.trip ?? {};
+      if (tripPatch.detection === null) awaiting.current.add('detection');
+      else if (tripPatch.detection !== undefined) awaiting.current.delete('detection');
+      for (const { key } of TRIP_NUMBER_FIELDS) {
+        if (tripPatch[key] === null) awaiting.current.add(key);
+        else if (tripPatch[key] !== undefined) awaiting.current.delete(key);
+      }
+      const next = applyUnitAnswer(base, answer, tripPatch);
       setBase(next);
       setGeneral(generalDraft(next));
-      setTrip(tripDraft(next));
+      setTrip(tripDraftAfterPatch(next, tripPatch, awaiting.current));
       setLocalError(null);
       feel.done();
       reloadUnit();
@@ -83,7 +102,7 @@ function UnitSettingsForm({
 
   const done = async () => {
     if (!writable.current || sending.current) return;
-    const checked = unitPatchBody(base, general, trip);
+    const checked = unitPatchBody(base, general, trip, awaiting.current);
     if (checked.error) {
       setLocalError(checked.error);
       return;

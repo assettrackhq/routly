@@ -101,23 +101,36 @@ export const generalDirty = (base: Unit, draft: GeneralDraft): boolean =>
   Object.keys(generalPatch(base, draft)).length > 0 ||
   (draft.name.trim() === '' && base.name !== '');
 
-/** A non-empty unparseable number is a local refusal; the server owns range checks. */
-export function tripPatch(base: Unit, draft: TripDraft): { trip: TripPatch; error: string | null } {
+/**
+ * A non-empty unparseable number is a local refusal; the server owns range checks. An accepted
+ * clear suppresses its null only while the draft stays blank; an explicit value after that clear
+ * still travels even when it matches the stale pre-clear baseline.
+ */
+export function tripPatch(
+  base: Unit,
+  draft: TripDraft,
+  accepted: ReadonlySet<keyof TripSettings> = new Set(),
+): { trip: TripPatch; error: string | null } {
   const patch: TripPatch = {};
-  if (base.trip.ignitionSensor && draft.detection !== base.trip.settings.detection) {
+  const detectionPendingClear = accepted.has('detection') && draft.detection === null;
+  if (
+    base.trip.ignitionSensor &&
+    !detectionPendingClear &&
+    (accepted.has('detection') || draft.detection !== base.trip.settings.detection)
+  ) {
     patch.detection = draft.detection;
   }
   for (const { key, label } of TRIP_NUMBER_FIELDS) {
     const raw = draft.values[key].trim();
     if (raw === '') {
-      patch[key] = null;
+      if (!accepted.has(key)) patch[key] = null;
       continue;
     }
     const value = Number(raw);
     if (!Number.isFinite(value)) {
       return { trip: {}, error: `${label} must be a number.` };
     }
-    if (value !== base.trip.settings[key]) patch[key] = value;
+    if (accepted.has(key) || value !== base.trip.settings[key]) patch[key] = value;
   }
   return { trip: patch, error: null };
 }
@@ -126,29 +139,53 @@ export function unitPatchBody(
   base: Unit,
   general: GeneralDraft,
   trip: TripDraft,
+  accepted: ReadonlySet<keyof TripSettings> = new Set(),
 ): { body: UnitPatch; error: string | null } {
   if (!general.name.trim()) return { body: {}, error: "Enter the unit's name." };
   const generalChanged = generalPatch(base, general);
-  const tripChanged = tripPatch(base, trip);
+  const tripChanged = tripPatch(base, trip, accepted);
   if (tripChanged.error) return { body: {}, error: tripChanged.error };
   const body: UnitPatch = { ...generalChanged };
   if (Object.keys(tripChanged.trip).length > 0) body.trip = tripChanged.trip;
   return { body, error: null };
 }
 
-export const tripDirty = (base: Unit, draft: TripDraft): boolean => {
-  if (base.trip.ignitionSensor && draft.detection !== base.trip.settings.detection) return true;
+// A cleared field already accepted by the server waits with an empty draft until the fresh unit
+// read names the install value; until then a blank clear is not an unsaved change, while an
+// explicit value entered after the clear is dirty even when it matches the stale baseline.
+export const tripDirty = (
+  base: Unit,
+  draft: TripDraft,
+  accepted: ReadonlySet<keyof TripSettings> = new Set(),
+): boolean => {
+  const detectionPendingClear = accepted.has('detection') && draft.detection === null;
+  if (
+    base.trip.ignitionSensor &&
+    !detectionPendingClear &&
+    (accepted.has('detection') || draft.detection !== base.trip.settings.detection)
+  ) {
+    return true;
+  }
   for (const { key } of TRIP_NUMBER_FIELDS) {
     const raw = draft.values[key].trim();
-    if (raw === '') return true;
+    if (raw === '') {
+      if (!accepted.has(key)) return true;
+      continue;
+    }
     const value = Number(raw);
-    if (!Number.isFinite(value) || value !== base.trip.settings[key]) return true;
+    if (!Number.isFinite(value) || accepted.has(key) || value !== base.trip.settings[key]) {
+      return true;
+    }
   }
   return false;
 };
 
-export const settingsDirty = (base: Unit, general: GeneralDraft, trip: TripDraft): boolean =>
-  generalDirty(base, general) || tripDirty(base, trip);
+export const settingsDirty = (
+  base: Unit,
+  general: GeneralDraft,
+  trip: TripDraft,
+  accepted: ReadonlySet<keyof TripSettings> = new Set(),
+): boolean => generalDirty(base, general) || tripDirty(base, trip, accepted);
 
 /** The rows the PATCH accepts become the unit; the trip is updated from the same patch. */
 export function applyUnitAnswer(unit: Unit, answer: VehicleRow, trip: TripPatch): Unit {
@@ -162,7 +199,8 @@ export function applyUnitAnswer(unit: Unit, answer: VehicleRow, trip: TripPatch)
 
 /**
  * Apply the accepted patch before the full unit read returns. A cleared key drops its own mark;
- * its displayed value catches up with the install default when the fresh unit read lands.
+ * its numeric value stays unknown locally until the fresh unit read names the install default, so
+ * `tripDraftAfterPatch` blanks it and `mergeTripDraft` fills it from that read.
  */
 export function applyTripPatch(held: UnitTrip, patch: TripPatch): UnitTrip {
   const settings = { ...held.settings };
@@ -185,4 +223,88 @@ export function applyTripPatch(held: UnitTrip, patch: TripPatch): UnitTrip {
   }
   const order: (keyof TripSettings)[] = ['detection', ...TRIP_NUMBER_FIELDS.map(({ key }) => key)];
   return { ...held, settings, own: order.filter((key) => own.has(key)) };
+}
+
+/**
+ * A cleared key has no known install value until the next full unit read answers with one. An
+ * explicit value accepted by the same patch is known, so it must not be blanked by older clears.
+ */
+export function tripDraftAfterPatch(
+  unit: Unit,
+  patch: TripPatch,
+  accepted: ReadonlySet<keyof TripSettings> = new Set(),
+): TripDraft {
+  const draft = tripDraft(unit);
+  if (patch.detection === null || (patch.detection === undefined && accepted.has('detection'))) {
+    draft.detection = null;
+  }
+  for (const { key } of TRIP_NUMBER_FIELDS) {
+    if (patch[key] === null || (patch[key] === undefined && accepted.has(key))) {
+      draft.values[key] = '';
+    }
+  }
+  return draft;
+}
+
+/** Keep a dirty general draft while taking the fresh server read for untouched fields. */
+export function mergeGeneralDraft(previous: Unit, held: GeneralDraft, fresh: Unit): GeneralDraft {
+  const old = generalDraft(previous);
+  const next = generalDraft(fresh);
+  const keep = <K extends keyof GeneralDraft>(key: K): GeneralDraft[K] =>
+    held[key] !== old[key] ? held[key] : next[key];
+  return {
+    name: keep('name'),
+    plate: keep('plate'),
+    vin: keep('vin'),
+    icon: keep('icon'),
+    color: keep('color'),
+    model: keep('model'),
+    ident: keep('ident'),
+    protocol: keep('protocol'),
+  };
+}
+
+/**
+ * Keep dirty trip fields and fill accepted clears and untouched fields from the fresh read. A
+ * field with a pending accepted clear takes the fresh value when blank, but keeps an explicit
+ * value typed after the clear so the stale baseline cannot discard it.
+ */
+export function mergeTripDraft(
+  previous: Unit,
+  held: TripDraft,
+  fresh: Unit,
+  awaiting: ReadonlySet<keyof TripSettings>,
+): TripDraft {
+  const old = tripDraft(previous);
+  const next = tripDraft(fresh);
+  const values = {} as Record<TripNumberKey, string>;
+  for (const { key } of TRIP_NUMBER_FIELDS) {
+    const keep = awaiting.has(key)
+      ? held.values[key].trim() !== ''
+      : held.values[key] !== old.values[key];
+    values[key] = keep ? held.values[key] : next.values[key];
+  }
+  const keepDetection = awaiting.has('detection')
+    ? held.detection !== null
+    : held.detection !== old.detection;
+  return {
+    detection: keepDetection ? held.detection : next.detection,
+    values,
+  };
+}
+
+/**
+ * A fresh read resolves still-blank accepted clears; an explicit value entered after a clear
+ * keeps its pending ownership until its own PATCH is accepted.
+ */
+export function pendingAfterRead(
+  awaiting: ReadonlySet<keyof TripSettings>,
+  draft: TripDraft,
+): Set<keyof TripSettings> {
+  const keep = new Set<keyof TripSettings>();
+  if (awaiting.has('detection') && draft.detection !== null) keep.add('detection');
+  for (const { key } of TRIP_NUMBER_FIELDS) {
+    if (awaiting.has(key) && draft.values[key].trim() !== '') keep.add(key);
+  }
+  return keep;
 }

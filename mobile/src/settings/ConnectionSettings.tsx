@@ -1,6 +1,7 @@
 // What the install knows about the camera's connection, read-only for every role. Missing data
 // reads as Unavailable rather than as a healthy state, and the device log keeps its refusals.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useWatching } from '@/api/hooks';
 import { type PagedReader, type PagedState, pagedReader } from '@/api/paging';
 import type { DeviceLogEntry, Unit } from '@/api/schema';
 import { useSession } from '@/api/session';
@@ -53,26 +54,44 @@ const EMPTY_LOG: PagedState<LogRoute> = {
 
 export function ConnectionSettings({ unit }: { unit: Unit }) {
   const { base, lost } = useSession();
+  const watching = useWatching();
   const [log, setLog] = useState<PagedState<LogRoute>>(EMPTY_LOG);
-  const reader = useRef<PagedReader<LogRoute> | null>(null);
+  const [reader, setReader] = useState<PagedReader<LogRoute> | null>(null);
 
   // A new unit starts its own device log; the screen's lifetime cancels an in-flight page.
   useEffect(() => {
-    if (!base) return;
+    if (!base) {
+      setReader(null);
+      return;
+    }
     const screen = new AbortController();
-    const next = pagedReader(
-      base,
-      '/v1/vehicles/{id}/log',
-      { params: { id: unit.id }, pageSize: LIMITS.pageSize, signal: screen.signal, lost },
-      setLog,
+    setReader(
+      pagedReader(
+        base,
+        '/v1/vehicles/{id}/log',
+        { params: { id: unit.id }, pageSize: LIMITS.pageSize, signal: screen.signal, lost },
+        setLog,
+      ),
     );
-    reader.current = next;
-    void next.first();
-    return () => {
-      screen.abort();
-      reader.current = null;
-    };
+    return () => screen.abort();
   }, [base, unit.id, lost]);
+
+  // Returning to the screen or the foreground re-reads the pages already loaded, keeping the
+  // explicit page count; a hidden screen cancels its page and a first failure keeps page zero.
+  useEffect(() => {
+    if (!reader) return;
+    if (!watching) {
+      reader.cancel();
+      return;
+    }
+    if (reader.state.page === 0) void reader.first();
+    else void reader.reload();
+  }, [reader, watching]);
+
+  const retry = () => {
+    if (!reader) return;
+    void reader.retry();
+  };
 
   const hasCamera = unit.cameraChannels !== null;
   const sd =
@@ -95,6 +114,7 @@ export function ConnectionSettings({ unit }: { unit: Unit }) {
   const total = log.total ?? 0;
   const loading = log.busy && entries.length === 0 && !log.error;
   const remaining = log.total !== null && log.total > entries.length;
+  const retryable = log.error !== null && !remaining;
 
   return (
     <>
@@ -142,6 +162,9 @@ export function ConnectionSettings({ unit }: { unit: Unit }) {
             chevron={false}
           />
         ) : null}
+        {retryable ? (
+          <Button label="Try again" kind="plain" busy={log.busy} onPress={retry} />
+        ) : null}
         {loading ? (
           <ListRow title="Loading the device log…" chevron={false} />
         ) : !log.error && entries.length === 0 ? (
@@ -167,7 +190,10 @@ export function ConnectionSettings({ unit }: { unit: Unit }) {
             label="Load more device log entries"
             kind="plain"
             busy={log.busy}
-            onPress={() => void reader.current?.next()}
+            onPress={() => {
+              if (!reader) return;
+              void (log.error ? reader.retry() : reader.next());
+            }}
           />
         ) : null}
       </Group>
