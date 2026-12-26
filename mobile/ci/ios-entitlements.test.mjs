@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   assertKeychainEntitlements,
@@ -23,13 +24,13 @@ const dump = (xml, arm64 = false) => {
       }).flat()
     : bytes.map((byte) => byte.toString(16).padStart(2, '0'));
   const columns = arm64 ? 4 : 16;
-  const address = BigInt(`0x${arm64 ? '100012000' : '1000'}`);
-  const rows = Array.from({ length: Math.ceil(words.length / columns) }, (_, offset) =>
-    [
-      (address + BigInt(offset * columns)).toString(16).padStart(16, '0'),
-      ...words.slice(offset * columns, (offset + 1) * columns),
-    ].join(' '),
-  );
+  let address = BigInt(`0x${arm64 ? '100012000' : '1000'}`);
+  const rows = [];
+  for (let offset = 0; offset < words.length; offset += columns) {
+    const row = words.slice(offset, offset + columns);
+    rows.push([address.toString(16).padStart(16, '0'), ...row].join(' '));
+    address += BigInt(row.reduce((total, word) => total + word.length / 2, 0));
+  }
   return `Contents of (__TEXT,__entitlements) section\n${rows.join('\n')}`;
 };
 
@@ -52,6 +53,51 @@ test('rejects malformed otool words rather than interpreting arbitrary hex as XM
   ]) {
     assert.throws(() => decodeOtoolSection(output));
   }
+});
+
+test('validates both real x86_64 and ARM64 entitlement slices without joining their XML', () => {
+  // Hosted job 160633618556 produced this literal, unlabelled universal `otool -X` dump.
+  const hostedOutput = readFileSync(
+    new URL('./fixtures/multi-architecture.otool.txt', import.meta.url),
+    'utf8',
+  );
+  const sections = assertSimulatorEntitlements('/build/Routly.app', () => hostedOutput);
+  assert.equal(sections.length, 2);
+  const hostedPlist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>application-identifier</key>
+	<string>V86687CW7Z.app.routly.mobile</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>V86687CW7Z.app.routly.mobile</string>
+	</array>
+</dict>
+</plist>
+`;
+  assert.deepEqual(
+    sections.map(({ format, plist }) => ({ format, plist })),
+    [
+      { format: 'byte tokens', plist: hostedPlist },
+      { format: 'ARM64 little-endian words', plist: hostedPlist },
+    ],
+  );
+  assert.throws(() => decodeOtoolSection(hostedOutput), /each architecture/);
+
+  const wrongGroup = valid().replace(
+    '<string>V86687CW7Z.app.routly.mobile</string></array>',
+    '<string>NOTRIGHT0.app.routly.mobile</string></array>',
+  );
+  const badSecond = dump(wrongGroup, true).replace(/^Contents.*\n/, '');
+  assert.throws(
+    () => assertSimulatorEntitlements('/build/Routly.app', () => `${dump(valid())}\n${badSecond}`),
+    (error) => {
+      assert.equal(error.actual, 'NOTRIGHT0.app.routly.mobile');
+      assert.equal(error.expected, 'V86687CW7Z.app.routly.mobile');
+      return true;
+    },
+  );
 });
 
 test('the runtime executable supplies XML entitlements with the application-owned group', () => {
