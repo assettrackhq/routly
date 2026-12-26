@@ -100,9 +100,8 @@ export const reportScheduleRun = pgTable(
     error: text('error'),
     subject: text('subject').notNull(),
     body: text('body').notNull(),
-    /// The live member whose authorization prepared the saved subject/body. An explicit retry
-    /// reuses that body only for the same member; another retry actor renders it again under
-    /// their current role and the latest saved definition.
+    /// Every retry rerenders under the live retry actor's current role and unit visibility.
+    /// This records that actor; a retry never reuses a body prepared for a previous actor.
     preparedBy: text('prepared_by').notNull().default(''),
     recipients: jsonb('recipients').$type<ReportRecipientOutcomeRow[]>().notNull().default([]),
     tries: integer('tries').notNull().default(0),

@@ -70,7 +70,7 @@ export function Schedules({
 
   const heading = (
     <div className="flex items-center justify-between gap-2">
-      <h3 className="text-heading font-medium">{m.report_schedule_title_schedules()}</h3>
+      <h3 className="text-heading font-medium">{m.reports_title_schedule_schedules()}</h3>
       {onClose ? <CloseButton className="lg:hidden" onClose={onClose} /> : null}
     </div>
   );
@@ -87,7 +87,7 @@ export function Schedules({
   if (failed)
     return pane(
       <FailedState
-        title={m.report_schedule_title_schedules()}
+        title={m.reports_title_schedule_schedules()}
         error={failed}
         onRetry={() => {
           saved.reload();
@@ -121,41 +121,41 @@ export function Schedules({
       {schedule && !editing ? (
         <section data-testid="schedule-summary">
           <dl className="overflow-hidden rounded-md border border-border bg-card">
-            <Detail label={m.report_schedule_table_next_wall_clock()}>
+            <Detail label={m.reports_table_schedule_next_wall_clock()}>
               {schedule.enabled && schedule.nextWall
                 ? wallClock(schedule.nextWall, schedule.zone)
-                : m.report_schedule_text_not_scheduled()}
+                : m.reports_text_schedule_not_scheduled()}
             </Detail>
-            <Detail label={m.report_schedule_field_cadence()}>
+            <Detail label={m.reports_field_schedule_cadence()}>
               {cadenceText(schedule.cadence)} {schedule.atTime}
               {schedule.cadence === 'weekly'
                 ? ` · ${weekdayText(schedule.dayOfWeek ?? 1)}`
                 : schedule.cadence === 'monthly'
-                  ? ` · ${m.report_schedule_text_monthday({ day: schedule.dayOfMonth ?? 1 })}`
+                  ? ` · ${m.reports_text_schedule_monthday({ day: schedule.dayOfMonth ?? 1 })}`
                   : ''}{' '}
               ({schedule.zone})
             </Detail>
-            <Detail label={m.report_schedule_table_last_wall_clock()}>
-              {last ? wallClock(last.wall, last.zone) : m.report_schedule_text_never_run()}
+            <Detail label={m.reports_table_schedule_last_wall_clock()}>
+              {last ? wallClock(last.wall, last.zone) : m.reports_text_schedule_never_run()}
               {schedule.lastStatus ? ` · ${runStateText(schedule.lastStatus)}` : ''}
             </Detail>
-            <Detail label={m.report_schedule_table_acting_as()}>
+            <Detail label={m.reports_table_schedule_acting_as()}>
               {schedule.principalName} ·{' '}
               {names.has(schedule.principalId)
-                ? m.report_schedule_term_active()
-                : m.report_schedule_term_not_active()}
+                ? m.reports_term_schedule_active()
+                : m.reports_term_schedule_not_active()}
             </Detail>
-            <Detail label={m.report_schedule_field_recipients()}>
+            <Detail label={m.reports_field_schedule_recipients()}>
               <div className="grid gap-1">
                 {recipients.length
                   ? recipients.map((id) => (
                       <span key={id}>
                         {names.has(id)
                           ? personText(names.get(id)!)
-                          : m.report_schedule_badge_person_unavailable()}
+                          : m.reports_badge_schedule_person_unavailable()}
                       </span>
                     ))
-                  : m.report_schedule_text_no_recipients_while_paused()}
+                  : m.reports_text_schedule_no_recipients_while_paused()}
               </div>
             </Detail>
           </dl>
@@ -166,8 +166,8 @@ export function Schedules({
               </Button>
               <Button size="sm" disabled={busy} onClick={() => void write(pauseResume)}>
                 {schedule.enabled
-                  ? m.report_schedule_button_pause()
-                  : m.report_schedule_button_resume()}
+                  ? m.reports_button_schedule_pause()
+                  : m.reports_button_schedule_resume()}
               </Button>
               <Button size="sm" disabled={busy} onClick={() => setDeleting(true)}>
                 {m.common_button_delete()}
@@ -202,11 +202,12 @@ export function Schedules({
       ) : (
         <Problem error={error} />
       )}
-      <section aria-label={m.report_schedule_title_history()}>
-        <h3 className="mb-2 text-heading font-medium">{m.report_schedule_title_history()}</h3>
+      <section aria-label={m.reports_title_schedule_history()}>
+        <h3 className="mb-2 text-heading font-medium">{m.reports_title_schedule_history()}</h3>
         <ReportScheduleHistory
           runs={history.data?.runs ?? []}
           reportId={reportId}
+          mayWrite={mayWrite}
           onRetry={() => {
             saved.reload();
             history.reload();
@@ -224,9 +225,9 @@ export function Schedules({
             }
           });
         }}
-        title={m.common_dialog_delete_name({ name: m.report_schedule_title_schedule() })}
+        title={m.common_dialog_delete_name({ name: m.reports_title_schedule_schedule() })}
         verb={m.common_dialog_delete_confirm()}
-        body={m.report_schedule_dialog_delete_body()}
+        body={m.reports_dialog_schedule_delete_body()}
         danger
         busy={busy}
       />

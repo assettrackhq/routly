@@ -1,6 +1,6 @@
 // The durable boundary history of a saved report schedule. Each row keeps the rendered subject and
 // body and every recipient's raw provider outcome, so a restart can tell accepted from unsent.
-import type { ReportScheduleRun } from '@routly/contract';
+import type { ReportScheduleRun, Role } from '@routly/contract';
 import { and, desc, eq, isNull, lt, ne, sql } from 'drizzle-orm';
 import { deleteInBites } from '../../db/bites.js';
 import { db } from '../../db/client.js';
@@ -10,6 +10,8 @@ import {
   reportScheduleRun,
 } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { expandStoredDriverSpec } from './driverScopes.js';
+import { getSavedReport } from './report.js';
 import type { ScheduleOccurrence } from './scheduleBoundary.js';
 
 export function shownRun(row: ReportScheduleRunRow): ReportScheduleRun {
@@ -36,7 +38,14 @@ export function shownRun(row: ReportScheduleRunRow): ReportScheduleRun {
   };
 }
 
-export async function listScheduleRuns(reportId: string): Promise<ReportScheduleRun[]> {
+export async function listScheduleRuns(
+  reportId: string,
+  role: Role,
+): Promise<ReportScheduleRun[] | { error: string; status: 403 | 404 }> {
+  const report = await getSavedReport(reportId);
+  if (!report) return { error: 'no such report', status: 404 };
+  const allowed = await expandStoredDriverSpec(report.spec, role);
+  if ('error' in allowed) return { error: allowed.error, status: 403 };
   const rows = await db
     .select()
     .from(reportScheduleRun)

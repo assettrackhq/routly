@@ -386,6 +386,79 @@ it.each([
   },
 );
 
+it('clears the prior rendering when a retry fails under narrowed unit visibility', async () => {
+  const owner = await addPerson('owner');
+  const sentRecipient = await addPerson('viewer', 'failed-rerender-sent@example.com');
+  const failedRecipient = await addPerson('viewer', 'failed-rerender@example.com');
+  const allId = `all-units-${++reports}`;
+  const subsetId = `subset-units-${reports}`;
+  await db.insert(vehicle).values([
+    { id: allId, ident: allId, name: 'Current Van', plate: 'CURRENT' },
+    { id: subsetId, ident: subsetId, name: 'Narrowed Van', plate: 'NARROWED' },
+  ]);
+  const report = await keepReport(
+    'Previously Rendered Fleet',
+    {
+      source: 'units',
+      columns: ['unit', 'plate'],
+      filter: [{ field: 'unitId', op: 'in', value: [allId, subsetId] }],
+    },
+    'owner',
+  );
+  const scheduleId = await enabledSchedule(owner, report.id, [sentRecipient, failedRecipient]);
+  mail.send
+    .mockResolvedValueOnce({ sent: true, attempted: true, detail: undefined })
+    .mockResolvedValueOnce({ sent: false, attempted: true, detail: 'Refused by the provider.' });
+  const first = await attemptScheduleBoundary(scheduleId, occurrence());
+  if ('error' in first) throw new Error(first.error);
+  expect(first.run.status).toBe('partial');
+  expect(first.run.body).toContain('Narrowed Van');
+
+  await removeUnit(subsetId, { id: owner.id, name: owner.name });
+  await db
+    .update(savedReport)
+    .set({ query: { source: 'units', columns: ['definition-no-longer-valid'] } })
+    .where(eq(savedReport.id, report.id));
+  mail.send.mockReset();
+  const retried = await retryScheduleRun(report.id, first.run.id, {
+    id: owner.id,
+    name: owner.name,
+    role: owner.role,
+  });
+  if ('error' in retried) throw new Error(retried.error);
+
+  expect(mail.send).not.toHaveBeenCalled();
+  expect(retried.run).toMatchObject({
+    status: 'partial',
+    error: expect.stringContaining('Report Previously Rendered Fleet failed:'),
+    subject: 'Scheduled report retry failed',
+    body: '',
+    tries: 2,
+    recipients: first.run.recipients,
+  });
+  expect(retried.run.body).not.toContain('Narrowed Van');
+  const retriedAgain = await retryScheduleRun(report.id, first.run.id, {
+    id: owner.id,
+    name: owner.name,
+    role: owner.role,
+  });
+  if ('error' in retriedAgain) throw new Error(retriedAgain.error);
+  expect(retriedAgain.run).toMatchObject({
+    status: 'partial',
+    subject: 'Scheduled report retry failed',
+    body: '',
+    tries: 3,
+    recipients: first.run.recipients,
+  });
+  expect(mail.send).not.toHaveBeenCalled();
+  const [stored] = await db
+    .select()
+    .from(reportScheduleRun)
+    .where(eq(reportScheduleRun.id, first.run.id));
+  expect(stored).toMatchObject({ subject: 'Scheduled report retry failed', body: '' });
+  expect(stored?.recipients).toEqual(first.run.recipients);
+});
+
 it('retries the same saved boundary period and zone after the schedule was edited', async () => {
   const owner = await addPerson('owner');
   const operator = await addPerson('operator');

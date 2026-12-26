@@ -215,7 +215,7 @@ export const REPORT_SCHEDULE_ROUTES: Route[] = [
     path: '/v1/reports/saved/{id}/schedule/runs/{runId}/retry',
     summary:
       'Retry the failed or partially sent recipients of one boundary under the caller’s current authorization; a sent run is never sent again.',
-    action: 'report.run',
+    action: 'report.save',
     answers: {
       200: reportScheduleRunAnswer,
       404: apiError,

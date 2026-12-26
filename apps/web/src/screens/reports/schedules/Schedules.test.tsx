@@ -139,8 +139,8 @@ describe('Schedules', () => {
   it('pauses and resumes the same schedule, including after its creator left', async () => {
     state.schedule = { schedule: { ...schedule, principalId: 'former' } };
     const root = await render(createElement(Schedules, { reportId: 'report', me }));
-    const pause = root.root.findByProps({ children: m.report_schedule_button_pause() });
-    expect(JSON.stringify(root.toJSON())).toContain(m.report_schedule_term_not_active());
+    const pause = root.root.findByProps({ children: m.reports_button_schedule_pause() });
+    expect(JSON.stringify(root.toJSON())).toContain(m.reports_term_schedule_not_active());
     await act(async () => pause.props.onClick());
     expect(state.put).toHaveBeenLastCalledWith('/reports/saved/report/schedule', {
       cadence: 'weekly',
@@ -154,7 +154,7 @@ describe('Schedules', () => {
     state.schedule = { schedule: { ...schedule, enabled: false, nextRunAt: null, nextWall: null } };
     const resumed = await render(createElement(Schedules, { reportId: 'report', me }));
     await act(async () =>
-      resumed.root.findByProps({ children: m.report_schedule_button_resume() }).props.onClick(),
+      resumed.root.findByProps({ children: m.reports_button_schedule_resume() }).props.onClick(),
     );
     expect(state.put).toHaveBeenLastCalledWith('/reports/saved/report/schedule', {
       cadence: 'weekly',
@@ -212,7 +212,7 @@ describe('Schedules', () => {
     await act(async () => root.unmount());
   });
 
-  it('refuses missing SMTP before a save and offers no edit action to a viewer', async () => {
+  it('refuses missing SMTP before a save and offers no retry or edit to a viewer', async () => {
     state.mail = false;
     const root = await render(createElement(Schedules, { reportId: 'report', me }));
     expect(state.form?.mailReady).toBe(false);
@@ -235,7 +235,7 @@ describe('Schedules', () => {
     state.schedule = { schedule: { ...schedule, enabled: false, recipientIds: null } };
     const root = await render(createElement(Schedules, { reportId: 'report', me }));
     const html = JSON.stringify(root.toJSON());
-    expect(html).toContain(m.report_schedule_text_no_recipients_while_paused());
+    expect(html).toContain(m.reports_text_schedule_no_recipients_while_paused());
     expect(html).not.toContain(m.common_select_all());
     await act(async () => root.unmount());
   });
@@ -291,6 +291,17 @@ describe('retained delivery history', () => {
     ],
   };
 
+  it('hides retry from a viewer with a retryable retained run', async () => {
+    state.schedule = { schedule };
+    state.runs = [run];
+    const root = await render(
+      createElement(Schedules, { reportId: 'report', me: { ...me, role: 'viewer' } }),
+    );
+    expect(JSON.stringify(root.toJSON())).toContain(run.subject);
+    expect(root.root.findAllByType(Button)).toHaveLength(0);
+    await act(async () => root.unmount());
+  });
+
   it('shows actual outcomes and retries only the same failed run', async () => {
     state.post.mockResolvedValue({ run: { ...run, tries: 2, status: 'sent' }, schedule });
     const root = await render(
@@ -298,14 +309,15 @@ describe('retained delivery history', () => {
         runs: [run],
         reportId: 'report',
         onRetry: state.reload,
+        mayWrite: true,
       }),
     );
     const html = JSON.stringify(root.toJSON());
-    expect(html).toContain(m.report_schedule_badge_not_delivered());
+    expect(html).toContain(m.reports_badge_schedule_not_delivered());
     expect(html).toContain('Refused by relay');
     await act(async () =>
       root.root
-        .findByProps({ 'aria-label': m.report_schedule_button_retry_run({ id: run.id }) })
+        .findByProps({ 'aria-label': m.reports_button_schedule_retry_run({ id: run.id }) })
         .props.onClick(),
     );
     expect(state.post).toHaveBeenCalledWith(

@@ -140,10 +140,12 @@ reports.delete('/saved/:id/schedule', may('report.save'), async (c) => {
 reports.get('/saved/:id/schedule/runs', may('report.run'), async (c) => {
   const id = c.req.param('id');
   if (!(await readSchedule(id))) return c.json({ error: 'no such schedule' }, 404);
-  return c.json({ runs: await listScheduleRuns(id) });
+  const runs = await listScheduleRuns(id, c.get('user')?.role ?? 'viewer');
+  if (!Array.isArray(runs)) return c.json({ error: runs.error }, runs.status);
+  return c.json({ runs });
 });
 
-reports.post('/saved/:id/schedule/runs/:runId/retry', may('report.run'), async (c) => {
+reports.post('/saved/:id/schedule/runs/:runId/retry', may('report.save'), async (c) => {
   const id = c.req.param('id');
   const runId = c.req.param('runId');
   const me = c.get('user');

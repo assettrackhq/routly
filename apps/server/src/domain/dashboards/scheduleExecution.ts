@@ -143,10 +143,8 @@ export async function attemptScheduleBoundary(
           .where(eq(user.id, schedule.principalId))
           .limit(1)) as Person[])
       : [];
-  const preparedRetry = mode === 'retry' && claimed.body !== '';
-  const failStatus: ReportRunStatus = preparedRetry
-    ? statusOfOutcomes(claimed.recipients)
-    : 'failed';
+  const failStatus: ReportRunStatus =
+    mode === 'retry' ? statusOfOutcomes(claimed.recipients) : 'failed';
   const fail = (
     error: string,
     extra: Partial<{ subject: string; body: string; recipients: ReportRecipientOutcome[] }> = {},
@@ -156,8 +154,8 @@ export async function attemptScheduleBoundary(
       error,
       subject:
         extra.subject ??
-        (claimed.subject || (preparedRetry ? claimed.subject : 'Scheduled report failed')),
-      body: extra.body ?? claimed.body,
+        (mode === 'retry' ? 'Scheduled report retry failed' : 'Scheduled report failed'),
+      body: extra.body ?? (mode === 'retry' ? '' : claimed.body),
       recipients: extra.recipients ?? claimed.recipients,
     });
 

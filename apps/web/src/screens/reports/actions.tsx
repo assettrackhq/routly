@@ -33,7 +33,7 @@ export function reportGear({
         ]
       : []),
     ...(schedule
-      ? [{ label: m.report_schedule_title_schedule(), icon: <CalendarDays />, onSelect: schedule }]
+      ? [{ label: m.reports_title_schedule_schedule(), icon: <CalendarDays />, onSelect: schedule }]
       : []),
     ...(shown
       ? [

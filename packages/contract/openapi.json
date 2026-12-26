@@ -18256,7 +18256,7 @@
             }
           }
         },
-        "x-routly-action": "report.run"
+        "x-routly-action": "report.save"
       }
     }
   },

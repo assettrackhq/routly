@@ -65,25 +65,25 @@ export function ReportScheduleForm({
   }
   return (
     <div className="space-y-3">
-      <RowSection title={m.report_schedule_title_schedule()}>
+      <RowSection title={m.reports_title_schedule_schedule()}>
         <p className="px-4 text-body text-muted-foreground">
-          {m.report_schedule_tip_schedule_description()}
+          {m.reports_tip_schedule_schedule_description()}
         </p>
         <PickRow
           icon={CalendarDays}
-          label={m.report_schedule_field_cadence()}
+          label={m.reports_field_schedule_cadence()}
           value={cadence}
           disabled={off}
           onChange={(one) => setCadence(one as typeof cadence)}
           options={[
-            { value: 'daily', label: m.report_schedule_term_daily() },
-            { value: 'weekly', label: m.report_schedule_term_weekly() },
-            { value: 'monthly', label: m.report_schedule_term_monthly() },
+            { value: 'daily', label: m.reports_term_schedule_daily() },
+            { value: 'weekly', label: m.reports_term_schedule_weekly() },
+            { value: 'monthly', label: m.reports_term_schedule_monthly() },
           ]}
         />
         <InputRow
           icon={Clock}
-          label={m.report_schedule_field_time()}
+          label={m.reports_field_schedule_time()}
           type="time"
           value={atTime}
           onChange={(event) => setAtTime(event.currentTarget.value)}
@@ -93,80 +93,80 @@ export function ReportScheduleForm({
         {cadence === 'weekly' ? (
           <PickRow
             icon={CalendarDays}
-            label={m.report_schedule_field_weekday()}
+            label={m.reports_field_schedule_weekday()}
             value={String(dayOfWeek)}
             disabled={off}
             onChange={(one) => setDayOfWeek(Number(one))}
             options={weekdayLabels('en').map((label, day) => ({
               value: String(day + 1),
-              label: m.report_schedule_text_weekday({ day: label }),
+              label: m.reports_text_schedule_weekday({ day: label }),
             }))}
           />
         ) : null}
         {cadence === 'monthly' ? (
           <PickRow
             icon={CalendarDays}
-            label={m.report_schedule_field_monthday()}
+            label={m.reports_field_schedule_monthday()}
             value={String(dayOfMonth)}
             disabled={off}
             onChange={(one) => setDayOfMonth(Number(one))}
             options={Array.from({ length: 31 }, (_, day) => ({
               value: String(day + 1),
-              label: m.report_schedule_text_monthday({ day: day + 1 }),
+              label: m.reports_text_schedule_monthday({ day: day + 1 }),
             }))}
           />
         ) : null}
         <InputRow
           icon={CalendarDays}
-          label={m.report_schedule_field_time_zone()}
+          label={m.reports_field_schedule_time_zone()}
           value={zone ?? ''}
           readOnly
           disabled={off}
         />
         <p className="px-4 text-label text-muted-foreground">
-          {m.report_schedule_tip_organization_zone()}
+          {m.reports_tip_schedule_organization_zone()}
         </p>
       </RowSection>
-      <RowSection title={m.report_schedule_field_recipients()}>
+      <RowSection title={m.reports_field_schedule_recipients()}>
         <PickManyRow
           icon={Tag}
-          label={m.report_schedule_field_recipients()}
+          label={m.reports_field_schedule_recipients()}
           options={people
             .filter((one) => eligible.has(one.id))
             .map((one) => ({ value: one.id, label: `${one.name} · ${one.email}` }))}
           value={recipientIds}
           disabled={off}
-          emptyLabel={m.report_schedule_text_none_selected()}
+          emptyLabel={m.reports_text_schedule_none_selected()}
           onChange={setRecipientIds}
         />
         {enabled && !valid ? (
-          <Problem error={m.report_schedule_error_recipients_incomplete()} />
+          <Problem error={m.reports_error_schedule_recipients_incomplete()} />
         ) : null}
         <p className="px-4 text-label text-muted-foreground">
-          {m.report_schedule_tip_recipients()}
+          {m.reports_tip_schedule_recipients()}
         </p>
       </RowSection>
       <SectionRows>
         <SwitchRow
           icon={Power}
-          label={m.report_schedule_field_enabled()}
+          label={m.reports_field_schedule_enabled()}
           checked={enabled}
           disabled={off}
           onChange={setEnabled}
         />
       </SectionRows>
-      <p className="text-label text-muted-foreground">{m.report_schedule_tip_enabled()}</p>
-      <p className="text-label text-muted-foreground">{m.report_schedule_tip_wall_clock()}</p>
+      <p className="text-label text-muted-foreground">{m.reports_tip_schedule_enabled()}</p>
+      <p className="text-label text-muted-foreground">{m.reports_tip_schedule_wall_clock()}</p>
       {!mayWrite ? (
-        <p className="text-label text-muted-foreground">{m.report_schedule_tip_read_only()}</p>
+        <p className="text-label text-muted-foreground">{m.reports_tip_schedule_read_only()}</p>
       ) : null}
       {enabled && !mailReady ? (
-        <Problem error={m.report_schedule_error_mail_configuration()} />
+        <Problem error={m.reports_error_schedule_mail_configuration()} />
       ) : null}
       <Problem error={error} />
       {mayWrite ? (
         <Button variant="accent" icon={<Tag />} disabled={disabled} onClick={submit}>
-          {m.report_schedule_button_save_schedule()}
+          {m.reports_button_schedule_save_schedule()}
         </Button>
       ) : null}
     </div>

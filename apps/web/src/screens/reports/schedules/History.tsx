@@ -19,20 +19,25 @@ export function ReportScheduleHistory({
   runs,
   reportId,
   onRetry,
+  mayWrite,
 }: {
   runs: readonly ReportScheduleRun[];
   reportId: string;
   onRetry: () => void;
+  mayWrite: boolean;
 }) {
   if (!runs.length)
     return (
-      <EmptyState title={m.report_schedule_title_history()} text={m.report_schedule_empty_runs()} />
+      <EmptyState
+        title={m.reports_title_schedule_history()}
+        text={m.reports_empty_schedule_runs()}
+      />
     );
   return (
     <div className="grid gap-3">
-      <p className="text-label text-muted-foreground">{m.report_schedule_tip_sent_not_read()}</p>
+      <p className="text-label text-muted-foreground">{m.reports_tip_schedule_sent_not_read()}</p>
       {runs.map((run) => (
-        <Run key={run.id} initial={run} reportId={reportId} onRetry={onRetry} />
+        <Run key={run.id} initial={run} reportId={reportId} onRetry={onRetry} mayWrite={mayWrite} />
       ))}
     </div>
   );
@@ -42,15 +47,18 @@ function Run({
   initial,
   reportId,
   onRetry,
+  mayWrite,
 }: {
   initial: ReportScheduleRun;
   reportId: string;
   onRetry: () => void;
+  mayWrite: boolean;
 }) {
   const [run, setRun] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const retryable =
+    mayWrite &&
     ['failed', 'partial'].includes(run.status) &&
     run.recipients.some((one) => one.status === 'failed');
   async function retry() {
@@ -75,15 +83,15 @@ function Run({
         <h4 className="text-body font-medium">{run.subject}</h4>
         <Badge tone={runStateTone(run.status)}>
           {run.status === 'sent' && !run.recipients.length
-            ? m.report_schedule_badge_no_mail()
+            ? m.reports_badge_schedule_no_mail()
             : runStateText(run.status)}
         </Badge>
       </div>
       <p className="text-label text-muted-foreground">
-        {m.report_schedule_table_scheduled_for()}: {wallClock(run.wall, run.zone)}
+        {m.reports_table_schedule_scheduled_for()}: {wallClock(run.wall, run.zone)}
       </p>
       <p className="text-label text-muted-foreground">
-        {m.report_schedule_table_delivery_attempts()}: {run.tries}
+        {m.reports_table_schedule_delivery_attempts()}: {run.tries}
       </p>
       {run.error ? (
         <p className="text-label text-danger">
@@ -92,7 +100,7 @@ function Run({
       ) : null}
       {run.dst !== 'normal' ? (
         <p className="text-label text-muted-foreground">
-          {m.report_schedule_text_dst({ kind: run.dst })}
+          {m.reports_text_schedule_dst({ kind: run.dst })}
         </p>
       ) : null}
       <div className="grid gap-2">
@@ -117,7 +125,7 @@ function Run({
         ))}
         {!run.recipients.length ? (
           <p className="text-label text-muted-foreground">
-            {m.report_schedule_text_no_recipients()}
+            {m.reports_text_schedule_no_recipients()}
           </p>
         ) : null}
       </div>
@@ -127,9 +135,9 @@ function Run({
             size="sm"
             disabled={busy}
             onClick={() => void retry()}
-            aria-label={m.report_schedule_button_retry_run({ id: run.id })}
+            aria-label={m.reports_button_schedule_retry_run({ id: run.id })}
           >
-            {m.report_schedule_button_retry_failed_addresses()}
+            {m.reports_button_schedule_retry_failed_addresses()}
           </Button>
         </div>
       ) : null}

@@ -175,8 +175,40 @@ it('refuses enabling without valid mail configuration and recipients, and report
   expect(missing.status).toBe(404);
 });
 
+it('refuses viewer retries on a non-driver report without sending mail', async () => {
+  const { id: reportId } = await savedReport();
+  const path = `/v1/reports/saved/${reportId}/schedule`;
+  const scheduled = await call('PUT', path, asOwner, paused());
+  if (scheduled.status !== 200) throw new Error(await scheduled.text());
+  const schedule = (await scheduled.json()) as { schedule: { id: string } };
+  const [run] = await db
+    .insert(reportScheduleRun)
+    .values({
+      id: 'viewer-refusal-run',
+      scheduleId: schedule.schedule.id,
+      reportId,
+      cadence: 'daily',
+      zone: 'UTC',
+      boundaryKey: '2026-01-15T09:00',
+      wall: '2026-01-15T09:00',
+      dst: 'normal',
+      periodFrom: '2026-01-14',
+      periodTo: '2026-01-14',
+      status: 'failed',
+      subject: 'Fleet without driver fields',
+      body: 'A non-personal report',
+    })
+    .returning();
+  if (!run) throw new Error('Missing retained retry fixture');
+  const refused = await call('POST', `${path}/runs/${run.id}/retry`, asViewer);
+  expect(refused.status).toBe(403);
+  expect(await errorOf(refused)).toBe('not allowed: report.save');
+  expect(mail.send).not.toHaveBeenCalled();
+  await db.delete(reportSchedule).where(eq(reportSchedule.id, schedule.schedule.id));
+});
+
 it('retries only unsent recipients through the API and never resends a sent boundary', async () => {
-  const { id: reportId, name } = await savedReport({
+  const { id: reportId } = await savedReport({
     source: 'events',
     groupBy: [{ field: 'driverName' }],
   });
@@ -203,26 +235,39 @@ it('retries only unsent recipients through the API and never resends a sent boun
   await maintainReportSchedules(new Date(at.getTime() + 30_000));
 
   expect(mail.send).toHaveBeenCalledTimes(2);
-  const listed = await call('GET', `${path}/runs`, asViewer);
+  const listed = await call('GET', `${path}/runs`, asOwner);
   expect(listed.status).toBe(200);
   const runs = ((await listed.json()) as { runs: Array<Record<string, unknown>> }).runs;
   expect(runs).toHaveLength(1);
   const run = runs[0]!;
   expect(run).toMatchObject({ status: 'partial' });
+  const protectedRendering = {
+    subject: 'Protected driver history',
+    body: 'Protected driver render',
+  };
+  await db
+    .update(reportScheduleRun)
+    .set(protectedRendering)
+    .where(eq(reportScheduleRun.id, String(run.id)));
+  const viewerHistory = await call('GET', `${path}/runs`, asViewer);
+  expect(viewerHistory.status).toBe(403);
+  expect(await viewerHistory.json()).toEqual({ error: 'Driver selection needs drivers.read.' });
+  const ownerHistory = await call('GET', `${path}/runs`, asOwner);
+  expect(ownerHistory.status).toBe(200);
+  const visibleHistory = (await ownerHistory.json()) as {
+    runs: Array<Record<string, unknown>>;
+  };
+  expect(visibleHistory.runs[0]).toMatchObject(protectedRendering);
 
   mail.send.mockReset();
   mail.send.mockResolvedValue({ sent: true, attempted: true });
   const viewerRetry = await call('POST', `${path}/runs/${run.id}/retry`, asViewer);
   expect(viewerRetry.status).toBe(403);
-  expect(await errorOf(viewerRetry)).toBe(
-    `Retry actor schedule-viewer is unauthorized for report ${name}: Driver selection needs drivers.read.`,
-  );
+  expect(await errorOf(viewerRetry)).toBe('not allowed: report.save');
   await db.update(user).set({ role: 'viewer' }).where(eq(user.id, 'schedule-owner'));
   const staleOwnerRetry = await call('POST', `${path}/runs/${run.id}/retry`, asOwner);
   expect(staleOwnerRetry.status).toBe(403);
-  expect(await errorOf(staleOwnerRetry)).toBe(
-    `Retry actor schedule-owner is unauthorized for report ${name}: Driver selection needs drivers.read.`,
-  );
+  expect(await errorOf(staleOwnerRetry)).toBe('not allowed: report.save');
   expect(mail.send).not.toHaveBeenCalled();
 
   const retried = await call('POST', `${path}/runs/${run.id}/retry`, asOperator);
