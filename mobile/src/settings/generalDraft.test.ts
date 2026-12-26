@@ -246,22 +246,50 @@ describe('accepted server answer', () => {
     expect(next.trip.own).toContain('movingKmh');
   });
 
-  it('applies accepted protocol configuration without replacing the observed protocol', () => {
+  it('removes camera channels when an accepted protocol change makes a unit a tracker', () => {
     const unit = makeUnit();
-    unit.protocol = null;
+    unit.protocol = 'jt808';
+    unit.cameraChannels = 2;
+    unit.channels = [
+      { name: 'Channel 1', on: true },
+      { name: 'Channel 2', on: true },
+    ];
     const answer = {
       ...rowOf(unit),
-      protocol: 'jt808' as const,
       expectedProtocol: 'n9m' as const,
       ident: 'DERIVED-DEVICE',
-      cameraChannels: 4,
+      cameraChannels: null,
+      channels: [],
     };
     const next = applyUnitAnswer(unit, answer, { protocol: 'n9m' });
     expect(next.expectedProtocol).toBe('n9m');
-    expect(next.protocol).toBeNull();
+    expect(next.protocol).toBe('jt808');
     expect(next.ident).toBe('DERIVED-DEVICE');
-    expect(next.cameraChannels).toBe(4);
+    expect(next.cameraChannels).toBeNull();
+    expect(next.channels).toEqual([]);
     expect(settingsDirty(next, generalDraft(next), tripDraft(next))).toBe(false);
+  });
+
+  it('accepts generated camera channels when a protocol change makes a tracker a camera', () => {
+    const unit = makeUnit();
+    unit.protocol = 'n9m';
+    const channels = [
+      { name: 'Channel 1', on: true },
+      { name: 'Channel 2', on: false },
+    ];
+    const answer = {
+      ...rowOf(unit),
+      protocol: 'n9m' as const,
+      expectedProtocol: 'jt808' as const,
+      cameraChannels: 2,
+      channels,
+    };
+    const next = applyUnitAnswer(unit, answer, { protocol: 'jt808' });
+    expect(next.expectedProtocol).toBe('jt808');
+    expect(next.protocol).toBe('n9m');
+    expect(next.cameraChannels).toBe(2);
+    expect(next.channels).toEqual(channels);
+    expect(next.channels).not.toBe(unit.channels);
   });
 
   it('blanks accepted clears immediately without counting them as unsaved changes', () => {

@@ -198,6 +198,7 @@ export function applyUnitAnswer(unit: Unit, answer: VehicleRow, patch: UnitPatch
         expectedProtocol: answer.expectedProtocol,
         ident: answer.ident,
         cameraChannels: answer.cameraChannels,
+        channels: answer.channels,
       });
       continue;
     }
