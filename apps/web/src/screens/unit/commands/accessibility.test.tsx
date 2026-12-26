@@ -21,7 +21,7 @@ const commands: Commands = {
   error: null,
   clear: () => {},
   order: async () => true,
-  withdraw: async () => {},
+  remove: async () => {},
 };
 
 test('each action button names its own command', () => {

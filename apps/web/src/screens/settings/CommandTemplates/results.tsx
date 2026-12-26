@@ -8,6 +8,7 @@ import { EmptyState, Skeletons } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { PAGE_SIZE, Pager } from '@/components/ui/pager';
 import { at } from '@/format';
+import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { COMMAND_LABEL, STATE_META } from '@/screens/unit/commands/meta';
 
@@ -78,7 +79,7 @@ export function RunResults({
         <h4 className="font-medium">{updated.templateName}</h4>
         <Badge>{COMMAND_LABEL[updated.command]()}</Badge>
         <span className="text-caption text-muted-foreground">
-          {at(updated.createdAt)} · {updated.actorName}
+          {at(updated.createdAt)}, {updated.actorName}
         </span>
       </div>
       <Button
@@ -116,7 +117,16 @@ export function RunResults({
                   )}
                 </div>
                 {target.refusal ? <p className="text-label text-danger">{target.refusal}</p> : null}
-                {target.error ? <p className="text-label text-danger">{target.error}</p> : null}
+                {target.error ? (
+                  <p
+                    className={cn(
+                      'text-label',
+                      target.state === 'cancelled' ? 'text-muted-foreground' : 'text-danger',
+                    )}
+                  >
+                    {target.error}
+                  </p>
+                ) : null}
                 {target.reply ? (
                   <p className="text-label break-words font-mono">{target.reply}</p>
                 ) : null}

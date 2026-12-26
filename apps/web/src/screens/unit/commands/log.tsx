@@ -12,7 +12,7 @@ import { isOpen } from './meta';
 import { pageView } from './paging';
 import { commandsPath, useCommands } from './send';
 
-export function useCommandLog(unit: Unit, me: Me, narrow = false) {
+export function useCommandLog(unit: Unit, me: Me, title: string) {
   // Asked often only while something is on its way, so a quiet history costs no traffic.
   const [waiting, setWaiting] = useState(false);
   const [page, setPage] = useState(1);
@@ -24,8 +24,8 @@ export function useCommandLog(unit: Unit, me: Me, narrow = false) {
   useEffect(() => {
     if (clampTo !== null) setPage(clampTo);
   }, [clampTo]);
-  const open = data?.commands.filter(isOpen).length ?? 0;
-  useEffect(() => setWaiting(open > 0), [open]);
+  const open = Boolean(data?.waiting.length || data?.commands.some(isOpen));
+  useEffect(() => setWaiting(open), [open]);
   // An answer can come after the page was turned, so what it refreshes is the page shown by then.
   const latest = useRef(() => {});
   latest.current = () => (page === 1 ? reload() : setPage(1));
@@ -33,8 +33,6 @@ export function useCommandLog(unit: Unit, me: Me, narrow = false) {
   const refresh = useCallback(() => latest.current(), []);
   const commands = useCommands(unit, refresh);
   return {
-    /** How many are still on their way. */
-    open,
     commands,
     refresh,
     history: (
@@ -42,11 +40,14 @@ export function useCommandLog(unit: Unit, me: Me, narrow = false) {
         <Problem error={error} />
         <Problem error={commands.error} />
         <CommandHistory
-          narrow={narrow}
+          title={title}
           commands={rows}
           loading={loading}
-          mayWithdraw={(c) => can(me, COMMAND_ACTION[c.name])}
-          onWithdraw={commands.withdraw}
+          waiting={data?.waiting.length ?? 0}
+          limit={data?.waitingLimit ?? 0}
+          maySend={can(me, 'unit.control')}
+          mayRemove={(c) => can(me, COMMAND_ACTION[c.name])}
+          onRemove={commands.remove}
           busy={commands.busy}
           pager={
             <Pager
