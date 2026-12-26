@@ -96,7 +96,7 @@ const goldenActors = { ownerId: owner.id, ownerName: owner.name };
 await db.insert(commandTemplate).values({
   id: 'command-template-golden',
   name: 'Reboot the recorder',
-  profile: 'Another model',
+  profiles: ['Another model'],
   command: 'reboot',
   protocol: 'jt808',
   createdBy: owner.id,
@@ -110,7 +110,7 @@ await db.insert(commandTemplateRun).values({
   templateId: 'command-template-golden',
   templateRevision: 1,
   templateName: 'Reboot the recorder',
-  profile: 'Another model',
+  profiles: ['Another model'],
   unitIds: [goldenUnit.id],
   actorId: owner.id,
   actorName: owner.name,

@@ -10,8 +10,8 @@ import { MenuRow } from './menu-row';
 import type { Icon } from './row';
 
 /** `group` captions a run of options: Groups over the groups, Units over the units. `icon` leads
- *  the label: a picture of what the option is. */
-type Option = { value: string; label: string; group?: string; icon?: ReactNode };
+ *  the label: a picture of what the option is. `note` ends the row: a count of what it holds. */
+type Option = { value: string; label: string; group?: string; icon?: ReactNode; note?: string };
 
 /** The options, with a search box once there are enough to need one; it matches a label or its group. */
 export function Options({
@@ -71,6 +71,11 @@ export function OptionRows({
           >
             {o.icon}
             <span className="flex-1 truncate">{o.label}</span>
+            {o.note ? (
+              <span className="shrink-0 text-caption text-muted-foreground tabular-nums">
+                {o.note}
+              </span>
+            ) : null}
             {on(o.value) ? <Check className="size-3.5 shrink-0 text-accent" /> : null}
           </button>
         </Fragment>

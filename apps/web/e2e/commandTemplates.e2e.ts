@@ -28,19 +28,40 @@ test('command templates edit, run on one unit and keep a partial group result', 
   try {
     await page.goto('/settings/templates/commands/new');
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name);
-    await page.getByRole('textbox', { name: 'Device model', exact: true }).fill('FMB tracker');
     await choose('Device protocol', 'teltonika');
     await choose('Command name', 'Switch output');
+    await expect(page.getByText('Choose at least one model.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+    // Neither model has a unit yet, so both are typed, from the keyboard alone.
+    await page.getByRole('button', { name: 'Device models', exact: true }).press('Enter');
+    const model = page.getByRole('textbox', { name: 'Search or type a model…', exact: true });
+    await expect(model).toBeFocused();
+    await model.fill('FMB tracker');
+    await model.press('Enter');
+    await model.fill('FMC tracker');
+    await model.press('Enter');
+    await capture('models', 1280);
+    await capture('models', 375);
+    await model.press('Escape');
+    await expect(model).toHaveCount(0);
     await capture('create', 1280);
     await capture('create', 375);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
-    await expect(page).toHaveURL(/\/settings\/templates\/commands\/[^/]+$/);
+    await expect(page).toHaveURL(/\/settings\/templates\/commands\/(?!new$)[^/]+$/);
     templateId = page.url().split('/').at(-1);
     if (!templateId) throw new Error('The new template has no id');
+    await page.reload();
+    await page.getByRole('button', { name: 'Remove FMC tracker', exact: true }).click();
+    await expect(
+      page.getByRole('button', { name: 'Remove FMB tracker', exact: true }),
+    ).toBeVisible();
     await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`${name} revised`);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     revision += 1;
     await expect(page.getByText('Revision: 2', { exact: false })).toBeVisible();
+    // One model alone, as every template saved before had, opens and stays as it was.
+    await page.reload();
+    await expect(page.getByRole('button', { name: /^Remove / })).toHaveText('FMB tracker');
     await capture('edit', 1280);
     await capture('edit', 375);
 
@@ -69,7 +90,7 @@ test('command templates edit, run on one unit and keep a partial group result', 
       `${name} revised · output.set · teltonika · FMB tracker`,
     );
     await expect(
-      page.getByText('This template belongs to another device model.', { exact: true }),
+      page.getByText('This template does not cover this device model.', { exact: true }),
     ).toBeVisible();
     await expect(page.getByRole('button', { name: 'Run template', exact: true })).toBeDisabled();
     await capture('single-unit-profile-refusal', 1280);

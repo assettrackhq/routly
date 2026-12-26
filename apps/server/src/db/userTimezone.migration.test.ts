@@ -58,6 +58,9 @@ it('adds a nullable personal zone and can only be applied once', async () => {
       alter table sensor_change owner to held_owner;
       -- 0072 lets a command wait without a date.
       alter table unit_command owner to held_owner;
+      -- 0073 changes the type of a column of both.
+      alter table command_template owner to held_owner;
+      alter table command_template_run owner to held_owner;
       set session authorization held_owner;
     `);
     const before = await client.query<{ id: number }>(
@@ -65,14 +68,14 @@ it('adds a nullable personal zone and can only be applied once', async () => {
     );
     await migrate(database, { migrationsFolder: through() });
     // 0064 adds the reader zone; Clock alerts' 0065, driver groups' 0066, the open-task
-    // index's 0067, sensor provenance's 0068/0069, the file-removal queue's 0070, OAuth's 0071 and
-    // the command queue's 0072 follow it.
+    // index's 0067, sensor provenance's 0068/0069, the file-removal queue's 0070, OAuth's 0071,
+    // the command queue's 0072 and template models' 0073 follow it.
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 9,
+      before.rows.length + 10,
     );
     await migrate(database, { migrationsFolder: through() });
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 9,
+      before.rows.length + 10,
     );
     await client.exec('set role fs_system');
     expect((await client.query('select id, timezone from "user" order by id')).rows).toEqual([

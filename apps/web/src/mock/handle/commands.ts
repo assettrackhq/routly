@@ -14,7 +14,7 @@ const AT = '2026-01-12T09:00:00.000Z';
 const saved = (
   id: string,
   name: string,
-  question: Pick<CommandTemplate, 'command' | 'profile' | 'properties'>,
+  question: Pick<CommandTemplate, 'command' | 'profiles' | 'properties'>,
 ): CommandTemplate => ({
   id,
   name,
@@ -30,13 +30,13 @@ const saved = (
 });
 
 const TEMPLATES = [
-  saved('ct1', 'Restart after service', { command: 'reboot', profile: 'JC450' }),
+  saved('ct1', 'Restart after service', { command: 'reboot', profiles: ['JC450'] }),
   saved('ct2', 'Read the report interval', {
     command: 'config.get',
-    profile: 'JC400P',
+    profiles: ['JC400P'],
     properties: { keys: ['0x0029'] },
   }),
-  saved('ct3', 'Ask for its position', { command: 'position.request', profile: 'JC400P' }),
+  saved('ct3', 'Ask for its position', { command: 'position.request', profiles: ['JC400P'] }),
 ];
 
 /** What the demo's units were sent, newest first; a command sent in the demo joins them. */
@@ -115,7 +115,7 @@ export function handleCommands(
     actorName: null,
     command: template.command,
     protocol: template.protocol,
-    profile: template.profile,
+    profiles: template.profiles,
     properties: template.properties,
     createdAt: command.createdAt,
     targets: [

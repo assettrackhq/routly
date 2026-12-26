@@ -85,7 +85,7 @@ commandTemplates.post('/templates', may('commands.template.write'), async (c) =>
     template: 'created',
     name: row.name,
     revision: row.revision,
-    profile: row.profile,
+    profiles: row.profiles,
     command: row.command,
     protocol: row.protocol,
     properties: row.properties,
@@ -112,7 +112,7 @@ commandTemplates.patch('/templates/:id', may('commands.template.write'), async (
       name: row.name,
       previousRevision: body.data.revision,
       revision: row.revision,
-      profile: row.profile,
+      profiles: row.profiles,
       command: row.command,
       protocol: row.protocol,
       properties: row.properties,
@@ -165,7 +165,7 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
       command: template.command,
       protocol: template.protocol,
       properties: template.properties,
-      profile: template.profile,
+      profiles: template.profiles,
       target:
         parsed.data.kind === 'unit'
           ? { unitId: parsed.data.unitId }

@@ -3,7 +3,7 @@ import { chooseCommand, emptyQuestion, questionOf, requestQuestion, validQuestio
 
 const profile = {
   command: 'config.set' as const,
-  profile: 'Device',
+  profiles: ['Device'],
   protocol: 'teltonika' as const,
 };
 
@@ -15,7 +15,7 @@ describe('command template questions', () => {
     expect(requestQuestion(chosen)).toEqual({
       command: 'output.set',
       protocol: 'teltonika',
-      profile: '',
+      profiles: [],
       properties: { index: 1, on: true },
     });
     for (const [command, properties] of [
@@ -63,7 +63,7 @@ describe('command template questions', () => {
     expect(
       questionOf({
         command: 'config.set',
-        profile: 'Device',
+        profiles: ['Device'],
         protocol: 'teltonika',
         properties: { values: { text: '1, 2; 3' } },
       }),

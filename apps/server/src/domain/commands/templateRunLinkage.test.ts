@@ -48,7 +48,7 @@ it('retains a queued command when its result-link update throws', async () => {
     model: 'FMB920',
   });
   const template = await saveTemplate(
-    { name: 'reboot', protocol: 'teltonika', profile: 'FMB920', templateName: 'Linked reboot' },
+    { name: 'reboot', protocol: 'teltonika', profiles: ['FMB920'], templateName: 'Linked reboot' },
     { ...actor },
   );
   await runTemplate(template.id, { kind: 'unit', unitId: 'linked-tel' }, 1, actor);

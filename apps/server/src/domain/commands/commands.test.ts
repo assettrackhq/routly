@@ -523,7 +523,7 @@ it('sends a template to a group and drops only in the unit that is full', async 
   ]);
   const actor = { ...ADA, role: 'owner' as const };
   const template = await saveTemplate(
-    { name: 'reboot', protocol: 'teltonika', profile: 'FMB920', templateName: 'Restart' },
+    { name: 'reboot', protocol: 'teltonika', profiles: ['FMB920'], templateName: 'Restart' },
     actor,
   );
   const [oldest] = await backlog('veh2', 10);

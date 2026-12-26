@@ -23,10 +23,24 @@ export type SupportedProtocol = (typeof SUPPORTED_PROTOCOLS)[number];
 export const templateRevision = z.number().int().min(1);
 
 const title = z.string().trim().min(1).max(120);
+/** How many models one template covers. Protects the server: the list is copied into every run and
+ *  named in full in every refusal, and a protocol's whole device family still fits. */
+export const TEMPLATE_MODELS = 50;
+/** Two spellings of one device model: spaces around it and letter case do not tell them apart. */
+export const modelKey = (model: string) => model.trim().toLowerCase();
+/** Whether a unit of this model is one the template is for. */
+export const coversModel = (profiles: string[], model: string) =>
+  profiles.some((one) => modelKey(one) === modelKey(model));
+const profiles = z
+  .array(title)
+  .min(1, 'choose at least one model')
+  .max(TEMPLATE_MODELS, `a template covers at most ${TEMPLATE_MODELS} models`)
+  .refine((all) => new Set(all.map(modelKey)).size === all.length, 'each model is named once')
+  .describe('The unit models it is for, each compared case-insensitively at submission.');
 const questionShape = {
   command: z.enum(COMMAND_NAMES),
   protocol: z.enum(SUPPORTED_PROTOCOLS),
-  profile: title.describe("The unit's model field, compared case-insensitively at submission."),
+  profiles,
   properties: z.record(z.string(), z.unknown()).optional(),
 };
 /** Fields stay identical to unitCommandBody; `command` is its `name` discriminator. */
@@ -34,7 +48,7 @@ const templateVariant = (variant: z.ZodObject<{ name: z.ZodLiteral<CommandName> 
   variant.omit({ name: true }).extend({
     command: variant.shape.name,
     protocol: z.enum(SUPPORTED_PROTOCOLS),
-    profile: title.describe("The unit's model field, compared case-insensitively at submission."),
+    profiles,
   });
 const questionVariants = unitCommandBody.options.map((variant) => templateVariant(variant));
 const firstQuestion = templateVariant(unitCommandBody.options[0]);
@@ -44,7 +58,7 @@ const commandQuestion = z
 export type CommandQuestion = {
   command: CommandName;
   protocol: SupportedProtocol;
-  profile: string;
+  profiles: string[];
   properties?: Record<string, unknown>;
 };
 
@@ -210,17 +224,17 @@ export function parseTemplateQuestion(input: unknown):
       data: {
         name: UnitCommandBody['name'];
         properties?: Extract<UnitCommandBody, { properties: unknown }>['properties'];
-        profile: string;
+        profiles: string[];
         protocol: SupportedProtocol;
       };
     }
   | { error: string } {
   const question = newCommandTemplate.shape.question.safeParse(input);
   if (!question.success) return { error: question.error.issues[0]?.message ?? 'invalid question' };
-  // The stored shape carries command and profile; only this request vocabulary has `name`.
+  // The stored shape carries command and profiles; only this request vocabulary has `name`.
   const typed = question.data as {
     command: UnitCommandBody['name'];
-    profile: string;
+    profiles: string[];
     protocol: SupportedProtocol;
     properties?: Extract<UnitCommandBody, { properties: unknown }>['properties'];
   };
@@ -236,7 +250,7 @@ export function parseTemplateQuestion(input: unknown):
     data: {
       name: body.name,
       ...('properties' in body ? { properties: body.properties } : {}),
-      profile: typed.profile,
+      profiles: typed.profiles,
       protocol: typed.protocol,
     },
   };

@@ -5,7 +5,7 @@ import { type ConfigurationRow, draftValues, editableRows, type QuestionDraft } 
 export type Question = {
   command: (typeof COMMAND_NAMES)[number];
   protocol: CommandQuestion['protocol'];
-  profile: string;
+  profiles: string[];
   properties?: Record<string, unknown>;
   /** Transient, raw configuration inputs. Never sent as part of the saved question. */
   draft?: QuestionDraft;
@@ -14,7 +14,7 @@ export type Question = {
 export const emptyQuestion = (): Question => ({
   command: 'reboot',
   protocol: 'jt808',
-  profile: '',
+  profiles: [],
 });
 
 export const draftRows = (
@@ -39,7 +39,7 @@ export function chooseCommand(question: Question, command: Question['command']):
   const chosen: Question = {
     command,
     protocol: question.protocol,
-    profile: question.profile,
+    profiles: question.profiles,
     ...draftRows(),
   };
   // The unit form represents a void Teltonika command with an explicit empty properties object.
@@ -53,14 +53,14 @@ export function chooseCommand(question: Question, command: Question['command']):
 }
 
 export const questionOf = (
-  template: Pick<CommandTemplate, 'command' | 'protocol' | 'properties' | 'profile'>,
+  template: Pick<CommandTemplate, 'command' | 'protocol' | 'properties' | 'profiles'>,
 ): Question => {
   const values = template.properties?.values as Record<string, string> | undefined;
   const keys = template.properties?.keys as string[] | undefined;
   return {
     command: template.command,
     protocol: template.protocol,
-    profile: template.profile,
+    profiles: template.profiles,
     properties: template.properties ?? {},
     ...(keys || values
       ? draftRows({
@@ -92,7 +92,7 @@ export function requestQuestion(question: Question): Omit<Question, 'draft'> {
   return {
     command: question.command,
     protocol: question.protocol,
-    profile: question.profile,
+    profiles: question.profiles,
     ...(properties ? { properties } : {}),
   };
 }
