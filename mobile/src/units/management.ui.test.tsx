@@ -265,7 +265,7 @@ describe('unit group screens', () => {
     for (const fleet of [
       { ...loading(null), loading: true },
       { ...loading(null), error: new Error('offline'), cause: new Error('offline') },
-      { ...loading(units), error: new Error('offline'), cause: new Error('offline') },
+      { ...loading(units), error: 'offline', cause: new Error('offline') },
     ]) {
       probe.load.mockImplementation((path: string) => {
         if (path === '/v1/unit-groups') return loading({ groups: [probe.group] });
@@ -475,6 +475,7 @@ describe('CSV import screen', () => {
     await act(async () => button('Clear').onPress());
     expect(probe.dirty).toBe(false);
     expect(probe.fields.at(-1)?.value).toBe('');
+    expect(JSON.stringify(widget.toJSON())).not.toContain('Import applied');
     await act(async () => probe.fields[0]?.onChangeText('ident,name\n009,Second'));
     await act(async () => button('Read columns').onPress());
     await act(async () => button('Preview import').onPress());
