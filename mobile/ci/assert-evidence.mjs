@@ -107,7 +107,10 @@ const manifest = {
     origin: 'http://routly-fixture.invalid',
     realApiServer: false,
   },
-  scope: evidence.scope,
+  scope:
+    evidence.mode === 'navigation'
+      ? 'Fleet, Events, Find, Videos and More roots, plus Tachograph due list, filters, vehicle and driver details, an empty install and the final screen; simulator only'
+      : evidence.scope,
   dependencies: {
     'packages/contract/openapi.json': {
       sha256: hash(readFileSync(join(root, 'packages/contract/openapi.json'))),
@@ -119,6 +122,9 @@ const manifest = {
       sha256: hash(readFileSync(join(root, 'mobile/src/api/schema.ts'))),
     },
     [evidence.fixture]: { sha256: hash(readFileSync(join(root, evidence.fixture))) },
+    'mobile/src/api/tacho.fixture.ts': {
+      sha256: hash(readFileSync(join(root, 'mobile/src/api/tacho.fixture.ts'))),
+    },
     [`mobile/ci/${evidence.flow}`]: { sha256: hash(flow) },
   },
   runtime: relative(directory, runtimeFile),

@@ -72,6 +72,7 @@ const ENTRIES: {
     subtitle: 'Upcoming vehicle-unit and driver-card downloads',
     icon: 'calendar.badge.clock',
     href: to('tachograph'),
+    action: 'tacho.read',
   },
   {
     name: 'dashboards',

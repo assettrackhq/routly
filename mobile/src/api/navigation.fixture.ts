@@ -12,6 +12,7 @@ import {
 } from './fixtures';
 import { MANAGEMENT_GROUP, MANAGEMENT_WRITES, managementFixture } from './management.fixture';
 import type { Answer, Me, Params, Query, Readable, Units, Zone, ZoneVisits } from './schema';
+import { newTachoFixtureStage, tachoDueRead, tachoReads } from './tacho.fixture';
 import { UNIT_GROUPS, VISITS, ZONE_GROUPS, ZONES } from './zone.fixture';
 
 const NOW = Date.parse('2026-12-25T06:00:00.000Z');
@@ -146,7 +147,7 @@ export const navigationReads: readonly FixtureRead[] = [
   // Fleet reads its controls from the server; this is the viewer's ALLOW answer for PERSON.
   listed({
     path: '/v1/users/allowed',
-    answer: accessFixture(PERSON.role, ['video.watch', 'report.run', 'alerts.read']),
+    answer: accessFixture(PERSON.role, ['video.watch', 'report.run', 'alerts.read', 'tacho.read']),
   }),
   listed({ path: '/v1/vehicles', answer: <Units>{ vehicles: [1, 2, 3].map(fixtureUnit) } }),
   // The Fleet root draws the zone layer, so this list is part of the hosted navigation flow.
@@ -181,6 +182,9 @@ export const navigationReads: readonly FixtureRead[] = [
     ],
     answer: { media: [], total: 0, page: 1, pageSize: LIMITS.pageSize },
   }),
+  // Tachograph is in More, the due list, and the two cards the hosted flow opens. The list and
+  // the subject-filtered detail lookups are staged; the empty answer appears after driver detail.
+  ...tachoReads,
 ];
 
 // Screen-only reads: the hosted navigation flow never opens More -> Zones or a zone detail, so
@@ -232,6 +236,7 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
   const management = process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'unit-management';
   const person: Me = management ? { ...PERSON, role: 'owner' } : PERSON;
   const groups = [{ ...MANAGEMENT_GROUP, unitIds: [...MANAGEMENT_GROUP.unitIds] }];
+  const tachoStage = newTachoFixtureStage();
   return fixtureTransport(
     (url, init): FixtureResponse | null => {
       if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/users/join') {
@@ -292,6 +297,8 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
         return { status: 200, answer: { groups } };
       }
       if (init?.method && init.method.toUpperCase() !== 'GET') return null; // Shared transport refuses writes.
+      const tacho = tachoDueRead(url, tachoStage);
+      if (tacho) return tacho;
       if (
         allReads.some((fixture) => requestPath(fixture) === url.pathname) &&
         !allReads.some((fixture) => read(url, fixture))
