@@ -75,7 +75,7 @@ export function CommandFields({
           ))}
         </Select>
       </Row>
-      <Row label={m.settings_command_field_models()}>
+      <Row label={m.settings_command_field_models()} className="grid-cols-1">
         <ModelsField
           protocol={question.protocol}
           value={question.profiles}

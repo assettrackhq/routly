@@ -59,7 +59,7 @@ export function UnitTemplates({ unit, me }: { unit: Unit; me: Me }) {
                 <option value="">{m.settings_command_unit_select()}</option>
                 {data?.templates.map((one) => (
                   <option key={one.id} value={one.id}>
-                    {one.name} · {one.command} · {one.protocol} · {one.profiles.join(', ')}
+                    {one.name} · {one.command} · {one.protocol}
                   </option>
                 ))}
               </Select>

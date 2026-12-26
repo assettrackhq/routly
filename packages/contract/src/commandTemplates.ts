@@ -22,7 +22,9 @@ export const SUPPORTED_PROTOCOLS = (Object.keys(COMMANDS_BY_PROTOCOL) as DeviceP
 export type SupportedProtocol = (typeof SUPPORTED_PROTOCOLS)[number];
 export const templateRevision = z.number().int().min(1);
 
-const title = z.string().trim().min(1).max(120);
+/** The longest name of a template, and the longest model it covers. */
+export const TEMPLATE_TITLE = 120;
+const title = z.string().trim().min(1).max(TEMPLATE_TITLE);
 /** How many models one template covers. Protects the server: the list is copied into every run and
  *  named in full in every refusal, and a protocol's whole device family still fits. */
 export const TEMPLATE_MODELS = 50;

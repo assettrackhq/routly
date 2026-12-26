@@ -1,3 +1,4 @@
+import { TEMPLATE_TITLE } from '@routly/contract';
 import { expect, it } from 'vitest';
 import { modelsOf } from './models';
 
@@ -14,6 +15,7 @@ it('counts the units of the protocol by model, whatever its case, and keeps chos
     unit('FMC130', 'teltonika'),
     unit('FMC130', 'jt808', 'teltonika'),
     unit('', 'teltonika'),
+    unit('M'.repeat(TEMPLATE_TITLE + 1), 'teltonika'),
   ];
   expect(modelsOf(units, 'teltonika', ['Fmb920', 'FMM003'])).toEqual([
     { name: 'Fmb920', count: 2 },

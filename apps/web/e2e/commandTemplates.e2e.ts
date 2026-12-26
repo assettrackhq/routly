@@ -1,6 +1,65 @@
 import { expect, test } from '@playwright/test';
 import type { CommandTemplateRun, UnitGroup, Units } from '@routly/contract';
 
+test('a model is taken as typed, by keyboard, and a long one stays on a phone screen', async ({
+  page,
+}) => {
+  const models = ['JC400P', 'Renault Master', 'JC450'];
+  await page.route('**/v1/vehicles', async (route) => {
+    const answer = await route.fetch();
+    const json = (await answer.json()) as Units;
+    const vehicles = json.vehicles.map((unit, i) => ({
+      ...unit,
+      protocol: 'jt808',
+      model: models[i % models.length],
+    }));
+    await route.fulfill({ response: answer, json: { ...json, vehicles } });
+  });
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.goto('/settings/templates/commands/new');
+  const field = page.getByRole('button', { name: 'Device models', exact: true });
+  const search = page.getByRole('textbox', { name: 'Search or type a model…', exact: true });
+  const chip = (name: string) => page.getByRole('button', { name: `Remove ${name}`, exact: true });
+  await field.press('Enter');
+  await expect(page.getByRole('button', { name: /^JC400P/ })).toBeVisible();
+  for (const typed of ['JC400', 'Renault Maste']) {
+    await search.fill(typed);
+    await search.press('Enter');
+    await expect(chip(typed)).toBeVisible();
+  }
+  await expect(chip('JC400P')).toHaveCount(0);
+  await expect(chip('Renault Master')).toHaveCount(0);
+  await search.fill('jc450');
+  await search.press('Enter');
+  await expect(chip('JC450')).toBeVisible();
+  await search.fill('Renault Maste');
+  await search.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(chip('Renault Master')).toBeVisible();
+  await search.fill('');
+  await search.press('Escape');
+  // The closing list gives the focus back a moment later.
+  await expect(field).toBeFocused();
+
+  await chip('JC450').press('Enter');
+  await expect(chip('Renault Master')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(field).toBeFocused();
+
+  for (const length of [30, 45, 120]) {
+    const long = 'M'.repeat(length);
+    await field.press('Enter');
+    await search.fill(long);
+    await search.press('Enter');
+    await search.press('Escape');
+    const cross = await chip(long).locator('svg').boundingBox();
+    expect(cross!.x + cross!.width).toBeLessThan(375 - 16);
+    await chip(long).locator('svg').click();
+    await expect(chip(long)).toHaveCount(0);
+  }
+});
+
 /** Evidence is captured in CI; the same scenario also proves the real HTTP integration. */
 test('command templates edit, run on one unit and keep a partial group result', async ({
   page,
@@ -85,10 +144,7 @@ test('command templates edit, run on one unit and keep a partial group result', 
     group = (await madeGroup.json()) as UnitGroup;
 
     await page.goto(`/units/${units[0].id}?tab=commands`);
-    await choose(
-      'Choose a command template',
-      `${name} revised · output.set · teltonika · FMB tracker`,
-    );
+    await choose('Choose a command template', `${name} revised · output.set · teltonika`);
     await expect(
       page.getByText('This template does not cover this device model.', { exact: true }),
     ).toBeVisible();
@@ -97,10 +153,7 @@ test('command templates edit, run on one unit and keep a partial group result', 
     await capture('single-unit-profile-refusal', 375);
 
     await page.goto(`/units/${units[1].id}?tab=commands`);
-    await choose(
-      'Choose a command template',
-      `${name} revised · output.set · teltonika · FMB tracker`,
-    );
+    await choose('Choose a command template', `${name} revised · output.set · teltonika`);
     await page.getByRole('button', { name: 'Run template', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Run the saved command?' });
     const single = page.waitForResponse((response) =>

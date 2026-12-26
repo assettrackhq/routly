@@ -2,7 +2,7 @@
 // where one nobody has yet can be typed.
 
 import * as Popover from '@radix-ui/react-popover';
-import { coversModel, modelKey, TEMPLATE_MODELS } from '@routly/contract';
+import { coversModel, modelKey, TEMPLATE_MODELS, TEMPLATE_TITLE } from '@routly/contract';
 import { useState } from 'react';
 import { type Unit, type Units, useLoad } from '@/api';
 import { ChevronDown, Plus, X } from '@/components/icons';
@@ -18,12 +18,14 @@ import type { Question } from './draft';
 
 type Device = Pick<Unit, 'protocol' | 'expectedProtocol' | 'model'>;
 
-/** Every model to choose from with its number of units: the chosen ones and those units have. */
+/** Every model to choose from with its number of units: the chosen ones and those units have. A
+ *  unit's model may be longer than a template takes, and is not offered then. */
 export function modelsOf(units: Device[], protocol: Question['protocol'], chosen: string[]) {
   const found = new Map(chosen.map((name) => [modelKey(name), { name, count: 0 }]));
   for (const unit of units) {
     const key = modelKey(unit.model);
-    if (!key || (unit.protocol ?? unit.expectedProtocol) !== protocol) continue;
+    if (!key || key.length > TEMPLATE_TITLE) continue;
+    if ((unit.protocol ?? unit.expectedProtocol) !== protocol) continue;
     const one = found.get(key) ?? { name: unit.model.trim(), count: 0 };
     one.count += 1;
     found.set(key, one);
@@ -70,7 +72,7 @@ export function ModelsField({
           <div
             className={cn(
               base,
-              'flex h-auto! min-h-control flex-wrap items-center gap-1 py-1',
+              'flex h-auto! min-h-control min-w-0 flex-wrap items-center gap-1 py-1',
               wrong && 'ring-1 ring-danger',
             )}
           >
@@ -79,7 +81,12 @@ export function ModelsField({
                 key={name}
                 type="button"
                 aria-label={m.common_tip_remove({ label: name })}
-                onClick={() => toggle(name)}
+                title={name}
+                onClick={(e) => {
+                  // The chip goes with its focus: the next one takes it, or the trigger at the end.
+                  (e.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
+                  toggle(name);
+                }}
                 className={cn(PRESSABLE_CHIP, 'max-w-full')}
               >
                 <span className="truncate">{name}</span>
@@ -112,12 +119,12 @@ export function ModelsField({
               placeholder={m.settings_command_field_models_search()}
               autoFocus
               data-popup-search=""
-              maxLength={120}
+              maxLength={TEMPLATE_TITLE}
               value={query}
               onChange={(e) => setQuery(e.currentTarget.value)}
               onKeyDown={(e) => {
-                if (e.key !== 'Enter' || !typed) return;
-                take((exact ?? shown.find((one) => !picked(one.name)))?.name ?? typed);
+                // What was typed, never a longer name it begins: that is another device.
+                if (e.key === 'Enter' && typed) take(exact?.name ?? typed);
               }}
               className="mb-1"
             />
