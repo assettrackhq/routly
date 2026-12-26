@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { say, useReceipt } from '@/api';
-import { Check, CircleX, Loader2, RotateCcw } from '@/components/icons';
+import { Check, CircleX, Loader2, RotateCcw, TriangleExclamationPoint } from '@/components/icons';
 import { SECOND_MS } from '@/domain/time';
 import { cn } from '@/lib/cn';
 import { keysFree } from '@/lib/keys';
@@ -15,6 +15,21 @@ export function Problem({ error, action }: { error: string | null; action?: Reac
     <div role="alert" className="flex flex-wrap items-center gap-2 text-body text-danger">
       <span>{error}</span>
       {action}
+    </div>
+  );
+}
+
+/** What to know before going on: not a failure, but it changes what happens next. */
+export function Warning({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <div
+      className={cn(
+        'flex gap-2 rounded-md bg-warning/15 px-3 py-2 text-body text-warning',
+        className,
+      )}
+    >
+      <TriangleExclamationPoint className="mt-0.5 size-4 shrink-0" />
+      <div className="min-w-0 wrap-anywhere">{children}</div>
     </div>
   );
 }

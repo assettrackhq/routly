@@ -23,7 +23,7 @@ export function CommandsModule({ unit, me }: { unit: Unit; me: Me }) {
     undefined,
     allTemplates,
   );
-  const { history, refresh } = useCommandLog(unit, me, true);
+  const { history, refresh } = useCommandLog(unit, me, m.commands_panel_history());
   const [asked, setAsked] = useState<{ template: CommandTemplate; from: HTMLElement } | null>(null);
   // One refused because it was changed meanwhile is read again, so the next try sends it as it is.
   const ran = () => {

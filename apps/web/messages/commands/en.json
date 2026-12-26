@@ -15,11 +15,11 @@
   "commands_text_custom": "Sent to the device as typed. Raw text can change anything the device holds.",
   "commands_badge_queued": "Queued",
   "commands_badge_pending": "Outcome pending",
-  "commands_badge_sent": "Sent",
-  "commands_badge_answered": "Answered",
+  "commands_badge_sending": "Sending",
+  "commands_badge_delivered": "Delivered",
   "commands_badge_failed": "Failed",
   "commands_badge_expired": "Expired",
-  "commands_badge_cancelled": "Cancelled",
+  "commands_badge_removed": "Removed",
   "commands_badge_attempts": [
     {
       "declarations": [
@@ -35,24 +35,10 @@
       }
     }
   ],
-  "commands_text_online": "Online: a command goes out at once.",
-  "commands_text_offline": "Offline since {ago}: a command waits in the queue until the device connects.",
-  "commands_text_never": "Not connected yet: a command waits in the queue until the device first dials in.",
-  "commands_text_queued_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "1 command is waiting.",
-        "countPlural=*": "{count} commands are waiting."
-      }
-    }
-  ],
+  "commands_text_online": "Connected: commands go one at a time, oldest first",
+  "commands_text_offline": "Offline, last seen {ago}",
+  "commands_text_never": "Not connected yet",
+  "commands_text_waiting": "{count} of {limit} waiting",
   "commands_panel_send": "Send a command",
   "commands_panel_outputs": "Outputs",
   "commands_panel_history": "History",
@@ -74,14 +60,13 @@
   "commands_field_text": "Command text",
   "commands_button_send": "Send",
   "commands_button_queue": "Queue",
-  "commands_button_withdraw": "Withdraw",
   "commands_button_order_label": "{command} — {verb}",
-  "commands_button_withdraw_label": "Withdraw — {command}, {at}",
+  "commands_button_remove_label": "Remove — {command}, {at}",
   "commands_dialog_confirm": "{command} on {name}?",
-  "commands_table_asked": "Asked",
+  "commands_table_by": "Sent by",
   "commands_table_command": "Command",
-  "commands_table_state": "State",
-  "commands_table_reply": "Reply",
+  "commands_table_status": "Status",
+  "commands_table_answer": "Answer",
   "commands_text_output_on": "Output {index} on",
   "commands_text_output_off": "Output {index} off",
   "commands_empty_none": "No commands yet",
@@ -91,12 +76,16 @@
   "commands_tip_not_allowed": "Your role may not send commands.",
   "commands_receipt_sent": "Sent to the device.",
   "commands_receipt_queued": "Queued until the device is online.",
-  "commands_receipt_withdrawn": "Withdrawn.",
+  "commands_receipt_removed": "Removed from the queue.",
   "commands_text_by": "by {name}",
-  "commands_text_system": "by the system",
+  "commands_text_system": "System",
   "commands_text_rtt": "answered in {ms} ms",
   "commands_field_keys_placeholder": "2001, 2002",
   "commands_field_search": "Search commands",
   "commands_error_failed": "The command did not go through. Try again.",
-  "commands_empty_unit": "No commands for this unit"
+  "commands_empty_unit": "No commands for this unit",
+  "commands_table_at": "Sent at",
+  "commands_text_kind": "{kind}: {values}",
+  "commands_tip_group": "Sent to the group {name}",
+  "commands_text_full": "Queue full. Sending another command removes the oldest waiting one."
 }

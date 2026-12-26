@@ -3,7 +3,17 @@ import { expect, test } from 'vitest';
 import type { Me, Unit, UnitCommand } from '@/api';
 import { m } from '@/paraglide/messages.js';
 import { keysOf } from './forms';
-import { COMMAND_LABEL, carried, offered, refusal, replyOf } from './meta';
+import {
+  COMMAND_LABEL,
+  carried,
+  kindOf,
+  nameOf,
+  offered,
+  refusal,
+  removalOf,
+  replyOf,
+  STATE_META,
+} from './meta';
 
 const unit = (protocol: Unit['protocol']) => ({ protocol }) as Unit;
 const me = (role: Me['role']) => ({ role }) as Me;
@@ -57,4 +67,33 @@ test('internally dispatched driver text is labelled but never composed by hand',
   expect(offered(unit(null))).not.toContain('device.message');
   expect(offered(unit('jt808'))).not.toContain('device.message');
   expect(COMMAND_NAMES).toContain('device.message');
+});
+
+test('only an answer of the device is called delivered', () => {
+  const delivered = Object.entries(STATE_META).filter(([, one]) => one.label === 'Delivered');
+  expect(delivered.map(([state]) => state)).toEqual(['answered']);
+  expect(STATE_META.cancelled).toMatchObject({ label: 'Removed' });
+  expect(STATE_META.cancelled.tone).not.toBe('danger');
+});
+
+test('a removed command says who or what took it out, and its reason is no answer', () => {
+  const row = {
+    state: 'cancelled',
+    removedBy: null,
+    reply: null,
+    error: 'queue full',
+  } as UnitCommand;
+  expect(removalOf(row)).toBe('queue full');
+  expect(replyOf(row)).toBeNull();
+  expect(removalOf({ ...row, removedBy: 'Alex', error: null })).toBe('by Alex');
+  expect(removalOf({ ...row, state: 'failed' })).toBeNull();
+});
+
+test('a command is called by its template, a direct one by its kind', () => {
+  const row = { name: 'output.set', properties: { index: 2, on: true }, template: null } as never;
+  expect(nameOf(row)).toBe('Switch output');
+  expect(nameOf({ ...(row as object), template: { id: 't', name: 'Night mode' } } as never)).toBe(
+    'Night mode',
+  );
+  expect(kindOf(row)).toBe('Switch output: Output 2 on');
 });

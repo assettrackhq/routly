@@ -17,9 +17,9 @@ describe('a refused command', () => {
     expect(done).not.toHaveBeenCalled();
   });
 
-  it('asks the history again when withdrawn', async () => {
+  it('asks the history again when removed', async () => {
     const done = vi.fn();
-    await useCommands(unit, done).withdraw('c1');
+    await useCommands(unit, done).remove('c1');
     expect(done).toHaveBeenCalledOnce();
   });
 });

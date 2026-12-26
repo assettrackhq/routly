@@ -5,6 +5,7 @@ import {
   displacedBy,
   type UnitCommand,
 } from '@routly/contract';
+import { HOUR_MS } from '@/domain/time';
 import { units } from '../fixtures';
 import type { Body } from './index.js';
 
@@ -42,6 +43,7 @@ const TEMPLATES = [
 /** What the demo's units were sent, newest first; a command sent in the demo joins them. */
 const SENT: UnitCommand[] = [];
 for (const [i, unit] of units.slice(0, 2).entries()) {
+  const from = (t: CommandTemplate) => ({ template: { id: t.id, name: t.name } });
   const before = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
   sent(
     unit.id,
@@ -51,7 +53,8 @@ for (const [i, unit] of units.slice(0, 2).entries()) {
       state: 'failed',
       askedBy: 'Alex Moreno',
       createdAt: before(200 + i),
-      error: 'The device did not answer.',
+      error: 'No answer after 3 tries',
+      attempts: 3,
     },
   );
   sent(
@@ -59,6 +62,19 @@ for (const [i, unit] of units.slice(0, 2).entries()) {
     'config.get',
     { keys: ['0x0029'] },
     {
+      ...from(TEMPLATES[1]!),
+      state: 'cancelled',
+      askedBy: 'Sam Rivera',
+      createdAt: before(90 + i),
+      error: 'queue full',
+    },
+  );
+  sent(
+    unit.id,
+    'config.get',
+    { keys: ['0x0029'] },
+    {
+      ...from(TEMPLATES[1]!),
       state: 'answered',
       askedBy: 'Alex Moreno',
       createdAt: before(35 + i),
@@ -66,6 +82,16 @@ for (const [i, unit] of units.slice(0, 2).entries()) {
       rttMs: 840,
     },
   );
+}
+
+// As many as may wait, so the demo shows what one more pushes out.
+for (let i = WAITING_LIMIT - 1; i >= 0; i -= 1) {
+  const from = TEMPLATES[i % TEMPLATES.length]!;
+  sent(units[2]!.id, from.command, from.properties, {
+    template: { id: from.id, name: from.name },
+    askedBy: i % 2 ? 'Alex Moreno' : 'Sam Rivera',
+    createdAt: new Date(Date.now() - (i * 26 + 3) * HOUR_MS).toISOString(),
+  });
 }
 
 export function handleCommands(
@@ -103,7 +129,9 @@ export function handleCommands(
   if (!template || seg[3] !== 'run') return template;
   const unit = units.find((u) => u.id === body.unitId);
   if (!unit) return undefined;
-  const command = sent(unit.id, template.command, template.properties);
+  const command = sent(unit.id, template.command, template.properties, {
+    template: { id: template.id, name: template.name },
+  });
   return {
     id: `r${Date.now().toString(36)}`,
     templateId: template.id,

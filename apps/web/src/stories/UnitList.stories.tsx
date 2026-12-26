@@ -16,6 +16,7 @@ import { ModuleCard } from '@/screens/monitoring/modules';
 import { UnitCard } from '@/screens/monitoring/UnitCard';
 import { UnitList } from '@/screens/monitoring/UnitList';
 import { Worklist } from '@/screens/monitoring/Worklist';
+import { UnitCommands } from '@/screens/unit/commands';
 
 const meta: Meta = { title: 'Parts/Unit list' };
 export default meta;
@@ -275,6 +276,13 @@ export const CommandsPaneOffline: StoryObj = { render: () => <CommandsDemo offli
 export const CommandsPaneConfirm: StoryObj = {
   render: () => <CommandsDemo />,
   play: press('— Send'),
+};
+
+/** The unit page's tab, which reads the same history: a table, and a phone's cards. */
+export const CommandsTab: StoryObj = { render: () => <UnitCommands unit={units[0]!} me={me} /> };
+/** As many waiting as may. */
+export const CommandsQueueFull: StoryObj = {
+  render: () => <UnitCommands unit={{ ...units[2]!, connected: false }} me={me} />,
 };
 
 /** The list as the screen wires it, over the demo fleet. */
