@@ -102,8 +102,9 @@ an owner revokes it; it cannot mint keys, touch people or delete footage whateve
 and it cannot sign in to the console.
 Every write either kind of actor makes is a row in the audit log, naming the key that made it. A
 client that speaks no HTTP gets the same fifty-two over stdio from `routly mcp`;
-[`plugin/clients/`](../plugin/clients/README.md) holds the snippet for Claude Code, Codex, Cursor and
-VS Code, and in Claude Code the repository installs as a plugin, skills and slash commands included.
+[`plugin/clients/`](../plugin/clients/README.md) holds the guide for the Claude app and the snippet
+for Claude Code, Codex, Cursor and VS Code; in Claude Code the repository also installs as a plugin,
+skills and slash commands included.
 [06-agent-access.md](06-agent-access.md) says why keys carry an action set rather than OAuth.
 
 Log → API requests lists what each API key asked of `/v1/mcp`: every tool call, resource read and
