@@ -53,9 +53,9 @@ jobs:
 
   # A draft holds work that cannot merge yet, a spec above all: every job waits until it is ready.
   # The runner has four cores. The server's PGlite files are split over four shards and the
-  # console's tests run on their own, beside everything that is not a test in this job. Every job
-  # reads first what the change touches (.github/actions/scope) and passes without work when none
-  # of it is its own, so no job waits on another before it starts.
+  # console's tests run on their own, beside everything that is not a test in this job. These
+  # scopes are steps so a required job still reports its own name. The separate mobile-scope job
+  # below computes on Linux whether a mobile host should start at all.
   check:
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
@@ -261,11 +261,29 @@ jobs:
       - if: steps.scope.outputs.gateway == 'true'
         run: go test ./...
 
+  # Determine once, on Linux, whether a mobile host is needed. The aggregate below treats an
+  # inconsistent skip or any failed/cancelled selection as failure, so a draft or a failed compare
+  # cannot turn this into a silent pass.
+  mobile-scope:
+    name: Mobile / scope
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mobile: ${{ steps.scope.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: scope
+        uses: ./.github/actions/scope
+
   # The mobile client on Linux: its types against the contract, its lint and its unit tests. The
   # versions are exact because this directory installs with npm, outside the workspace's lockfile.
   mobile-linux:
     name: Mobile / Linux
-    if: github.event.pull_request.draft != true
+    needs: [mobile-scope]
+    if: always() && github.event.pull_request.draft != true && needs.mobile-scope.outputs.mobile == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -278,39 +296,28 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - id: scope
-        uses: ./.github/actions/scope
       # The workspace is installed for the root's Biome, which npm run lint calls.
-      - if: steps.scope.outputs.mobile == 'true'
-        uses: ./.github/actions/node
+      - uses: ./.github/actions/node
         with:
           node-version: ${{ env.NODE_VERSION }}
       # npm comes with Node, so a Node bump that brings another npm fails here until both are named.
-      - if: steps.scope.outputs.mobile == 'true'
-        run: |
+      - run: |
           echo "Node $(node -v), npm $(npm -v)" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$(node -v)" = "v$NODE_VERSION"
           test "$(npm -v)" = "$NPM_VERSION"
-      - if: steps.scope.outputs.mobile == 'true'
-        run: npm ci
-      - if: steps.scope.outputs.mobile == 'true'
-        run: npm run contract:check
-      - if: steps.scope.outputs.mobile == 'true'
-        run: npm run type-check
-      - if: steps.scope.outputs.mobile == 'true'
-        working-directory: .
+      - run: npm ci
+      - run: npm run contract:check
+      - run: npm run type-check
+      - working-directory: .
         # The contract generator imports the same definitions as the signed Release bundle.
         env:
           EXPO_PUBLIC_MOBILE_FIXTURE: navigation
           EXPO_PUBLIC_ROUTLY_URL: http://routly-fixture.invalid
         run: pnpm --filter @routly/contract mobile-navigation
-      - if: steps.scope.outputs.mobile == 'true'
-        run: node --test ci/evidence.test.mjs ci/ios-entitlements.test.mjs ci/bundle.test.mjs
-      - if: steps.scope.outputs.mobile == 'true'
-        run: npm run lint
+      - run: node --test ci/evidence.test.mjs ci/ios-entitlements.test.mjs ci/bundle.test.mjs
+      - run: npm run lint
       # Vitest fails when it finds no test file; the count also catches files whose tests all skip.
-      - if: steps.scope.outputs.mobile == 'true'
-        run: |
+      - run: |
           results="$RUNNER_TEMP/mobile-tests.json"
           npm test -- --reporter=default --reporter=json --outputFile.json="$results"
           jq -r '"npm test: \(.numPassedTests) of \(.numTotalTests) tests passed"' "$results" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -318,7 +325,8 @@ jobs:
 
   mobile-ios:
     name: Mobile / iOS
-    if: github.event.pull_request.draft != true
+    needs: [mobile-scope]
+    if: always() && github.event.pull_request.draft != true && needs.mobile-scope.outputs.mobile == 'true'
     runs-on: macos-26
     # A cold native Release has no derived-data cache; retain enough time for its actual UI checks.
     timeout-minutes: 90
@@ -340,21 +348,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - id: scope
-        uses: ./.github/actions/scope
-      - name: Record whether the iOS evidence stand ran
-        env:
-          SELECTED: ${{ steps.scope.outputs.mobile }}
-        run: |
-          echo "Mobile / iOS hosted navigation evidence ${SELECTED}: true means this host ran, false means outside mobile/contract scope" | tee -a "$GITHUB_STEP_SUMMARY"
-      - if: steps.scope.outputs.mobile == 'true'
-        run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
-      - if: steps.scope.outputs.mobile == 'true'
-        uses: ./.github/actions/node
+      - run: sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+      - uses: ./.github/actions/node
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - if: steps.scope.outputs.mobile == 'true'
-        run: |
+      - run: |
           echo "Node $(node -v), npm $(npm -v)" | tee -a "$GITHUB_STEP_SUMMARY"
           test "$(node -v)" = "v$NODE_VERSION"
           # The image may revise npm through a non-overridable runner variable.
@@ -365,21 +363,17 @@ jobs:
           sw_vers >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           xcrun simctl list runtimes available > "$RUNNER_TEMP/ios-evidence/simulators.txt"
           xcrun simctl list devicetypes >> "$RUNNER_TEMP/ios-evidence/simulators.txt"
-      - if: steps.scope.outputs.mobile == 'true'
-        run: npm ci
+      - run: npm ci
         working-directory: mobile
-      - if: steps.scope.outputs.mobile == 'true'
-        run: node packages/contract/scripts/mobile-fixtures.mjs "$RUNNER_TEMP/navigation-expected.json"
-      - if: steps.scope.outputs.mobile == 'true'
-        env:
+      - run: node packages/contract/scripts/mobile-fixtures.mjs "$RUNNER_TEMP/navigation-expected.json"
+      - env:
           EXPO_PUBLIC_ROUTLY_URL: http://routly-fixture.invalid
         run: |
           set -euo pipefail
           cd mobile
           npx expo prebuild --platform ios --no-install > "$RUNNER_TEMP/ios-evidence/prebuild.log" 2>&1
           npx pod-install ios --non-interactive >> "$RUNNER_TEMP/ios-evidence/prebuild.log" 2>&1
-      - if: steps.scope.outputs.mobile == 'true'
-        id: simulator
+      - id: simulator
         run: |
           set -euo pipefail
           runtime="com.apple.CoreSimulator.SimRuntime.iOS-${IOS_RUNTIME_VERSION//./-}"
@@ -393,8 +387,7 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl list devices "$udid" >> "$RUNNER_TEMP/ios-evidence/runtime.txt"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
-      - if: steps.scope.outputs.mobile == 'true'
-        env:
+      - env:
           SIMULATOR: ${{ steps.simulator.outputs.udid }}
         run: |
           set -euo pipefail
@@ -407,8 +400,7 @@ jobs:
           otool -X -s __TEXT __entitlements "$app/Routly" > "$RUNNER_TEMP/ios-evidence/entitlements.otool.txt"
           node mobile/ci/ios-entitlements.mjs "$app" > "$RUNNER_TEMP/ios-evidence/entitlements.json"
           xcrun simctl install "$SIMULATOR" "$app"
-      - if: steps.scope.outputs.mobile == 'true'
-        name: Install the pinned UI driver
+      - name: Install the pinned UI driver
         timeout-minutes: 15
         run: |
           set -euo pipefail
@@ -421,8 +413,7 @@ jobs:
           test -n "$driver"
           chmod +x "$driver"
           "$driver" --version
-      - if: steps.scope.outputs.mobile == 'true'
-        timeout-minutes: 18
+      - timeout-minutes: 18
         env:
           SIMULATOR: ${{ steps.simulator.outputs.udid }}
           IOS_EVIDENCE_DIR: ${{ runner.temp }}/ios-evidence
@@ -453,13 +444,13 @@ jobs:
           wait "$evidence"
           node mobile/ci/assert-evidence.mjs
           node mobile/ci/prove-evidence-failures.mjs
-      - if: failure() && steps.scope.outputs.mobile == 'true'
+      - if: failure()
         run: |
           for log in prebuild build navigation collector metro; do
             file="$RUNNER_TEMP/ios-evidence/$log.log"
             if test -f "$file"; then tail -200 "$file"; fi
           done
-      - if: always() && steps.scope.outputs.mobile == 'true'
+      - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: mobile-ios-navigation
@@ -467,18 +458,29 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # One name for every mobile job. It runs whatever became of them, because a job skipped over a
-  # failed need counts as passed, and only "success" from each one is a pass.
+  # One name for the mobile verdict. Skipping with a successful selection that reported "false"
+  # is the only pass below full success; every other result stays red, including a missing result
+  # or a cancel that prevented a selected host from running.
   mobile:
     name: Mobile
-    needs: [mobile-linux, mobile-ios]
+    needs: [mobile-scope, mobile-linux, mobile-ios]
     if: always() && github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
+          SCOPE: ${{ needs.mobile-scope.result }}
+          LINUX: ${{ needs.mobile-linux.result }}
+          IOS: ${{ needs.mobile-ios.result }}
+          SELECTED: ${{ needs.mobile-scope.outputs.mobile }}
         run: |
-          echo "results: $RESULTS"
-          test -n "$RESULTS"
-          for result in $RESULTS; do test "$result" = success; done
+          echo "mobile selected: $SELECTED; scope/Linux/iOS results: $SCOPE $LINUX $IOS"
+          test "$SELECTED" = true || test "$SELECTED" = false
+          test "$SCOPE" = success
+          if test "$SELECTED" = true; then
+            test "$LINUX" = success
+            test "$IOS" = success
+          else
+            test "$LINUX" = skipped
+            test "$IOS" = skipped
+          fi

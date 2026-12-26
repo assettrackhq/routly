@@ -30,7 +30,7 @@ chmodSync(join(temp, 'gh'), 0o755);
 const evaluate = (expression, context, hashes = {}) => {
   const source = expression
     .replace(/^\$\{\{|\}\}$/g, '')
-    .replace(/\b(?:github|steps)(?:\.[\w-]+)+/g, (path) => `get(${JSON.stringify(path)})`);
+    .replace(/\b(?:github|needs|steps)(?:\.[\w-]+)+/g, (path) => `get(${JSON.stringify(path)})`);
   const get = (path) => path.split('.').reduce((at, key) => at?.[key] ?? null, context);
   return new Function('get', 'always', 'failure', 'hashFiles', `return (${source});`)(
     get,
@@ -97,8 +97,7 @@ const LANE = {
   server: 'tests',
   e2e: 'console',
   gateway: 'gateway',
-  'mobile-linux': 'mobile',
-  'mobile-ios': 'mobile',
+  'mobile-scope': 'mobile',
 };
 // What runs whatever the scope says, the traces of a run that failed, and the evidence a finished
 // console run produced. The latter's hash is false without a console step, so GitHub skips it too.
@@ -106,7 +105,6 @@ const UNGATED = ['node scripts/doc-paths.mjs', 'sh scripts/max-lines.sh'];
 const isEvidence = (step) => step.with?.name === 'command-template-evidence';
 const isUngated = (step, lane) =>
   UNGATED.includes(step.run) ||
-  step.name === 'Record whether the iOS evidence stand ran' ||
   step.if === 'failure()' ||
   step.if === `failure() && steps.scope.outputs.${lane} == 'true'` ||
   step.if === `always() && steps.scope.outputs.${lane} == 'true'` ||
@@ -324,22 +322,59 @@ test('hosted navigation cannot fetch a basemap', () => {
   assert.equal(jobs['mobile-ios'].env.EXPO_PUBLIC_HOSTED_MAP_OFFLINE, 'true');
 });
 
-test('the mobile verdict passes only when every job it needs succeeded', () => {
+test('Linux decides whether either mobile host needs to start', () => {
+  assert.equal(jobs['mobile-scope']['runs-on'], 'ubuntu-latest');
+  assert.equal(jobs['mobile-scope'].outputs.mobile, `\${{ steps.scope.outputs.mobile }}`);
+  for (const id of ['mobile-linux', 'mobile-ios']) {
+    const job = jobs[id];
+    assert.deepEqual(job.needs, ['mobile-scope'], id);
+    assert.equal(
+      job.steps.some((step) => step.uses === './.github/actions/scope'),
+      false,
+      id,
+    );
+    for (const selected of ['true', 'false', undefined]) {
+      const context = { needs: { 'mobile-scope': { outputs: { mobile: selected } } } };
+      assert.equal(evaluate(job.if, context), selected === 'true', `${id}: ${selected}`);
+    }
+    for (const step of job.steps) assert.doesNotMatch(step.if ?? '', /steps\.scope/);
+  }
+});
+
+test('the mobile verdict passes only a selected run or an intended skip', () => {
   const { needs, if: when, steps } = jobs.mobile;
-  const mobile = Object.keys(jobs).filter((id) => id.startsWith('mobile-'));
-  assert.deepEqual([...needs].sort(), mobile.sort());
+  assert.deepEqual(needs, ['mobile-scope', 'mobile-linux', 'mobile-ios']);
   assert.match(when, /^always\(\) && /);
   assert.equal(steps.length, 1);
-  assert.equal(steps[0].env.RESULTS, `\${{ join(needs.*.result, ' ') }}`);
-  const verdict = (results) => run(steps[0].run, { RESULTS: results }).status === 0;
-  assert.equal(verdict('success'), true);
-  assert.equal(verdict('success success'), true);
-  for (const bad of ['failure', 'cancelled', 'skipped']) {
-    for (const results of [bad, `success ${bad}`, `${bad} success`]) {
-      assert.equal(verdict(results), false, results);
+  assert.equal(steps[0].env.SCOPE, `\${{ needs.mobile-scope.result }}`);
+  assert.equal(steps[0].env.LINUX, `\${{ needs.mobile-linux.result }}`);
+  assert.equal(steps[0].env.IOS, `\${{ needs.mobile-ios.result }}`);
+  assert.equal(steps[0].env.SELECTED, `\${{ needs.mobile-scope.outputs.mobile }}`);
+  const verdict = (scope, results) => {
+    const [scopeResult, linux, ios] = results.split(' ');
+    return (
+      run(steps[0].run, { SELECTED: scope, SCOPE: scopeResult, LINUX: linux, IOS: ios }).status ===
+      0
+    );
+  };
+  assert.equal(verdict('true', 'success success success'), true);
+  assert.equal(verdict('false', 'success skipped skipped'), true);
+  for (const bad of ['failure', 'cancelled']) {
+    for (const selected of ['true', 'false', '']) {
+      assert.equal(verdict(selected, `${bad} skipped skipped`), false, `${selected}: ${bad}`);
     }
   }
-  assert.equal(verdict(''), false);
+  for (const [selected, results] of [
+    ['true', 'success success skipped'],
+    ['true', 'success skipped success'],
+    ['false', 'success success success'],
+    ['false', 'success success skipped'],
+    ['false', 'success skipped success'],
+    ['', 'success skipped skipped'],
+    ['unknown', 'success skipped skipped'],
+  ]) {
+    assert.equal(verdict(selected, results), false, `${selected}: ${results}`);
+  }
 });
 
 test('max-lines counts the mobile client', () => {
