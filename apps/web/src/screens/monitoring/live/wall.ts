@@ -1,4 +1,4 @@
-import type { Unit } from '@/api';
+import type { Layout, Unit } from '@/api';
 import { hasCamera } from '@/domain/camera';
 import { MINUTE_MS } from '@/domain/time';
 import { type Box, FIRST, SNAP } from './place';
@@ -22,3 +22,15 @@ export const tilesOf = (vehicleId: string, channels: number[], box: Pick<Box, 'w
     channel,
     span: (box.w >= FIRST.w * 2 - SNAP ? 2 : 1) as 1 | 2,
   }));
+
+/** A saved layout's tiles as windows again: each unit's cameras, at the widest span they were kept. */
+export function camerasOf(tiles: Layout['tiles']) {
+  const windows = new Map<string, { channels: number[]; span: 1 | 2 }>();
+  for (const tile of tiles) {
+    const one = windows.get(tile.vehicleId) ?? { channels: [], span: 1 };
+    if (!one.channels.includes(tile.channel)) one.channels.push(tile.channel);
+    if (tile.span > one.span) one.span = tile.span;
+    windows.set(tile.vehicleId, one);
+  }
+  return windows;
+}
