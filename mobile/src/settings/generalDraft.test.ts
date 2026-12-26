@@ -526,6 +526,64 @@ describe('accepted server answer', () => {
     expect(settingsDirty(fresh, generalDraft(fresh), merged)).toBe(false);
   });
 
+  it('drops a pending numeric clear when the fresh unit carries a newer own override', () => {
+    const unit = makeUnit();
+    unit.trip.settings.movingKmh = 9;
+    unit.trip.own = ['movingKmh'];
+    const patch = { movingKmh: null };
+    const cleared = applyUnitAnswer(unit, rowOf(unit), patch);
+    const pending = new Set<keyof TripSettings>(['movingKmh']);
+    const held = tripDraftAfterPatch(cleared, patch, pending);
+    held.values.movingKmh = '9';
+    const fresh: Unit = {
+      ...unit,
+      trip: {
+        ...unit.trip,
+        settings: { ...unit.trip.settings, movingKmh: 11 },
+        own: ['movingKmh'],
+      },
+    };
+    const remaining = pendingAfterRead(pending, held, fresh);
+    expect(remaining.has('movingKmh')).toBe(false);
+    const merged = mergeTripDraft(cleared, held, fresh, pending);
+    expect(merged.values.movingKmh).toBe('9');
+    merged.values.movingKmh = '';
+    expect(settingsDirty(fresh, generalDraft(fresh), merged, remaining)).toBe(true);
+    expect(unitPatchBody(fresh, generalDraft(fresh), merged, remaining)).toEqual({
+      body: { trip: { movingKmh: null } },
+      error: null,
+    });
+  });
+
+  it('drops a pending detection clear when the fresh unit carries a newer own override', () => {
+    const unit = makeUnit();
+    unit.trip.settings.detection = 'ignition';
+    unit.trip.own = ['detection'];
+    const patch = { detection: null };
+    const cleared = applyUnitAnswer(unit, rowOf(unit), patch);
+    const pending = new Set<keyof TripSettings>(['detection']);
+    const held = tripDraftAfterPatch(cleared, patch, pending);
+    held.detection = 'ignition';
+    const fresh: Unit = {
+      ...unit,
+      trip: {
+        ...unit.trip,
+        settings: { ...unit.trip.settings, detection: 'speed' },
+        own: ['detection'],
+      },
+    };
+    const remaining = pendingAfterRead(pending, held, fresh);
+    expect(remaining.has('detection')).toBe(false);
+    const merged = mergeTripDraft(cleared, held, fresh, pending);
+    expect(merged.detection).toBe('ignition');
+    merged.detection = null;
+    expect(settingsDirty(fresh, generalDraft(fresh), merged, remaining)).toBe(true);
+    expect(unitPatchBody(fresh, generalDraft(fresh), merged, remaining)).toEqual({
+      body: { trip: { detection: null } },
+      error: null,
+    });
+  });
+
   it('keeps a dirty general field and accepted server values from the fresh read', () => {
     const unit = makeUnit();
     const previous = applyUnitAnswer(unit, { ...rowOf(unit), name: 'Accepted name' }, {});

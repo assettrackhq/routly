@@ -570,6 +570,257 @@ describe('exact settings patch', () => {
     await act(async () => widget.unmount());
   });
 
+  it('keeps the fresh install gap when a full Unit read lands during the second patch answer', async () => {
+    unit = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, movingKmh: 9, gapMinutes: 45 },
+        own: ['movingKmh', 'gapMinutes'],
+        ignitionSensor: true,
+      },
+    });
+    probe.unit = unit;
+    let reads = 0;
+    let releaseFresh!: (answer: Response) => void;
+    probe.unitFor = () => {
+      reads += 1;
+      if (reads === 2) {
+        return new Promise<Response>((resolve) => {
+          releaseFresh = resolve;
+        });
+      }
+      if (reads === 3) {
+        return Response.json({ error: 'unit read refused' }, { status: 403 });
+      }
+      return Response.json(probe.unit);
+    };
+    let saves = 0;
+    let releaseSecond!: (answer: Response) => void;
+    probe.send.mockImplementation(async () => {
+      saves += 1;
+      const held = probe.unit;
+      if (!held) throw new Error('missing unit fixture');
+      if (saves === 1) {
+        probe.unit = trimUnit({
+          trip: {
+            settings: { ...makeUnit().trip.settings, movingKmh: 5, gapMinutes: 30 },
+            own: [],
+            ignitionSensor: true,
+          },
+        });
+        return rowOf(probe.unit);
+      }
+      return new Promise<Response>((resolve) => {
+        releaseSecond = resolve;
+      });
+    });
+    const widget = await mount();
+    expect(field('Moving speed (km/h)')?.value).toBe('9');
+    expect(field('Gap minutes')?.value).toBe('45');
+    await act(async () => {
+      field('Moving speed (km/h)')?.onChangeText?.('');
+      field('Gap minutes')?.onChangeText?.('');
+    });
+    await clickSave();
+    expect(probe.send).toHaveBeenNthCalledWith(1, {
+      params: { id: unit.id },
+      body: { trip: { movingKmh: null, gapMinutes: null } },
+    });
+    expect(field('Moving speed (km/h)')?.value).toBe('');
+    expect(field('Gap minutes')?.value).toBe('');
+
+    await act(async () => {
+      field('Moving speed (km/h)')?.onChangeText?.('9');
+    });
+    await clickSave();
+    expect(probe.send).toHaveBeenNthCalledWith(2, {
+      params: { id: unit.id },
+      body: { trip: { movingKmh: 9 } },
+    });
+    expect(field('Gap minutes')?.value).toBe('');
+
+    await act(async () => {
+      releaseFresh(Response.json(probe.unit));
+    });
+    await settle();
+    await settle();
+    expect(field('Moving speed (km/h)')?.value).toBe('9');
+    expect(field('Gap minutes')?.value).toBe('30');
+
+    const accepted = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, movingKmh: 9, gapMinutes: 30 },
+        own: ['movingKmh'],
+        ignitionSensor: true,
+      },
+    });
+    probe.unit = accepted;
+    await act(async () => {
+      releaseSecond(Response.json(rowOf(accepted)));
+    });
+    await settle();
+    await settle();
+    expect(field('Moving speed (km/h)')?.value).toBe('9');
+    expect(field('Gap minutes')?.value).toBe('30');
+    expect(field('Gap minutes')?.placeholder).toBeUndefined();
+    await act(async () => widget.unmount());
+  });
+
+  it('clears a newer own numeric override after an accepted clear and explicit re-entry', async () => {
+    unit = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, movingKmh: 9 },
+        own: ['movingKmh'],
+        ignitionSensor: true,
+      },
+    });
+    probe.unit = unit;
+    const override = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, movingKmh: 11 },
+        own: ['movingKmh'],
+        ignitionSensor: true,
+      },
+    });
+    const cleared = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, movingKmh: 5 },
+        own: [],
+        ignitionSensor: true,
+      },
+    });
+    let reads = 0;
+    let releaseFresh!: (answer: Response) => void;
+    probe.unitFor = () => {
+      reads += 1;
+      if (reads === 2) {
+        return new Promise<Response>((resolve) => {
+          releaseFresh = resolve;
+        });
+      }
+      return Response.json(reads === 1 ? unit : cleared);
+    };
+    let saves = 0;
+    probe.send.mockImplementation(async () => {
+      saves += 1;
+      return rowOf(saves === 1 ? unit : cleared);
+    });
+    const widget = await mount();
+    await act(async () => {
+      field('Moving speed (km/h)')?.onChangeText?.('');
+    });
+    await clickSave();
+    expect(probe.send).toHaveBeenNthCalledWith(1, {
+      params: { id: unit.id },
+      body: { trip: { movingKmh: null } },
+    });
+    expect(field('Moving speed (km/h)')?.value).toBe('');
+    await act(async () => {
+      field('Moving speed (km/h)')?.onChangeText?.('9');
+    });
+    expect(field('Moving speed (km/h)')?.value).toBe('9');
+    await act(async () => {
+      releaseFresh(Response.json(override));
+    });
+    await settle();
+    await settle();
+    expect(field('Moving speed (km/h)')?.value).toBe('9');
+    expect(JSON.stringify(widget.toJSON())).toContain('Unit setting');
+    await act(async () => {
+      field('Moving speed (km/h)')?.onChangeText?.('');
+    });
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(false);
+    await clickSave();
+    expect(probe.send).toHaveBeenCalledTimes(2);
+    expect(probe.send).toHaveBeenNthCalledWith(2, {
+      params: { id: unit.id },
+      body: { trip: { movingKmh: null } },
+    });
+    await act(async () => widget.unmount());
+  });
+
+  it('clears a newer own detection override after an accepted clear and explicit re-entry', async () => {
+    unit = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, detection: 'ignition' },
+        own: ['detection'],
+        ignitionSensor: true,
+      },
+    });
+    probe.unit = unit;
+    const override = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, detection: 'ignition' },
+        own: ['detection'],
+        ignitionSensor: true,
+      },
+    });
+    const cleared = trimUnit({
+      trip: {
+        settings: { ...makeUnit().trip.settings, detection: 'speed' },
+        own: [],
+        ignitionSensor: true,
+      },
+    });
+    let pick = 'Install default';
+    probe.ask.mockImplementation((title: string, picks: Array<{ label: string }>, then) => {
+      if (title === 'Trip detection') {
+        then(picks.findIndex((option) => option.label === pick));
+      }
+    });
+    let reads = 0;
+    let releaseFresh!: (answer: Response) => void;
+    probe.unitFor = () => {
+      reads += 1;
+      if (reads === 2) {
+        return new Promise<Response>((resolve) => {
+          releaseFresh = resolve;
+        });
+      }
+      return Response.json(reads === 1 ? unit : cleared);
+    };
+    let saves = 0;
+    probe.send.mockImplementation(async () => {
+      saves += 1;
+      return rowOf(saves === 1 ? unit : cleared);
+    });
+    const widget = await mount();
+    expect(row('Detection')?.value).toBe('Ignition and speed');
+    await act(async () => {
+      row('Detection')?.onPress?.();
+    });
+    await clickSave();
+    expect(probe.send).toHaveBeenNthCalledWith(1, {
+      params: { id: unit.id },
+      body: { trip: { detection: null } },
+    });
+    pick = 'Speed only';
+    await act(async () => {
+      row('Detection')?.onPress?.();
+    });
+    expect(row('Detection')?.value).toBe('Speed only');
+    await act(async () => {
+      releaseFresh(Response.json(override));
+    });
+    await settle();
+    await settle();
+    expect(row('Detection')?.value).toBe('Speed only');
+    pick = 'Install default';
+    await act(async () => {
+      row('Detection')?.onPress?.();
+    });
+    expect(row('Detection')?.value).toBe('Install default');
+    renderHeaderSave();
+    expect(button('Save')?.disabled).toBe(false);
+    await clickSave();
+    expect(probe.send).toHaveBeenCalledTimes(2);
+    expect(probe.send).toHaveBeenNthCalledWith(2, {
+      params: { id: unit.id },
+      body: { trip: { detection: null } },
+    });
+    await act(async () => widget.unmount());
+  });
+
   it('keeps the re-entered own value when the full fresh Unit read lands before Save', async () => {
     unit = trimUnit({
       trip: {

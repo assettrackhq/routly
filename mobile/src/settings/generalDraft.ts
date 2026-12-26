@@ -295,16 +295,26 @@ export function mergeTripDraft(
 
 /**
  * A fresh read resolves still-blank accepted clears; an explicit value entered after a clear
- * keeps its pending ownership until its own PATCH is accepted.
+ * keeps its pending ownership until its own PATCH is accepted, unless the fresh unit already
+ * carries a newer own override for that field.
  */
 export function pendingAfterRead(
   awaiting: ReadonlySet<keyof TripSettings>,
   draft: TripDraft,
+  fresh?: Unit,
 ): Set<keyof TripSettings> {
   const keep = new Set<keyof TripSettings>();
-  if (awaiting.has('detection') && draft.detection !== null) keep.add('detection');
+  if (
+    awaiting.has('detection') &&
+    draft.detection !== null &&
+    !fresh?.trip.own.includes('detection')
+  ) {
+    keep.add('detection');
+  }
   for (const { key } of TRIP_NUMBER_FIELDS) {
-    if (awaiting.has(key) && draft.values[key].trim() !== '') keep.add(key);
+    if (awaiting.has(key) && draft.values[key].trim() !== '' && !fresh?.trip.own.includes(key)) {
+      keep.add(key);
+    }
   }
   return keep;
 }
