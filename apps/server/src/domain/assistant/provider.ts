@@ -104,6 +104,45 @@ function boundedResult(result: unknown): string {
   return text;
 }
 
+/// Strict function calls require every key; MCP's optional fields become nullable, accidentally
+/// omitted keys included, while their enum and other constraints remain intact at every depth.
+function strictSchema(value: unknown, optional = false): unknown {
+  if (!object(value)) return value;
+  const schema = { ...value };
+  if (object(schema.properties)) {
+    const required = Array.isArray(schema.required) ? schema.required : [];
+    schema.required = Object.keys(schema.properties);
+    schema.properties = Object.fromEntries(
+      Object.entries(schema.properties).map(([key, field]) => [
+        key,
+        strictSchema(field, !required.includes(key)),
+      ]),
+    );
+  }
+  for (const key of ['items', 'additionalProperties', 'not', 'if', 'then', 'else']) {
+    if (schema[key] !== undefined) schema[key] = strictSchema(schema[key]);
+  }
+  for (const key of ['allOf', 'anyOf', 'oneOf', 'prefixItems']) {
+    if (Array.isArray(schema[key])) schema[key] = schema[key].map((part) => strictSchema(part));
+  }
+  for (const definitions of ['$defs', 'definitions']) {
+    if (object(schema[definitions])) {
+      schema[definitions] = Object.fromEntries(
+        Object.entries(schema[definitions]).map(([key, part]) => [key, strictSchema(part)]),
+      );
+    }
+  }
+  if (!optional) return schema;
+  if (typeof schema.type === 'string' || Array.isArray(schema.type)) {
+    schema.type = [
+      ...new Set([...(Array.isArray(schema.type) ? schema.type : [schema.type]), 'null']),
+    ];
+    if (Array.isArray(schema.enum)) schema.enum = [...schema.enum, null];
+    return schema;
+  }
+  return { anyOf: [schema, { type: 'null' }] };
+}
+
 export function createChatGptAssistant(
   credential: (person: AssistantPerson) => Promise<AssistantCredential | null>,
   fetcher: typeof fetch = fetch,
@@ -119,7 +158,7 @@ export function createChatGptAssistant(
         type: 'function',
         name: tool.name,
         description: tool.description ?? '',
-        parameters: tool.inputSchema,
+        parameters: strictSchema(tool.inputSchema),
         strict: true,
       }));
       let callCount = 0;
@@ -180,7 +219,15 @@ export function createChatGptAssistant(
           try {
             const parsed: unknown = JSON.parse(call.arguments);
             if (!object(parsed)) return invalid('Arguments are not an object');
-            args = parsed;
+            // Null stands only for omitted MCP-optional keys, which strict mode always fills.
+            args = Object.fromEntries(
+              Object.entries(parsed).map(([key, value]) => [
+                key,
+                object(value) && value.type === 'null' && Object.keys(value).length === 1
+                  ? undefined
+                  : value,
+              ]),
+            );
           } catch {
             return invalid('Arguments are not JSON');
           }

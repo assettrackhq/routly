@@ -1,4 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { db } from '../../db/client.js';
+import { ORG, user } from '../../db/schema.js';
+import { openAssistantReads } from '../../mcp/assistant.js';
+import { schemas } from '../../mcp/tools/schemas.js';
 import { createChatGptAssistant, type ProviderError } from './provider.js';
 
 const person = { id: 'person', name: 'Ana', role: 'viewer' as const, actions: [] };
@@ -38,7 +43,78 @@ function stream(events: unknown[], broken = false) {
   };
 }
 
+function assertStrict(value: unknown): void {
+  if (typeof value !== 'object' || value === null) return;
+  if (Array.isArray(value)) {
+    value.forEach(assertStrict);
+    return;
+  }
+  const schema = value as Record<string, unknown>;
+  if (schema.properties && typeof schema.properties === 'object') {
+    expect(schema.required, JSON.stringify(schema)).toEqual(Object.keys(schema.properties));
+  }
+  Object.values(schema).forEach(assertStrict);
+}
+
 describe('ChatGPT Responses/SSE provider', () => {
+  it('converts the real guarded catalog to strict nested schemas', async () => {
+    await db.insert(user).values({
+      ...person,
+      email: 'provider-catalog@example.com',
+      passwordHash: '',
+    });
+    const session = await openAssistantReads({
+      id: person.id,
+      name: person.name,
+      role: 'viewer',
+      orgId: ORG,
+      actions: [],
+    });
+    try {
+      const fetched = async (_url: unknown, init?: RequestInit) => {
+        const { tools } = JSON.parse(String(init?.body));
+        const unit = tools.find((tool: { name: string }) => tool.name === 'list_units');
+        expect(unit).toMatchObject({ strict: true });
+        expect(unit.parameters.required).toEqual(['status', 'fields', 'cursor', 'limit']);
+        expect(unit.parameters.properties.status).toMatchObject({ type: ['string', 'null'] });
+        expect(unit.parameters.properties.fields.items.type).toBe('string');
+        const optional = { status: null, fields: null, cursor: null, limit: null };
+        expect(unit.parameters.properties.status.enum.includes(null)).toBe(true);
+        for (const tool of tools as { parameters: unknown }[]) assertStrict(tool.parameters);
+        const output =
+          calls++ === 0
+            ? [
+                {
+                  type: 'function_call',
+                  id: '1',
+                  call_id: 'c1',
+                  name: 'list_units',
+                  arguments: JSON.stringify(optional),
+                },
+              ]
+            : [];
+        return stream([
+          { type: 'response.completed', response: { output } },
+          { type: 'response.output_text.delta', delta: 'Answer.' },
+        ])('', init);
+      };
+      let calls = 0;
+      const answer = await createChatGptAssistant(credential, fetched as typeof fetch).answer({
+        question: 'Q',
+        person,
+        tools: session.tools,
+        signal: AbortSignal.timeout(1000),
+        call: async (_name, args) => {
+          expect(z.object(schemas.list_units).safeParse(args).success).toBe(true);
+          return {};
+        },
+      });
+      expect(answer.text).toBe('Answer.');
+    } finally {
+      await session.close();
+    }
+  });
+
   it('keeps tools read-only, credentials server-side and returns the streamed answer', async () => {
     const fetched = stream([
       { type: 'response.output_text.delta', delta: 'One unit is moving.' },
