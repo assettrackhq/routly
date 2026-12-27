@@ -74,6 +74,18 @@ function checkAnswer(template: CommandTemplate, body: Body): CommandTemplateChec
 
 const conflict = (error: string) => Response.json({ error }, { status: 409 });
 
+function freshRun(run: CommandTemplateRun): CommandTemplateRun {
+  return {
+    ...run,
+    targets: run.targets.map((one) => {
+      const command = one.commandId ? SENT.find((c) => c.id === one.commandId) : null;
+      return command
+        ? { ...one, state: command.state, reply: command.reply, error: command.error }
+        : one;
+    }),
+  };
+}
+
 function runAnswer(
   template: CommandTemplate,
   body: Body,
@@ -88,9 +100,13 @@ function runAnswer(
       : `r${Date.now().toString(36)}-${RUN_COUNT.toString(36)}`;
   const known = RUNS.get(id);
   if (known) {
-    if (known.templateId !== template.id || known.groupId !== groupId)
+    if (
+      known.templateId !== template.id ||
+      known.groupId !== groupId ||
+      (groupId === null && (known.unitIds.length !== 1 || known.unitIds[0] !== body.unitId))
+    )
       return conflict('this run id belongs to another command; choose a new id');
-    return known;
+    return freshRun(known);
   }
   if (body.kind === 'group' && Array.isArray(body.checkedUnitIds)) {
     const checked = new Set(
@@ -197,16 +213,7 @@ export function handleCommands(
   if (!two) return { templates: TEMPLATES, total: TEMPLATES.length, page: 1, pageSize: 200 };
   if (two === 'results' && seg[3]) {
     const found = RUNS.get(seg[3]);
-    if (!found) return undefined;
-    return {
-      ...found,
-      targets: found.targets.map((one) => {
-        const command = one.commandId ? SENT.find((c) => c.id === one.commandId) : null;
-        return command
-          ? { ...one, state: command.state, reply: command.reply, error: command.error }
-          : one;
-      }),
-    };
+    return found ? freshRun(found) : undefined;
   }
   const template = TEMPLATES.find((t) => t.id === two);
   if (!template) return undefined;

@@ -115,6 +115,37 @@ it('gives each demo run its own id within the same millisecond', () => {
   }
 });
 
+it('refuses a repeated run id for another unit and reuses it for the same unit', () => {
+  const id = 'run-id-unit-check';
+  const first = template('ct1', 'run', {
+    kind: 'unit',
+    unitId: 'v18',
+    revision: 1,
+    id,
+  }) as CommandTemplateRun;
+  expect(first.id).toBe(id);
+  const commands = list('v18').commands.length;
+
+  const other = template('ct1', 'run', {
+    kind: 'unit',
+    unitId: 'v21',
+    revision: 1,
+    id,
+  });
+  expect(other).toBeInstanceOf(Response);
+  expect((other as Response).status).toBe(409);
+
+  const again = template('ct1', 'run', {
+    kind: 'unit',
+    unitId: 'v18',
+    revision: 1,
+    id,
+  }) as CommandTemplateRun;
+  expect(again).toEqual(first);
+  expect(again.id).toBe(first.id);
+  expect(list('v18').commands).toHaveLength(commands);
+});
+
 it('refuses only a group unit whose queue changed since the check', () => {
   const first = units[0]!;
   const other = units[3]!;

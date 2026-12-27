@@ -943,6 +943,12 @@ it('sends once when two requests carry the same new id at the same moment', asyn
   const rightRun = commandTemplateRun.parse(await right.json());
   expect(leftRun.id).toBe('simultaneous-question-id');
   expect(rightRun.id).toBe(leftRun.id);
+  expect(rightRun).toEqual(leftRun);
+  expect(
+    leftRun.targets
+      .filter((one) => one.compatible)
+      .every((one) => one.commandId !== null && one.state !== null),
+  ).toBe(true);
   const stored = await db
     .select()
     .from(runTable)

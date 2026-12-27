@@ -51,6 +51,17 @@ function sameMembers(actual: readonly string[], checked: readonly string[]): boo
   return have.length === saw.length && have.every((id, index) => id === saw[index]);
 }
 
+// A replay waits for the creator's post-commit queue loop to link every compatible target.
+async function settledRun(id: string) {
+  const deadline = Date.now() + 5_000;
+  for (;;) {
+    const run = await templateRun(id);
+    const pending = run?.targets.some((one) => one.compatible && one.commandId === null) ?? false;
+    if (!pending || Date.now() >= deadline) return run;
+    await new Promise((done) => setTimeout(done, 50));
+  }
+}
+
 export async function runTemplate(
   templateId: string,
   target: Target,
@@ -125,7 +136,7 @@ export async function runTemplate(
     return null;
   }
   if ('existing' in prepared && typeof prepared.existing === 'string') {
-    const run = await templateRun(prepared.existing);
+    const run = await settledRun(prepared.existing);
     return run ? { run, audit: null, template: null, target, created: false } : null;
   }
   const { body, targets, template } = prepared.data;
