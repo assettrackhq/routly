@@ -5,6 +5,7 @@ import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type UnitCommandRow, unitCommand } from '../../db/schema.js';
 import { askCommand, commandOutcome, driverMessageOutcome } from '../../infra/gateway.js';
+import { atomically, lockKey } from '../core/index.js';
 import { driverOwnsVehicle } from '../drivers/index.js';
 
 type Change = Partial<typeof unitCommand.$inferInsert>;
@@ -62,6 +63,29 @@ async function close(row: UnitCommandRow, change: Change): Promise<UnitCommandRo
   if (closed) return closed;
   const current = (await db.select().from(unitCommand).where(eq(unitCommand.id, row.id)))[0];
   return current ?? row;
+}
+
+/// Closes only the attempt the caller claimed. Returning it to waiting joins the per-unit lock with
+/// sends: one that read it as sent can never cancel it after this makes it an unnamed displacement.
+export async function finishAttempt(
+  row: UnitCommandRow,
+  sentAt: Date,
+  change: Change,
+): Promise<UnitCommandRow[]> {
+  return await atomically(async () => {
+    if (change.state === 'queued') await lockKey(`commands:${row.vehicleId}`);
+    return await db
+      .update(unitCommand)
+      .set(change)
+      .where(
+        and(
+          eq(unitCommand.id, row.id),
+          eq(unitCommand.state, 'sent'),
+          eq(unitCommand.sentAt, sentAt),
+        ),
+      )
+      .returning();
+  });
 }
 
 /// Sends a queued command when it is the next in line and returns the row as it stands after. One
@@ -122,13 +146,7 @@ export async function deliver(
           : retryOrFail(row, outcome.error);
   // Only the attempt this call claimed is closed: a sweep that took it back as stuck, or an
   // output switch that superseded it meanwhile, has the last word.
-  const [saved] = await db
-    .update(unitCommand)
-    .set(change)
-    .where(
-      and(eq(unitCommand.id, row.id), eq(unitCommand.state, 'sent'), eq(unitCommand.sentAt, now)),
-    )
-    .returning();
+  const [saved] = await finishAttempt(row, now, change);
   if (saved) return saved;
   const current = (await db.select().from(unitCommand).where(eq(unitCommand.id, row.id)))[0];
   return current ?? row;
