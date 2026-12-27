@@ -15,11 +15,12 @@ import {
 } from '@routly/contract';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { revokeKeysOf } from '../../access/apikey.js';
+import { revokeGrantsOf } from '../../access/oauthGrant.js';
 import { isRole } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { acrossOrgs } from '../../db/org.js';
-import { type ApiKey, organization, type User, user } from '../../db/schema.js';
+import { type ApiKey, type OAuthGrant, organization, type User, user } from '../../db/schema.js';
 import { writeAudit } from '../../infra/audit.js';
 import { newId } from '../../infra/id.js';
 import { putInTrash } from '../trash/index.js';
@@ -238,15 +239,15 @@ export async function setProfile(id: string, firstName: string, lastName: string
 }
 
 /**
- * The person goes to the trash and their keys are revoked first, so a restore brings them back
- * without those keys: they stay revoked. Sessions, password resets and push subscriptions go with
- * the person and do not come back; a restored person signs in again.
+ * The person goes to the trash and their keys and connected apps are ended first, so a restore
+ * brings them back without either: they stay ended. Sessions, password resets and push
+ * subscriptions go with the person and do not come back; a restored person signs in again.
  */
 const erasePerson = (
   id: string,
   by: { id: string | null; name: string },
   expected?: Pick<User, 'id' | 'signInVersion'>,
-): Promise<{ revoked: ApiKey[] } | 'missing' | 'last_owner' | 'stale'> =>
+): Promise<{ revoked: ApiKey[]; grants: OAuthGrant[] } | 'missing' | 'last_owner' | 'stale'> =>
   db.transaction(async (tx) => {
     const owners = await lockOwners();
     // Non-owners are not among the owner rows above; locking the target covers them too.
@@ -255,6 +256,7 @@ const erasePerson = (
     if (expected && found.signInVersion !== expected.signInVersion) return 'stale' as const;
     if (found.role === 'owner' && owners === 1) return 'last_owner' as const;
     const revoked = await revokeKeysOf(id);
+    const grants = await revokeGrantsOf(id);
     const { forgetTimeAlertPerson } = await import('../timeAlerts/index.js');
     for (const alertId of await forgetTimeAlertPerson(id, tx))
       await writeAudit(
@@ -268,13 +270,13 @@ const erasePerson = (
         tx,
       );
     await putInTrash('person', id, by);
-    return { revoked };
+    return { revoked, grants };
   });
 
 export const removePerson = async (
   id: string,
   by: { id: string | null; name: string } = { id: null, name: '' },
-): Promise<{ revoked: ApiKey[] } | 'missing' | 'last_owner'> => {
+): Promise<{ revoked: ApiKey[]; grants: OAuthGrant[] } | 'missing' | 'last_owner'> => {
   const removed = await erasePerson(id, by);
   // Only the self-deletion entry point below can return a credential mismatch.
   if (removed === 'stale') throw new Error('administrative removal requires no credential proof');
@@ -286,5 +288,5 @@ export const removeOwnPerson = (
   id: string,
   by: { id: string | null; name: string },
   expected: Pick<User, 'id' | 'signInVersion'>,
-): Promise<{ revoked: ApiKey[] } | 'missing' | 'last_owner' | 'stale'> =>
+): Promise<{ revoked: ApiKey[]; grants: OAuthGrant[] } | 'missing' | 'last_owner' | 'stale'> =>
   erasePerson(id, by, expected);

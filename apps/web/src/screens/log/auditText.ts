@@ -206,6 +206,7 @@ const WARNING = new Set([
   'media.release',
   'media.share',
   'media.share.revoke',
+  'oauth.allow',
   'oauth.revoke',
   'settings.write',
   'users.email',

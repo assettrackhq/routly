@@ -135,7 +135,6 @@ export async function saveAlert(
   /// A key cannot strip a person's driver selection by replacing an alert it cannot read it from.
   const storedPermission = before && requireDriverPermission(before, role);
   if (storedPermission) return storedPermission;
-  for (const one of draft.actions) if (one.kind === 'webhook' && one.url) await endpointOf(one.url);
   const outsideRefusal = (held: unknown, asked: unknown): Refusal | null => {
     if (!options?.agent) return null;
     const already = new Set(outsideOf(held));
@@ -146,6 +145,10 @@ export async function saveAlert(
       forbidden: true,
       outside: true,
     };
+  };
+  const holdEndpoints = async () => {
+    for (const one of draft.actions)
+      if (one.kind === 'webhook' && one.url) await endpointOf(one.url);
   };
   if (id && before) {
     let refusal: Refusal | undefined;
@@ -170,6 +173,7 @@ export async function saveAlert(
           refusal = outside;
           return;
         }
+        await holdEndpoints();
         const now = new Date();
         /// Switched on again, an alert listens from now: what came while it was off is not news.
         const held =
@@ -193,6 +197,7 @@ export async function saveAlert(
   }
   const outside = outsideRefusal([], draft.actions);
   if (outside) return outside;
+  await holdEndpoints();
   /// The engine names the alert's calculator `alert-<id>` and takes no capitals.
   const made = newLowerId();
   await db.insert(alert).values({ id: made, ...draft, createdBy: by.id, createdByName: by.name });

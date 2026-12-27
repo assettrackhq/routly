@@ -3,10 +3,11 @@
 
 /**
  * Invisible characters that render as nothing and can be dropped between the characters of a
- * credential to slip it past a pattern. Inside a match they go with the credential, so `redact`
- * hides the whole token rather than leaving it half-written.
+ * credential to slip it past a pattern: Unicode's Default_Ignorable_Code_Point covers format
+ * controls, variation selectors, fillers and tag characters. Inside a match they go with the
+ * credential, so `redact` hides the whole token rather than leaving it half-written.
  */
-const INVISIBLE = '\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff';
+const INVISIBLE = '\\p{Default_Ignorable_Code_Point}';
 
 /**
  * A Routly credential as it appears in text: an API key (`fsk_`), an OAuth access or refresh token
@@ -24,14 +25,17 @@ const INVISIBLE = '\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff';
 const INVISIBLE_ANY = `[${INVISIBLE}]*`;
 const PREFIX = `(f${INVISIBLE_ANY}s${INVISIBLE_ANY}(?:k|o${INVISIBLE_ANY}[arc]))`;
 const BODY = `(?:(?:${INVISIBLE_ANY})[A-Za-z0-9_-]){9,}${INVISIBLE_ANY}`;
-const SECRET_IN_TEXT = new RegExp(`${PREFIX}${INVISIBLE_ANY}_${INVISIBLE_ANY}${BODY}`, 'g');
-const ONLY_INVISIBLE = new RegExp(`[${INVISIBLE}]`, 'g');
+const SECRET_IN_TEXT = new RegExp(`${PREFIX}${INVISIBLE_ANY}_${BODY}`, 'gu');
+const ONLY_INVISIBLE = new RegExp(`[${INVISIBLE}]`, 'gu');
 
 export const redact = (text: string) =>
   text.replace(
     SECRET_IN_TEXT,
     (_match, prefix: string) => `${prefix.replace(ONLY_INVISIBLE, '')}_…`,
   );
+
+/** A name or label shown on a screen: characters no screen can show are dropped, a credential hidden. */
+export const displayText = (raw: string): string => redact(raw.replace(/[\p{Cc}\p{Cf}]/gu, ''));
 
 /** The same pass over a whole value: strings, keys, arrays, however deep, dates left as they are. */
 export function scrub<T>(value: T): T {

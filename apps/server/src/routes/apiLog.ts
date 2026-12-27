@@ -11,7 +11,7 @@ import { type RequestRow, writeRequests } from '../domain/settings/index.js';
 import { callerAddress } from '../infra/audit.js';
 import { countryOf } from '../infra/geoip.js';
 import { failed } from '../infra/log.js';
-import { redact } from '../infra/redact.js';
+import { displayText, redact } from '../infra/redact.js';
 import { SERVED } from '../mcp/handlers.js';
 import { REFUSED_MARK } from '../mcp/wire.js';
 import { state } from '../ports/index.js';
@@ -31,7 +31,7 @@ const clientText = (raw: string): string =>
 
 /// An owner name is a person's name, which may be in any script, and for an app's call the app's
 /// own client metadata; only characters no screen can show are dropped and a credential is hidden.
-const ownerText = (raw: string): string => redact(raw.replace(/[\p{Cc}\p{Cf}]/gu, ''));
+const ownerText = displayText;
 
 const CAPPED = new Set([
   'revoked',

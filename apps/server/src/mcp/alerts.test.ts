@@ -6,7 +6,9 @@ import { expect, it, onTestFinished } from 'vitest';
 
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
-const { alert, alertAction, alertFiring, audit, driver, vehicle } = await import('../db/schema.js');
+const { alert, alertAction, alertFiring, audit, driver, vehicle, webhookEndpoint } = await import(
+  '../db/schema.js'
+);
 const { getAlert, saveAlert } = await import('../domain/alerts/index.js');
 const { WRITES } = await import('./writes/index.js');
 const { READS } = await import('./tools/index.js');
@@ -380,9 +382,26 @@ it('refuses a key a webhook url the alert does not hold, and footage without sd.
     code: 'not_allowed',
     error: 'a key may not send to https://hooks.example.com/a',
   });
+  /// Both save paths refuse before a webhook endpoint and its secret are made: a refused
+  /// destination leaves no row behind.
+  const endpointRows = (url: string) =>
+    db.select().from(webhookEndpoint).where(eq(webhookEndpoint.url, url));
+  expect(await endpointRows('https://hooks.example.com/a')).toEqual([]);
+  const fresh = await run('save_alert', hook('https://hooks.example.com/new'));
+  expect(fresh.err).toMatchObject({ code: 'not_allowed' });
+  expect(await endpointRows('https://hooks.example.com/new')).toEqual([]);
 
   const made = await run('save_alert', { ...fatigue, name: 'Hooked' });
   const id = String(made.data.id);
+  const refusedUpdate = await run('save_alert', {
+    ...hook('https://hooks.example.com/b'),
+    alertId: id,
+  });
+  expect(refusedUpdate.err).toMatchObject({
+    code: 'not_allowed',
+    error: 'a key may not send to https://hooks.example.com/b',
+  });
+  expect(await endpointRows('https://hooks.example.com/b')).toEqual([]);
   await db
     .update(alert)
     .set({ actions: [{ kind: 'webhook', url: 'https://hooks.example.com/a' }] as never })
