@@ -175,7 +175,15 @@ binding takes no zoom cap, so a span narrower than `LIMITS.fitMinSpanDeg` is cen
 `FleetMap` draws the fleet as one GeoJSON circle layer, not as a component per unit: three hundred
 units as three hundred React views drops frames on a phone. A tap is answered by asking the map
 which features a box around the fingertip covers, because a dot is smaller than a finger.
-`TrackMap` draws a line and its ends. Both take data and callbacks and own no query.
+`TrackMap` draws a line and its ends, and a replay cursor dot when given one. Both take data and
+callbacks and own no query. Replay is a pure model in `src/trips/replay.ts`: a window is the
+reader's local day or a chosen trip with both ends included, and the cursor is an exact returned
+point or none — no coordinate is ever interpolated between points or across a gap. `useReplay.ts`
+runs the clock (play, pause, seek, speed, follow) and pauses when another screen covers it or the
+app goes to background, `replayMemory.ts` remembers unit, day, time and
+speed between visits without holding an old position, and the track reads belong to `useLoad` so
+leaving the screen, changing the day or signing out cancels them. `ReplayControls`, `ReplayPoints`
+and `ReplayCompare` show the same facts as text, VoiceOver labels and a shared multi-unit clock.
 
 ## 6. Numbers
 

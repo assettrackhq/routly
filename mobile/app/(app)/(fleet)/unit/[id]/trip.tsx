@@ -8,12 +8,18 @@ import { useLoad, useSend } from '@/api/hooks';
 import { useSession } from '@/api/session';
 import { feel } from '@/lib/feel';
 import { dayLabel, dayOf } from '@/lib/format';
+import { useReducedMotion } from '@/lib/motion';
 import { TrackMap } from '@/map';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { goTrack } from '@/navigation/routes';
 import { tripByBegin } from '@/trips/chronology';
+import { ReplayControls } from '@/trips/ReplayControls';
+import { ReplayPoints } from '@/trips/ReplayPoints';
+import { type ReplayWindow, windowOfTrip } from '@/trips/replay';
+import { recallReplay, rememberReplay, replayKey } from '@/trips/replayMemory';
 import { TripChronology } from '@/trips/TripChronology';
 import { type PurposeChoice, TripFacts } from '@/trips/TripFacts';
+import { useReplay } from '@/trips/useReplay';
 import { Busy, Empty, Frame, Group, Page, Refusal, Txt } from '@/ui';
 
 export default function TripScreen() {
@@ -22,7 +28,7 @@ export default function TripScreen() {
     begin?: string | string[];
     day?: string | string[];
   }>();
-  const { measurement: units, readerTimezone } = useSession();
+  const { measurement: units, readerTimezone, base, me } = useSession();
   const zone = readerTimezone ?? undefined;
   const id = params.id;
   const begin = typeof params.begin === 'string' ? params.begin : '';
@@ -100,6 +106,34 @@ export default function TripScreen() {
   };
   const points = track.pending ? [] : (track.data?.points ?? []);
   const heading = useMemo(() => (day ? `Trip · ${dayLabel(day, zone)}` : 'Trip'), [day, zone]);
+  const window = useMemo<ReplayWindow>(() => {
+    if (trip) return windowOfTrip(trip);
+    const at = Date.parse(begin);
+    return Number.isFinite(at) ? { from: at, to: at } : { from: 0, to: 0 };
+  }, [trip, begin]);
+  const tripKey = replayKey(base ?? '', me?.id, id, `trip:${begin}`);
+  const saved = recallReplay(tripKey);
+  const replay = useReplay(points, window, saved);
+  const reducedMotion = useReducedMotion();
+  const windowKey = `${window.from}:${window.to}`;
+  useEffect(() => {
+    if (!trip || replay.key !== windowKey) return;
+    rememberReplay(tripKey, {
+      day,
+      at: replay.clock.at,
+      speed: replay.clock.speed,
+      follow: replay.follow,
+    });
+  }, [
+    trip,
+    replay.key,
+    windowKey,
+    tripKey,
+    day,
+    replay.clock.at,
+    replay.clock.speed,
+    replay.follow,
+  ]);
 
   if (trips.loading && !savedPurpose) return <Busy label="Asking the install for the trip…" />;
   if (unavailable)
@@ -135,7 +169,13 @@ export default function TripScreen() {
         <Busy label="Asking for the route…" />
       ) : points.length > 0 ? (
         <Frame height={220}>
-          <TrackMap points={points} fitLabel="Fit this trip" />
+          <TrackMap
+            points={points}
+            cursor={replay.cursor}
+            follow={replay.follow}
+            reducedMotion={reducedMotion}
+            fitLabel="Fit this trip"
+          />
         </Frame>
       ) : (
         <Group title="Route">
@@ -144,6 +184,29 @@ export default function TripScreen() {
           </Empty>
         </Group>
       )}
+      <ReplayControls
+        window={window}
+        zone={zone}
+        units={units}
+        clock={replay.clock}
+        frames={replay.frames}
+        reading={replay.reading}
+        follow={replay.follow}
+        onToggle={replay.toggle}
+        onSeek={replay.seek}
+        onSpeed={replay.setSpeed}
+        onSkip={replay.skip}
+        onFollow={replay.setFollow}
+      />
+      {points.length > 0 ? (
+        <ReplayPoints
+          points={points}
+          window={window}
+          zone={zone}
+          units={units}
+          onSeek={replay.seek}
+        />
+      ) : null}
       {thread.error ? <Refusal inset>{thread.error}</Refusal> : null}
       {thread.data && !thread.pending ? (
         <TripChronology

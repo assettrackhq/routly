@@ -74,6 +74,7 @@ vi.mock('@/api/access', () => ({
   }),
 }));
 vi.mock('@/api/hooks', () => ({
+  useWatching: () => true,
   useLoad: (path: string, options?: Record<string, unknown>) => {
     probe.loads.push({ path, options });
     return probe.reads[path] ?? reading(null, { loading: true, pending: true });
@@ -97,9 +98,43 @@ vi.mock('@/navigation/RecordMissing', () => ({
   RecordMissing: ({ children }: Children) => <section>{children}</section>,
 }));
 vi.mock('@/lib/feel', () => ({ feel: { done: vi.fn(), refused: vi.fn() } }));
-vi.mock('@/theme', () => ({ GUTTER: 16 }));
+vi.mock('react-native', () => ({
+  AccessibilityInfo: {
+    isReduceMotionEnabled: () => Promise.resolve(false),
+    addEventListener: () => ({ remove: () => {} }),
+  },
+  Pressable: ({
+    children,
+    onPress,
+  }: {
+    children?: ReactNode | ((state: { pressed: boolean }) => ReactNode);
+    onPress?: () => void;
+  }) => (
+    <button type="button" onClick={onPress}>
+      {typeof children === 'function' ? children({ pressed: false }) : children}
+    </button>
+  ),
+  View: ({ children }: Children) => <div>{children}</div>,
+}));
+vi.mock('@/theme', () => ({
+  GUTTER: 16,
+  SPACE: { sm: 8, md: 12 },
+  RADIUS: { md: 12, pill: 999 },
+  TOUCH: 44,
+  useTheme: () => ({
+    c: {
+      accent: '#007aff',
+      accentForeground: '#ffffff',
+      subtle: '#eeeeee',
+      card: '#ffffff',
+      border: '#cccccc',
+    },
+  }),
+}));
 vi.mock('@/ui', () => ({
+  ask: vi.fn(),
   Busy: ({ label }: { label: string }) => <section>{label}</section>,
+  Card: ({ children }: Children) => <section>{children}</section>,
   Button: (props: { label: string; onPress: () => void; disabled?: boolean }) => {
     probe.buttons.push({ label: props.label, onPress: props.onPress });
     return (
@@ -135,11 +170,12 @@ vi.mock('@/ui', () => ({
   Page: ({ children }: Children) => <main>{children}</main>,
   Refusal: ({ children }: Children) => (children ? <aside>{children}</aside> : null),
   Segments: (props: {
+    label?: string;
     chosen: string;
     onChoose: (value: string) => void;
     choices: Array<{ value: string; label: string }>;
   }) => {
-    probe.purposes.push(props);
+    if (props.label !== 'Speed') probe.purposes.push(props);
     return <section>{props.choices.map((choice) => choice.label).join(' ')}</section>;
   },
   Txt: ({ children }: Children) => <span>{children}</span>,
