@@ -1,12 +1,14 @@
 // The handful of values an owner can change. Everything is one row in `setting`, so adding one
 // is a key and not a migration.
 import { type Brand, EVENT_TYPES, isZone, storedSettings } from '@routly/contract';
+import { OPENAI_CHALLENGE_MOST } from '@routly/contract/plain';
 import { eq, inArray } from 'drizzle-orm';
 import { can, type Role } from '../../access/rbac.js';
 import { env } from '../../config/env.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { event, setting } from '../../db/schema.js';
+import { deps } from '../../ports/index.js';
 import { brandFrom } from './brand.js';
 import { lockLiveOrganization } from './organization.js';
 
@@ -162,7 +164,9 @@ function sharingIn(asked: Settings['sharing']): Settings['sharing'] | { error: s
 }
 
 /** The one value a public caller may read; the rest of Settings stays behind the session. */
-export async function readOpenAiChallenge(): Promise<string> {
+export async function readOpenAiChallenge(): Promise<string | undefined> {
+  /// An install serving several organisations has no public default to choose without guessing.
+  if (!deps().org) return undefined;
   return (await readSettings()).openAiChallenge;
 }
 
@@ -199,7 +203,9 @@ export async function changeSettings(
   if (body.openAiChallenge !== undefined) {
     const checked = storedSettings.shape.openAiChallenge.safeParse(body.openAiChallenge);
     if (!checked.success)
-      return { error: 'a verification token is printable ASCII, at most 512 characters' };
+      return {
+        error: `a verification token is printable ASCII, at most ${OPENAI_CHALLENGE_MOST} characters`,
+      };
     writes.push(['openAiChallenge', checked.data]);
   }
   if (typeof body.retentionDays === 'number') {

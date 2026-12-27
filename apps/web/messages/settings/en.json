@@ -150,8 +150,8 @@
   "settings_field_letter_subject": "Subject",
   "settings_field_mailed": "Mailed",
   "settings_field_motion": "Motion",
-  "settings_field_openai_verification": "Verification token",
   "settings_field_only_from": "Only from",
+  "settings_field_openai_verification": "Verification token",
   "settings_field_palette": "Palette",
   "settings_field_plate_placeholder": "ABC 123",
   "settings_field_port": "Port",
@@ -317,7 +317,6 @@
   "settings_term_vehicle_taxi": "Taxi",
   "settings_term_vehicle_tractor": "Tractor",
   "settings_term_vehicle_tractor_police": "Police tractor",
-  "settings_text_openai_verification": "Paste the token OpenAI gives you when you submit an app to the directory. The server publishes it as plain text at /.well-known/openai-apps-challenge. Leave it empty when verification is finished; an empty setting answers 404.",
   "settings_text_audit_about": "About {ids}",
   "settings_text_audit_agent_read": "Asked {tool}",
   "settings_text_audit_agent_reads": "Agent reads",
@@ -828,5 +827,6 @@
   "settings_term_connected_app": "Connected app",
   "settings_text_audit_oauth_allow": "Chat app connected",
   "settings_text_audit_oauth_deny": "Chat app refused",
-  "settings_text_audit_oauth_revoke": "Chat app disconnected"
+  "settings_text_audit_oauth_revoke": "Chat app disconnected",
+  "settings_text_openai_verification": "Paste the token OpenAI gives you when submitting an app to the directory. The server publishes it as plain text at /.well-known/openai-apps-challenge. Publication requires a default organisation; a multi-organisation install without one returns 404. Leave the token empty when verification is finished; an empty value also answers 404."
 }

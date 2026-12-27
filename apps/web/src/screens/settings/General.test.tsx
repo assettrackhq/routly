@@ -44,7 +44,8 @@ describe('GeneralForm', () => {
     expect(html).toContain('ChatGPT verification');
     expect(html).toContain('Verification token');
     expect(html).toContain('/.well-known/openai-apps-challenge');
-    expect(html).toContain('empty setting answers 404');
+    expect(html).toContain('multi-organisation install without one returns 404');
+    expect(html).toContain('empty value also answers 404');
   });
 
   it('leaves the camera connection to the units', () => {

@@ -94,7 +94,7 @@ it('keeps no stale name in the public list', async () => {
       continue;
     }
     const res = await withKey(route);
-    /// An install without a configured challenge serves 404 instead of the installer.
+    /// An install without a configured challenge returns 404 instead of its token.
     if (route.path === '/.well-known/openai-apps-challenge') {
       if (res.status !== 404) guarded.push(`${listed} -> ${res.status}`);
     } else if (res.status >= 300) guarded.push(`${listed} -> ${res.status}`);
