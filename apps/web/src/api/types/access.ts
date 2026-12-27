@@ -17,6 +17,8 @@ export type {
   MintedInvite,
   OAuthAccess,
   OAuthConsentRequest,
+  OAuthGrantInfo,
+  OAuthGrants,
   OAuthRedirect,
   Passkey,
   PasskeyCreation,

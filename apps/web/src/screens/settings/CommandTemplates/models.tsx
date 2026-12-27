@@ -24,7 +24,7 @@ export function modelsOf(units: Device[], protocol: Question['protocol'], chosen
   const found = new Map(chosen.map((name) => [modelKey(name), { name, count: 0 }]));
   for (const unit of units) {
     const key = modelKey(unit.model);
-    if (!key || key.length > TEMPLATE_TITLE) continue;
+    if (!key || unit.model.trim().length > TEMPLATE_TITLE) continue;
     if ((unit.protocol ?? unit.expectedProtocol) !== protocol) continue;
     const one = found.get(key) ?? { name: unit.model.trim(), count: 0 };
     one.count += 1;

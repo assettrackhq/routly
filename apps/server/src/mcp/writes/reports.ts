@@ -7,14 +7,14 @@ import {
   updateReport,
 } from '../../domain/dashboards/index.js';
 import { installZone } from '../../domain/settings/index.js';
-import { actorOf, audited, type Caller } from '../caller.js';
+import { actorOf, audited, type Caller, isAgent } from '../caller.js';
 import { over, template } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
 import { idempotencyKey, once } from './shared.js';
 
 const NO_SUCH = 'List them first: ids come from `list_saved_reports`.';
-const roleOf = (caller: Caller): Role | undefined => (caller.key ? undefined : 'owner');
+const roleOf = (caller: Caller): Role | undefined => (isAgent(caller) ? undefined : 'owner');
 const DRIVER_ACCESS =
   'Driver-scoped questions need drivers.read and are not available to API keys.';
 

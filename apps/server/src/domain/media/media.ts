@@ -7,7 +7,7 @@ import { DAY_MS } from '../../config/time.js';
 import { changed, columns, db } from '../../db/client.js';
 import { event, type Media, media, shareLink, vehicle } from '../../db/schema.js';
 import { scopeIds, unitsOf } from '../fleet/index.js';
-import { putInTrash } from '../trash/index.js';
+import { putManyInTrash } from '../trash/index.js';
 import { storyFiles, storyKey, storyKind, storyStarts } from './stories.js';
 import './trash.js';
 
@@ -267,9 +267,11 @@ export async function dropMedia(
 ): Promise<Media[] | null> {
   const rows = await storyFiles(id);
   if (rows.length === 0) return null;
-  await db.transaction(async () => {
-    for (const row of rows) await putInTrash('media', row.id, by);
-  });
+  await putManyInTrash(
+    'media',
+    rows.map((row) => row.id),
+    by,
+  );
   return rows;
 }
 

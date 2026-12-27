@@ -1,6 +1,5 @@
-// The secrets behind an OAuth grant: short-lived single-use codes and opaque access and refresh
-// tokens, kept as SHA-256 only so a stolen database is not a stolen sign-in. A used code or an
-// already-rotated refresh token presented again ends the whole grant.
+// The secrets behind an OAuth grant: single-use codes and opaque access and refresh tokens, kept as
+// SHA-256 only so a stolen database is not a stolen sign-in; a used code or rotated token ends it.
 import { createHash, randomBytes } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
@@ -14,7 +13,8 @@ import {
   organization,
   user,
 } from '../db/schema.js';
-import { hashApiKey } from './apikey.js';
+import { organizationIsLive } from '../domain/settings/index.js';
+import { hashApiKey, PREFIX } from './apikey.js';
 import type { Role } from './rbac.js';
 
 /// Prefixes a secret scanner can find a pasted token by, and the server can tell an OAuth secret
@@ -81,7 +81,7 @@ export async function issueAuthorizationCode(input: {
       .from(oauthGrant)
       .where(and(eq(oauthGrant.id, input.grantId), isNull(oauthGrant.revokedAt)))
   )[0];
-  if (!grant) return { error: 'invalid_grant' };
+  if (!grant || !(await organizationIsLive())) return { error: 'invalid_grant' };
   const code = mintSecret(CODE_PREFIX);
   const expiresAt = new Date(Date.now() + limits.oauth.codeLife);
   await db.insert(oauthCode).values({
@@ -127,6 +127,7 @@ async function redeemLocked(hash: string, input: CodeExchange, now: Date): Promi
       .for('update')
   )[0];
   if (!grant) return { error: 'invalid_grant' };
+  if (!(await organizationIsLive())) return { error: 'invalid_grant' };
   /// A code is spent once. A second exchange is reuse, and the whole grant ends with it.
   if (code.usedAt) {
     await revokeLocked(grant, now);
@@ -197,6 +198,7 @@ async function rotateLocked(
       .for('update')
   )[0];
   if (!grant) return { error: 'invalid_grant' };
+  if (!(await organizationIsLive())) return { error: 'invalid_grant' };
   /// Already exchanged once: presenting it again is reuse, so the whole grant ends.
   if (token.rotatedAt) {
     await revokeLocked(grant, now);
@@ -239,9 +241,10 @@ export async function rotateRefreshToken(input: RefreshExchange): Promise<Refres
 
 /**
  * RFC 7009: ends the grant behind an access or refresh token. True when the token was found, even
- * when its grant was already dead; the route answers 200 either way.
+ * when its grant was already dead; the route answers 200 either way. A `clientId` names the app
+ * asking: only its own token ends its grant, others are left alone so the route cannot probe them.
  */
-export async function revokeOAuthToken(token: string): Promise<boolean> {
+export async function revokeOAuthToken(token: string, clientId?: string): Promise<boolean> {
   const hash = digest(token);
   const owner = (
     await acrossOrgs(() =>
@@ -267,7 +270,9 @@ export async function revokeOAuthToken(token: string): Promise<boolean> {
           .where(eq(oauthGrant.id, found.grantId))
           .for('update')
       )[0];
-      if (grant) await revokeLocked(grant, now);
+      if (grant && (clientId === undefined || grant.clientId === clientId)) {
+        await revokeLocked(grant, now);
+      }
     }),
   );
   return true;
@@ -283,11 +288,17 @@ export interface ResolvedOAuth {
 export type AccessRead =
   { resolved: ResolvedOAuth } | { unresolved: 'unknown' | 'revoked' | 'expired' };
 
+/** An OAuth bearer from the Authorization header, or null; a key (`fsk_`) belongs to the key reader. */
+export function readOAuthBearer(req: { header(name: string): string | undefined }): string | null {
+  const bearer = req.header('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  return bearer && !bearer.startsWith(PREFIX) ? bearer : null;
+}
+
 /**
  * The grant an access token opens, or why it opens none. Runs across organisations because a Bearer
- * reaches the server before any session names one; the token's own organisation is the grant's, the
- * person's role is read at each call, and both the person and the organisation must still be live.
- * `lastUsedAt` is stamped at most once per `limits.oauth.grantTouch`, so the one read stays a read.
+ * arrives before any session; the token's organisation is the grant's, the person's role is read at
+ * each call, and both the person and the organisation must still be live. `lastUsedAt` is stamped
+ * once per `limits.oauth.grantTouch`, so the one read stays a read.
  */
 export async function resolveOAuthAccess(token: string | null): Promise<AccessRead | null> {
   if (!token) return null;

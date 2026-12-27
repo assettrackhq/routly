@@ -1,5 +1,5 @@
 // The console end to end: a real server on a demo fleet, driven through a real browser. Run with
-// `pnpm --filter @routly/web e2e`; CI runs it in the `e2e` job.
+// `pnpm --filter @routly/web e2e`; CI splits the two stands across runners.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
@@ -16,7 +16,8 @@ const port = Number(
 process.env.E2E_PORT = String(port);
 const ci = Boolean(process.env.CI);
 // Baselines are the CI runner's rendering, which another machine does not reproduce to the pixel.
-const screens = ci || Boolean(process.env.E2E_SCREENS);
+const suite = process.env.E2E_SUITE;
+const screens = suite === 'screens' || (!suite && (ci || Boolean(process.env.E2E_SCREENS)));
 const demoUrl = `http://localhost:${port + 1}`;
 const demoDir = 'node_modules/.cache/demo-console';
 const reportEvidence = Boolean(process.env.FS_REPORT_SCHEDULE_EVIDENCE);
@@ -97,18 +98,24 @@ export default defineConfig({
           reuseExistingServer: false,
         }))
       : []),
-    {
-      command: reportEvidence
-        ? `pnpm exec vite --mode report-schedule --port ${port} --strictPort`
-        : 'sh e2e/stand.sh',
-      // The production stand answers health itself; Vite proves its real API through the proxy.
-      url: reportEvidence ? `http://localhost:${port}/v1/brand` : `http://localhost:${port}/health`,
-      timeout: 180_000,
-      reuseExistingServer: false,
-      gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
-      stdout: 'ignore',
-      stderr: 'pipe',
-    },
+    ...(suite === 'screens'
+      ? []
+      : [
+          {
+            command: reportEvidence
+              ? `pnpm exec vite --mode report-schedule --port ${port} --strictPort`
+              : 'sh e2e/stand.sh',
+            // The production stand answers health itself; Vite proves its real API through the proxy.
+            url: reportEvidence
+              ? `http://localhost:${port}/v1/brand`
+              : `http://localhost:${port}/health`,
+            timeout: 180_000,
+            reuseExistingServer: false,
+            gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5000 },
+            stdout: 'ignore' as const,
+            stderr: 'pipe' as const,
+          },
+        ]),
     ...(reportEvidence
       ? [
           {

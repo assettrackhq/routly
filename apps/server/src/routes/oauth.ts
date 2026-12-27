@@ -1,6 +1,6 @@
 // The browser's half of OAuth: a signed-in person is shown what an app asks for at the consent
 // page, then the app is sent back with a code or the refusal. The code is exchanged at the token
-// endpoint, which is a later route; nothing here hands out an access token.
+// endpoint in oauthToken.ts, which is the app's own call and reads no session.
 import { OAUTH_REQUEST_PARAMS, type OAuthAccess, oauthConsentDecision } from '@routly/contract';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
@@ -95,6 +95,7 @@ oauth.post('/consent', signedIn, async (c) => {
   if (outcome.state === 'over-access') {
     return c.json({ error: 'the app did not ask to change anything' }, 409);
   }
-  if (outcome.state === 'over-limit') return c.json({ error: outcome.error }, 409);
+  if (outcome.state === 'over-limit' || outcome.state === 'unavailable')
+    return c.json({ error: outcome.error }, 409);
   return c.json({ redirect: outcome.redirect });
 });

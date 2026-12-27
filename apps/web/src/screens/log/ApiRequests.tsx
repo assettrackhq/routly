@@ -51,7 +51,13 @@ export function ApiRequests() {
       <FindBar
         placeholder={m.settings_field_api_requests_filter()}
         chips={[
-          ...chip('key', (id) => keys?.keys.find((k) => k.id === id)?.name ?? id),
+          ...chip(
+            'key',
+            (id) =>
+              keys?.keys.find((k) => k.id === id)?.name ||
+              data?.entries.find((entry) => entry.keyId === id)?.keyName ||
+              id,
+          ),
           ...chip('result', resultLabel),
           ...chip('period', (v) => periodLabel(Number(v))),
         ]}

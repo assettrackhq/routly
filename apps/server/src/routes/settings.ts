@@ -31,8 +31,12 @@ settings.get('/', signedIn, async (c) =>
 );
 
 settings.delete('/organization', may('organization.delete'), async (c) => {
+  const me = c.get('user');
   const { name } = await bodyOf<{ name: string }>(c);
-  const done = await softDeleteOrganization(name);
+  const done = await softDeleteOrganization(name, {
+    id: me?.id ?? null,
+    name: me?.name ?? '',
+  });
   if ('error' in done) {
     if (done.units !== undefined) return c.json({ error: done.error, units: done.units }, 409);
     return c.json({ error: done.error }, 400);

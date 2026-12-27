@@ -3,7 +3,7 @@ import type { EventReview } from '../../domain/core/index.js';
 import { atomically, keepToolCall, lockKey, recallToolCall } from '../../domain/core/index.js';
 import { sortedJson } from '../../domain/dashboards/index.js';
 import { reviewEvent } from '../../domain/events/index.js';
-import { actorOf, audited, type Caller } from '../caller.js';
+import { actorOf, agentId, audited, type Caller } from '../caller.js';
 import { type Answer, fail, ok } from '../wire.js';
 
 /// A link on a configured origin, or the path on its own with a hint naming what is unset: an MCP
@@ -24,7 +24,8 @@ export type Kept = (data: Record<string, unknown>) => Record<string, unknown>;
 /**
  * The write, once. An agent that loses a reply retries, and a retry must not pull a second clip or
  * make a second link: the first answer is kept under the caller's `idempotencyKey` and handed back.
- * The key is scoped to the tool and the key that called it, because two keys may use the same word.
+ * The key is scoped to the tool and the agent that called it (an API key or a connected app's
+ * grant), because two of them may use the same word.
  *
  * A refusal is not kept — the caller is expected to fix the call and send it again under the same
  * key. The lookup, the write and the receipt are one transaction, so a write is never left without
@@ -50,7 +51,7 @@ async function onceIn(
   const key = typeof input.idempotencyKey === 'string' ? input.idempotencyKey.trim() : '';
   if (key === '') return run();
 
-  const id = `${tool}:${caller.key?.id ?? 'local'}:${key}`;
+  const id = `${tool}:${agentId(caller)}:${key}`;
   /// A rehearsal is the same call: one sent with `dryRun` after the real one replays its answer.
   const shape = sortedJson(
     Object.fromEntries(

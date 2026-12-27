@@ -166,6 +166,7 @@ export type ConsentOutcome =
   | { state: 'missing' }
   | { state: 'over-access' }
   | { state: 'over-limit'; error: string }
+  | { state: 'unavailable'; error: string }
   | { state: 'denied'; redirect: string }
   | { state: 'allowed'; redirect: string; grantId: string };
 
@@ -235,7 +236,10 @@ export async function answerConsent(
         access: chosen,
       },
     );
-    if ('error' in made) return { state: 'over-limit', error: made.error };
+    if ('error' in made)
+      return made.error === 'organization is already deleted'
+        ? { state: 'unavailable', error: made.error }
+        : { state: 'over-limit', error: made.error };
     const code = await issueAuthorizationCode({
       grantId: made.grant.id,
       redirectUri: row.redirectUri,

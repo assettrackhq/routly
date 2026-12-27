@@ -7,8 +7,15 @@ const { layout, trash, user, vehicle, event } = await import('../../db/schema.js
 const { limits } = await import('../../config/limits.js');
 const { DAY_MS } = await import('../../config/time.js');
 const { serially, unitLane, waitingKeys } = await import('../../adapters/engine/index.js');
-const { dropFromTrash, purgeTrash, putInTrash, registerTrashKind, restoreFromTrash, trashPage } =
-  await import('./index.js');
+const {
+  dropFromTrash,
+  purgeTrash,
+  putInTrash,
+  putManyInTrash,
+  registerTrashKind,
+  restoreFromTrash,
+  trashPage,
+} = await import('./index.js');
 
 const USER = 'trash-user';
 const by = { id: 'trash-user', name: 'Kim' };
@@ -85,6 +92,26 @@ it('runs an optimistic check against the locked row and keeps it when the check 
   expect((await db.select().from(layout).where(eq(layout.id, 'l-checked')))[0]?.name).toBe(
     'A newer version',
   );
+  expect((await trashPage()).items).toEqual([]);
+});
+
+it('rolls back earlier batches when a later locked row fails its check', async () => {
+  await aLayout('batch-a', 'First');
+  await aLayout('batch-b', 'Second');
+  const ingest = limits.ingest as { rowsPerInsert: number };
+  const was = ingest.rowsPerInsert;
+  ingest.rowsPerInsert = 1;
+  try {
+    await expect(
+      putManyInTrash('layout', ['batch-b', 'batch-a'], by, (row) => {
+        if (row.id === 'batch-b') throw new Error('stale revision');
+      }),
+    ).rejects.toThrow('stale revision');
+  } finally {
+    ingest.rowsPerInsert = was;
+  }
+  expect(await db.$count(layout, eq(layout.id, 'batch-a'))).toBe(1);
+  expect(await db.$count(layout, eq(layout.id, 'batch-b'))).toBe(1);
   expect((await trashPage()).items).toEqual([]);
 });
 

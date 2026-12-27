@@ -9,7 +9,7 @@ import { newId } from '../../infra/id.js';
 import { media as storage } from '../../ports/index.js';
 import { atomically, lockKey } from '../core/index.js';
 import { storedEvent } from '../events/index.js';
-import { putInTrash } from '../trash/index.js';
+import { putManyInTrash } from '../trash/index.js';
 import { fixAt } from './fixAt.js';
 import './trash.js';
 
@@ -111,14 +111,12 @@ export async function discardRecording(
     .update(recording)
     .set({ discarded: true, endedAt: row.endedAt ?? new Date() })
     .where(eq(recording.id, row.id));
-  const clips = await db
-    .select({ id: media.id, storageKey: media.storageKey })
-    .from(media)
-    .where(eq(media.recordingId, row.id));
-  // note: a story's parts are separate items in the trash, restored one by one; grouping them needs a story-level kind.
-  for (const clip of clips) {
-    await putInTrash('media', clip.id, by);
-  }
+  const clips = await db.select({ id: media.id }).from(media).where(eq(media.recordingId, row.id));
+  await putManyInTrash(
+    'media',
+    clips.map((clip) => clip.id),
+    by,
+  );
   return clips.length;
 }
 

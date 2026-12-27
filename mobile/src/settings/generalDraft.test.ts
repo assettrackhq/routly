@@ -227,14 +227,74 @@ describe('trip patch, clearing and provenance', () => {
 describe('accepted server answer', () => {
   it('consumes the exact vehicle row answer and leaves unrelated unit data intact', () => {
     const unit = makeUnit();
-    const answer = { ...rowOf(unit), name: 'Server name', plate: 'SERVER', icon: 'truck' as const };
-    const next = applyUnitAnswer(unit, answer, { movingKmh: 7 });
+    const answer = {
+      ...rowOf(unit),
+      name: 'Server name',
+      plate: 'SERVER',
+      icon: 'truck' as const,
+      cameraChannels: null,
+      position: { ...rowOf(unit).position, latitude: 0 },
+    };
+    const next = applyUnitAnswer(unit, answer, { name: 'Server name', trip: { movingKmh: 7 } });
     expect(next.name).toBe('Server name');
-    expect(next.plate).toBe('SERVER');
-    expect(next.icon).toBe('truck');
+    expect(next.plate).toBe(unit.plate);
+    expect(next.icon).toBe(unit.icon);
+    expect(next.position).toEqual(unit.position);
+    expect(next.cameraChannels).toBe(unit.cameraChannels);
     expect(next.status).toBe(unit.status);
     expect(next.trip.settings.movingKmh).toBe(7);
     expect(next.trip.own).toContain('movingKmh');
+  });
+
+  it('removes camera channels when an accepted protocol change makes a unit a tracker', () => {
+    const unit = makeUnit();
+    unit.protocol = 'jt808';
+    unit.expectedProtocol = 'jt808';
+    unit.cameraChannels = 2;
+    unit.channels = [
+      { name: 'Channel 1', on: true },
+      { name: 'Channel 2', on: true },
+    ];
+    const answer = {
+      ...rowOf(unit),
+      protocol: 'n9m' as const,
+      expectedProtocol: 'n9m' as const,
+      ident: 'DERIVED-DEVICE',
+      cameraChannels: null,
+      channels: [],
+    };
+    const next = applyUnitAnswer(unit, answer, { protocol: 'n9m' });
+    expect(next.expectedProtocol).toBe('n9m');
+    expect(next.protocol).toBe('jt808');
+    expect(next.ident).toBe('DERIVED-DEVICE');
+    expect(next.cameraChannels).toBeNull();
+    expect(next.channels).toEqual([]);
+    expect(settingsDirty(next, generalDraft(next), tripDraft(next))).toBe(false);
+  });
+
+  it('accepts generated camera channels when a protocol change makes a tracker a camera', () => {
+    const unit = makeUnit();
+    unit.protocol = 'n9m';
+    unit.expectedProtocol = 'n9m';
+    unit.cameraChannels = null;
+    unit.channels = [];
+    const channels = [
+      { name: 'Channel 1', on: true },
+      { name: 'Channel 2', on: false },
+    ];
+    const answer = {
+      ...rowOf(unit),
+      protocol: 'n9m' as const,
+      expectedProtocol: 'jt808' as const,
+      cameraChannels: 2,
+      channels,
+    };
+    const next = applyUnitAnswer(unit, answer, { protocol: 'jt808' });
+    expect(next.expectedProtocol).toBe('jt808');
+    expect(next.protocol).toBe('n9m');
+    expect(next.cameraChannels).toBe(2);
+    expect(next.channels).toEqual(channels);
+    expect(next.channels).not.toBe(unit.channels);
   });
 
   it('blanks accepted clears immediately without counting them as unsaved changes', () => {
@@ -242,7 +302,7 @@ describe('accepted server answer', () => {
     unit.trip.settings.movingKmh = 9;
     unit.trip.own = ['detection', 'movingKmh'];
     const patch = { detection: null, movingKmh: null };
-    const next = applyUnitAnswer(unit, rowOf(unit), patch);
+    const next = applyUnitAnswer(unit, rowOf(unit), { trip: patch });
     const draft = tripDraftAfterPatch(next, patch);
     expect(draft.detection).toBeNull();
     expect(draft.values.movingKmh).toBe('');
@@ -272,7 +332,7 @@ describe('accepted server answer', () => {
     const unit = makeUnit();
     unit.trip.settings.movingKmh = 9;
     const patch = { movingKmh: null };
-    const next = applyUnitAnswer(unit, rowOf(unit), patch);
+    const next = applyUnitAnswer(unit, rowOf(unit), { trip: patch });
     const held = tripDraftAfterPatch(next, patch);
     held.values.gapMinutes = '45';
     const fresh: Unit = {
@@ -289,7 +349,7 @@ describe('accepted server answer', () => {
     unit.trip.settings.movingKmh = 9;
     unit.trip.own = ['movingKmh'];
     const patch = { movingKmh: null };
-    const cleared = applyUnitAnswer(unit, rowOf(unit), patch);
+    const cleared = applyUnitAnswer(unit, rowOf(unit), { trip: patch });
     const pending = new Set<keyof TripSettings>(['movingKmh']);
     const draft = tripDraftAfterPatch(cleared, patch, pending);
     expect(draft.values.movingKmh).toBe('');
@@ -302,7 +362,7 @@ describe('accepted server answer', () => {
       error: null,
     });
 
-    const accepted = applyUnitAnswer(cleared, rowOf(cleared), { movingKmh: 9 });
+    const accepted = applyUnitAnswer(cleared, rowOf(cleared), { trip: { movingKmh: 9 } });
     expect(accepted.trip.settings.movingKmh).toBe(9);
     expect(accepted.trip.own).toContain('movingKmh');
     const afterAnswer = tripDraftAfterPatch(accepted, { movingKmh: 9 }, pending);
@@ -318,7 +378,7 @@ describe('accepted server answer', () => {
     unit.trip.settings.movingKmh = 9;
     unit.trip.own = ['movingKmh'];
     const patch = { movingKmh: null };
-    const cleared = applyUnitAnswer(unit, rowOf(unit), patch);
+    const cleared = applyUnitAnswer(unit, rowOf(unit), { trip: patch });
     const pending = new Set<keyof TripSettings>(['movingKmh']);
     const draft = tripDraftAfterPatch(cleared, patch, pending);
     draft.values.movingKmh = '9';
@@ -340,7 +400,7 @@ describe('accepted server answer', () => {
     unit.trip.settings.detection = 'speed';
     unit.trip.own = ['detection'];
     const patch = { detection: null };
-    const cleared = applyUnitAnswer(unit, rowOf(unit), patch);
+    const cleared = applyUnitAnswer(unit, rowOf(unit), { trip: patch });
     const pending = new Set<keyof TripSettings>(['detection']);
     const held = tripDraftAfterPatch(cleared, patch, pending);
     expect(held.detection).toBeNull();
@@ -374,7 +434,7 @@ describe('accepted server answer', () => {
     unit.trip.settings.movingKmh = 9;
     unit.trip.own = ['movingKmh'];
     const patch = { movingKmh: null };
-    const cleared = applyUnitAnswer(unit, rowOf(unit), patch);
+    const cleared = applyUnitAnswer(unit, rowOf(unit), { trip: patch });
     const pending = new Set<keyof TripSettings>(['movingKmh']);
     const held = tripDraftAfterPatch(cleared, patch, pending);
     held.values.movingKmh = '9';
@@ -396,7 +456,7 @@ describe('accepted server answer', () => {
       error: null,
     });
 
-    const accepted = applyUnitAnswer(fresh, rowOf(fresh), { movingKmh: 9 });
+    const accepted = applyUnitAnswer(fresh, rowOf(fresh), { trip: { movingKmh: 9 } });
     remaining.delete('movingKmh');
     expect(remaining.size).toBe(0);
     const afterAnswer = tripDraftAfterPatch(accepted, { movingKmh: 9 }, remaining);
@@ -414,7 +474,7 @@ describe('accepted server answer', () => {
     unit.trip.settings.detection = 'ignition';
     unit.trip.own = ['detection'];
     const patch = { detection: null };
-    const cleared = applyUnitAnswer(unit, rowOf(unit), patch);
+    const cleared = applyUnitAnswer(unit, rowOf(unit), { trip: patch });
     const pending = new Set<keyof TripSettings>(['detection']);
     const held = tripDraftAfterPatch(cleared, patch, pending);
     held.detection = 'speed';
@@ -436,7 +496,7 @@ describe('accepted server answer', () => {
       error: null,
     });
 
-    const accepted = applyUnitAnswer(fresh, rowOf(fresh), { detection: 'speed' });
+    const accepted = applyUnitAnswer(fresh, rowOf(fresh), { trip: { detection: 'speed' } });
     remaining.delete('detection');
     expect(remaining.size).toBe(0);
     const afterAnswer = tripDraftAfterPatch(accepted, { detection: 'speed' }, remaining);
@@ -455,7 +515,7 @@ describe('accepted server answer', () => {
     unit.trip.settings.gapMinutes = 45;
     unit.trip.own = ['movingKmh'];
     const patch = { movingKmh: null, gapMinutes: null };
-    const cleared = applyUnitAnswer(unit, rowOf(unit), patch);
+    const cleared = applyUnitAnswer(unit, rowOf(unit), { trip: patch });
     const pending = new Set<keyof TripSettings>(['movingKmh', 'gapMinutes']);
     const held = tripDraftAfterPatch(cleared, patch, pending);
     held.values.movingKmh = '9';
@@ -484,7 +544,7 @@ describe('accepted server answer', () => {
     unit.trip.settings.movingKmh = 9;
     unit.trip.own = ['movingKmh'];
     const patch = { movingKmh: null };
-    const cleared = applyUnitAnswer(unit, rowOf(unit), patch);
+    const cleared = applyUnitAnswer(unit, rowOf(unit), { trip: patch });
     const pending = new Set<keyof TripSettings>(['movingKmh']);
     const held = tripDraftAfterPatch(cleared, patch, pending);
     held.values.movingKmh = '9';
@@ -510,7 +570,7 @@ describe('accepted server answer', () => {
     unit.trip.settings.movingKmh = 9;
     unit.trip.own = ['movingKmh'];
     const patch = { movingKmh: null };
-    const cleared = applyUnitAnswer(unit, rowOf(unit), patch);
+    const cleared = applyUnitAnswer(unit, rowOf(unit), { trip: patch });
     const pending = new Set<keyof TripSettings>(['movingKmh']);
     const held = tripDraftAfterPatch(cleared, patch, pending);
     const fresh: Unit = {
@@ -526,9 +586,71 @@ describe('accepted server answer', () => {
     expect(settingsDirty(fresh, generalDraft(fresh), merged)).toBe(false);
   });
 
+  it('drops a pending numeric clear when the fresh unit carries a newer own override', () => {
+    const unit = makeUnit();
+    unit.trip.settings.movingKmh = 9;
+    unit.trip.own = ['movingKmh'];
+    const patch = { movingKmh: null };
+    const cleared = applyUnitAnswer(unit, rowOf(unit), { trip: patch });
+    const pending = new Set<keyof TripSettings>(['movingKmh']);
+    const held = tripDraftAfterPatch(cleared, patch, pending);
+    held.values.movingKmh = '9';
+    const fresh: Unit = {
+      ...unit,
+      trip: {
+        ...unit.trip,
+        settings: { ...unit.trip.settings, movingKmh: 11 },
+        own: ['movingKmh'],
+      },
+    };
+    const remaining = pendingAfterRead(pending, held, fresh);
+    expect(remaining.has('movingKmh')).toBe(false);
+    const merged = mergeTripDraft(cleared, held, fresh, pending);
+    expect(merged.values.movingKmh).toBe('9');
+    merged.values.movingKmh = '';
+    expect(settingsDirty(fresh, generalDraft(fresh), merged, remaining)).toBe(true);
+    expect(unitPatchBody(fresh, generalDraft(fresh), merged, remaining)).toEqual({
+      body: { trip: { movingKmh: null } },
+      error: null,
+    });
+  });
+
+  it('drops a pending detection clear when the fresh unit carries a newer own override', () => {
+    const unit = makeUnit();
+    unit.trip.settings.detection = 'ignition';
+    unit.trip.own = ['detection'];
+    const patch = { detection: null };
+    const cleared = applyUnitAnswer(unit, rowOf(unit), { trip: patch });
+    const pending = new Set<keyof TripSettings>(['detection']);
+    const held = tripDraftAfterPatch(cleared, patch, pending);
+    held.detection = 'ignition';
+    const fresh: Unit = {
+      ...unit,
+      trip: {
+        ...unit.trip,
+        settings: { ...unit.trip.settings, detection: 'speed' },
+        own: ['detection'],
+      },
+    };
+    const remaining = pendingAfterRead(pending, held, fresh);
+    expect(remaining.has('detection')).toBe(false);
+    const merged = mergeTripDraft(cleared, held, fresh, pending);
+    expect(merged.detection).toBe('ignition');
+    merged.detection = null;
+    expect(settingsDirty(fresh, generalDraft(fresh), merged, remaining)).toBe(true);
+    expect(unitPatchBody(fresh, generalDraft(fresh), merged, remaining)).toEqual({
+      body: { trip: { detection: null } },
+      error: null,
+    });
+  });
+
   it('keeps a dirty general field and accepted server values from the fresh read', () => {
     const unit = makeUnit();
-    const previous = applyUnitAnswer(unit, { ...rowOf(unit), name: 'Accepted name' }, {});
+    const previous = applyUnitAnswer(
+      unit,
+      { ...rowOf(unit), name: 'Accepted name' },
+      { name: 'Accepted name' },
+    );
     const held = { ...generalDraft(previous), plate: 'Dirty plate' };
     const fresh: Unit = {
       ...previous,

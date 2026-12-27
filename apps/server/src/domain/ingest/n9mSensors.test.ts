@@ -161,6 +161,24 @@ const readingOf = async (id: string, key: string) =>
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => vi.useRealTimers());
 
+it('compares the last qualifying ignition from each source before the cutoff', async () => {
+  const ident = 'n9m-source-order';
+  const key = 'engine.ignition.status';
+  await n9m(ident);
+  await send(
+    {
+      positions: [position(ident, 10, { [key]: true }), position(ident, 30, { [key]: true })],
+      events: [alarm(ident, 20, { [key]: false }), alarm(ident, 25, { 'video.loss.alarm': true })],
+    },
+    30,
+  );
+  const ignition = async (second: number) =>
+    (await lastNamedCarried(ident, [key], at(second))).get(key);
+  expect(await ignition(20)).toBe(true);
+  expect(await ignition(30)).toBe(false);
+  expect(await ignition(31)).toBe(true);
+});
+
 it('replays the evidence of a positionless GPS alarm without inventing its other fields', async () => {
   await n9m('n9m-event');
   await send({ positions: [position('n9m-event', 10)] }, 10);

@@ -10,9 +10,13 @@ import type { Vars } from './kit.js';
 
 const { deps } = await import('../ports/index.js');
 const { db } = await import('../db/client.js');
-const { audit, oauthClient, oauthGrant, oauthPending, user } = await import('../db/schema.js');
+const { audit, oauthClient, oauthCode, oauthGrant, oauthPending, oauthToken, user } = await import(
+  '../db/schema.js'
+);
 const { hashPassword } = await import('../auth/password.js');
-const { pkceChallenge, redeemAuthorizationCode } = await import('../access/oauthToken.js');
+const { pkceChallenge, redeemAuthorizationCode, resolveOAuthAccess } = await import(
+  '../access/oauthToken.js'
+);
 const { limits } = await import('../config/limits.js');
 const { buildApp } = await import('../app.js');
 const { hashApiKey } = await import('../access/apikey.js');
@@ -462,4 +466,318 @@ it('keeps the SHA-256 of the pending id, not the id itself', async () => {
   expect(stored).toHaveLength(1);
   expect(stored[0]?.hash).toBe(createHash('sha256').update(asked.pending).digest('hex'));
   expect(JSON.stringify(stored)).not.toContain(asked.pending);
+});
+
+/// The app's own call: no cookie, a form body, and the client naming itself with the metadata URL
+/// it was identified by at authorization.
+const TOKEN_FORM = 'application/x-www-form-urlencoded';
+
+const formRequest = (path: string, fields: Record<string, string>) =>
+  app.request(path, {
+    method: 'POST',
+    headers: { ...LOCAL, 'content-type': TOKEN_FORM },
+    body: new URLSearchParams(fields).toString(),
+  });
+
+const drop = (fields: Record<string, string | undefined>): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(fields)) if (value !== undefined) out[key] = value;
+  return out;
+};
+
+/// A connected app's code, through the real consent flow: what the token endpoint is handed.
+async function connectedCode(
+  me: { id: string; cookie: string },
+  options: { scope?: string; access?: 'read' | 'write' } = {},
+): Promise<string> {
+  const asked = (await (
+    await ask({ scope: options.scope ?? 'read offline_access' }, me.cookie)
+  ).json()) as { pending: string };
+  const decided = await answer(
+    { pending: asked.pending, decision: 'allow', access: options.access },
+    me.cookie,
+  );
+  expect(decided.status).toBe(200);
+  const { redirect } = (await decided.json()) as { redirect: string };
+  return new URL(redirect).searchParams.get('code') ?? '';
+}
+
+const exchange = (code: string, overrides: Record<string, string | undefined> = {}) =>
+  formRequest(
+    '/v1/oauth/token',
+    drop({
+      grant_type: 'authorization_code',
+      client_id: CLIENT_ID,
+      code,
+      redirect_uri: REDIRECT,
+      code_verifier: VERIFIER,
+      resource: RESOURCE,
+      ...overrides,
+    }),
+  );
+
+const refreshWith = (refreshToken: string, overrides: Record<string, string | undefined> = {}) =>
+  formRequest(
+    '/v1/oauth/token',
+    drop({
+      grant_type: 'refresh_token',
+      client_id: CLIENT_ID,
+      refresh_token: refreshToken,
+      resource: RESOURCE,
+      ...overrides,
+    }),
+  );
+
+interface TokenPair {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  refresh_token: string;
+  scope: string;
+}
+
+it('exchanges a code for a token pair, rotates the refresh token, and ends the grant on reuse', async () => {
+  const me = await signedIn();
+  const first = await exchange(await connectedCode(me));
+  expect(first.status).toBe(200);
+  expect(first.headers.get('cache-control')).toBe('no-store');
+  expect(first.headers.get('pragma')).toBe('no-cache');
+  const pair = (await first.json()) as TokenPair;
+  expect(pair.token_type).toBe('Bearer');
+  expect(pair.expires_in).toBe(Math.round(limits.oauth.accessLife / 1000));
+  expect(pair.scope).toBe('read offline_access');
+  expect(pair.access_token.startsWith('fsoa_')).toBe(true);
+  expect(pair.refresh_token.startsWith('fsor_')).toBe(true);
+
+  /// Only the SHA-256 of each token is kept: the pair itself is nowhere in the rows.
+  const stored = await db.select().from(oauthToken);
+  expect(stored.length).toBeGreaterThan(0);
+  expect(JSON.stringify(stored)).not.toContain(pair.access_token);
+  expect(JSON.stringify(stored)).not.toContain(pair.refresh_token);
+  expect(stored.map((row) => row.hash)).toContain(hashApiKey(pair.access_token));
+  expect(stored.map((row) => row.hash)).toContain(hashApiKey(pair.refresh_token));
+
+  const opened = await resolveOAuthAccess(pair.access_token);
+  expect(opened).toMatchObject({ resolved: { user: { id: me.id } } });
+
+  /// Rotation hands out a fresh pair; the old refresh token stops working at once.
+  const rotated = await refreshWith(pair.refresh_token);
+  expect(rotated.status).toBe(200);
+  const next = (await rotated.json()) as TokenPair;
+  expect(next.access_token).not.toBe(pair.access_token);
+  expect(next.refresh_token).not.toBe(pair.refresh_token);
+  expect(next.scope).toBe('read offline_access');
+
+  /// Presenting the old refresh token again is reuse, and ends the whole grant, new pair included.
+  const reused = await refreshWith(pair.refresh_token);
+  expect(reused.status).toBe(400);
+  expect(await reused.json()).toMatchObject({
+    error: 'invalid_grant',
+    error_description: expect.any(String),
+  });
+  expect(await resolveOAuthAccess(next.access_token)).toEqual({ unresolved: 'revoked' });
+  const after = await refreshWith(next.refresh_token);
+  expect(after.status).toBe(400);
+  expect(await after.json()).toMatchObject({ error: 'invalid_grant' });
+});
+
+it('echoes a read-and-change grant and requires the resource on refresh, without spending the token', async () => {
+  const me = await signedIn();
+  const code = await connectedCode(me, { scope: 'write offline_access', access: 'write' });
+  const res = await exchange(code);
+  expect(res.status).toBe(200);
+  const pair = (await res.json()) as TokenPair;
+  /// A grant that may change things also reads them: every changing tool can read, and read tools
+  /// declare the `read` scope, so the token carries both.
+  expect(pair.scope).toBe('read write offline_access');
+  expect(await resolveOAuthAccess(pair.access_token)).toMatchObject({
+    resolved: { grant: { access: 'write', resource: RESOURCE } },
+  });
+
+  /// RFC 8707: the resource is required on every exchange, the refresh included; left out it is a
+  /// malformed request, refused before the token is read, so the token is still good afterwards.
+  const left = await refreshWith(pair.refresh_token, { resource: undefined });
+  expect(left.status).toBe(400);
+  expect(await left.json()).toMatchObject({
+    error: 'invalid_request',
+    error_description: expect.any(String),
+  });
+  const rotated = await refreshWith(pair.refresh_token);
+  expect(rotated.status).toBe(200);
+  const next = (await rotated.json()) as TokenPair;
+  expect(next.refresh_token).not.toBe(pair.refresh_token);
+  expect(next.scope).toBe('read write offline_access');
+});
+
+it('refuses a code exchange with the wrong client, redirect, verifier or resource without spending it', async () => {
+  const me = await signedIn();
+  const code = await connectedCode(me);
+  const cases: [string, Record<string, string | undefined>][] = [
+    ['redirect off by one', { redirect_uri: `${REDIRECT}x` }],
+    ['wrong verifier', { code_verifier: `${VERIFIER}x` }],
+    ['another client', { client_id: 'https://other.example/app.json' }],
+    ['another resource', { resource: `${ORIGIN}/other` }],
+    ['another path on the origin', { resource: `${ORIGIN}/v1/mcp/` }],
+  ];
+  for (const [name, overrides] of cases) {
+    const res = await exchange(code, overrides);
+    expect(res.status, name).toBe(400);
+    expect(await res.json(), name).toMatchObject({
+      error: 'invalid_grant',
+      error_description: expect.any(String),
+    });
+  }
+  /// None of the refusals spent the code, so the app's own exchange still works once.
+  const ok = await exchange(code);
+  expect(ok.status).toBe(200);
+  const pair = (await ok.json()) as TokenPair;
+
+  /// A second exchange of the spent code is reuse, and ends the grant behind it.
+  const twice = await exchange(code);
+  expect(twice.status).toBe(400);
+  expect(await twice.json()).toMatchObject({ error: 'invalid_grant' });
+  expect(await resolveOAuthAccess(pair.access_token)).toEqual({ unresolved: 'revoked' });
+  const [grant] = await db.select().from(oauthGrant).where(eq(oauthGrant.userId, me.id));
+  expect(grant?.revokedAt).toBeInstanceOf(Date);
+});
+
+it('refuses a code that has run out', async () => {
+  const me = await signedIn();
+  const code = await connectedCode(me);
+  await db
+    .update(oauthCode)
+    .set({ expiresAt: new Date(Date.now() - 1000) })
+    .where(eq(oauthCode.hash, hashApiKey(code)));
+  const res = await exchange(code);
+  expect(res.status).toBe(400);
+  expect(await res.json()).toMatchObject({ error: 'invalid_grant' });
+});
+
+it('asks for one grant only, a form body, and every field it needs', async () => {
+  const me = await signedIn();
+  const code = await connectedCode(me);
+  const cases: [string, Record<string, string | undefined>, string][] = [
+    ['no grant_type', { grant_type: undefined }, 'invalid_request'],
+    ['no client_id', { client_id: undefined }, 'invalid_request'],
+    ['http client_id', { client_id: 'http://chat.example.com/client.json' }, 'invalid_client'],
+    ['no code', { code: undefined }, 'invalid_request'],
+    ['no redirect_uri', { redirect_uri: undefined }, 'invalid_request'],
+    ['no verifier', { code_verifier: undefined }, 'invalid_request'],
+    ['no resource', { resource: undefined }, 'invalid_request'],
+    ['unknown scope', { scope: 'admin' }, 'invalid_scope'],
+    ['implicit grant', { grant_type: 'implicit' }, 'unsupported_grant_type'],
+    ['password grant', { grant_type: 'password' }, 'unsupported_grant_type'],
+    ['client credentials', { grant_type: 'client_credentials' }, 'unsupported_grant_type'],
+    ['refresh without a token', { grant_type: 'refresh_token' }, 'invalid_request'],
+  ];
+  for (const [name, overrides, error] of cases) {
+    const res = await exchange(code, overrides);
+    expect(res.status, name).toBe(400);
+    expect(res.headers.get('cache-control'), name).toBe('no-store');
+    expect(await res.json(), name).toMatchObject({
+      error,
+      error_description: expect.any(String),
+    });
+  }
+
+  const json = await app.request('/v1/oauth/token', {
+    method: 'POST',
+    headers: { ...LOCAL, 'content-type': 'application/json' },
+    body: JSON.stringify({ grant_type: 'authorization_code', client_id: CLIENT_ID, code }),
+  });
+  expect(json.status).toBe(400);
+  expect(await json.json()).toMatchObject({ error: 'invalid_request' });
+
+  const repeated = await app.request('/v1/oauth/token', {
+    method: 'POST',
+    headers: { ...LOCAL, 'content-type': TOKEN_FORM },
+    body: `grant_type=authorization_code&code=${code}&code=${code}&client_id=${encodeURIComponent(CLIENT_ID)}`,
+  });
+  expect(repeated.status).toBe(400);
+  expect(await repeated.json()).toEqual({
+    error: 'invalid_request',
+    error_description: 'code was sent more than once',
+  });
+
+  /// None of the malformed requests reached the exchange: the code is still good.
+  expect((await exchange(code)).status).toBe(200);
+});
+
+it('refuses a refresh token from another client or resource, or one that has expired, without spending it', async () => {
+  const me = await signedIn();
+  const pair = (await (await exchange(await connectedCode(me))).json()) as TokenPair;
+  for (const [name, overrides] of [
+    ['another client', { client_id: 'https://other.example/app.json' }],
+    ['another resource', { resource: `${ORIGIN}/other` }],
+  ] as [string, Record<string, string>][]) {
+    const res = await refreshWith(pair.refresh_token, overrides);
+    expect(res.status, name).toBe(400);
+    expect(await res.json(), name).toMatchObject({
+      error: 'invalid_grant',
+      error_description: expect.any(String),
+    });
+  }
+  expect((await refreshWith(pair.refresh_token)).status).toBe(200);
+
+  const second = (await (await exchange(await connectedCode(me))).json()) as TokenPair;
+  await db
+    .update(oauthToken)
+    .set({ expiresAt: new Date(Date.now() - 1000) })
+    .where(eq(oauthToken.hash, hashApiKey(second.refresh_token)));
+  const stale = await refreshWith(second.refresh_token);
+  expect(stale.status).toBe(400);
+  expect(await stale.json()).toMatchObject({ error: 'invalid_grant' });
+});
+
+it('ends the grant only for the app the token was issued to, and answers 200 for any token it does not know', async () => {
+  const me = await signedIn();
+  const pair = (await (await exchange(await connectedCode(me))).json()) as TokenPair;
+  const revoke = (fields: Record<string, string>) => formRequest('/v1/oauth/revoke', fields);
+
+  /// Another app holding this token cannot end the grant with it.
+  const foreign = await revoke({
+    token: pair.access_token,
+    client_id: 'https://other.example/app.json',
+  });
+  expect(foreign.status).toBe(200);
+  expect(foreign.headers.get('cache-control')).toBe('no-store');
+  expect(await foreign.json()).toEqual({ ok: true });
+  expect(await resolveOAuthAccess(pair.access_token)).toMatchObject({
+    resolved: { grant: { clientId: CLIENT_ID } },
+  });
+
+  /// A token this install does not know answers like a revoked one, so nothing can be probed.
+  const unknown = await revoke({ token: 'fsoa_not-a-real-token', client_id: CLIENT_ID });
+  expect(unknown.status).toBe(200);
+  expect(await unknown.json()).toEqual({ ok: true });
+
+  for (const [name, fields, error] of [
+    ['no token', { client_id: CLIENT_ID }, 'invalid_request'],
+    ['no client', { token: pair.access_token }, 'invalid_request'],
+    [
+      'http client',
+      { token: pair.access_token, client_id: 'http://chat.example.com/c.json' },
+      'invalid_client',
+    ],
+  ] as [string, Record<string, string>, string][]) {
+    const res = await revoke(fields);
+    expect(res.status, name).toBe(400);
+    expect(await res.json(), name).toMatchObject({
+      error,
+      error_description: expect.any(String),
+    });
+  }
+
+  /// The app that holds the token ends the grant: the access token stops at once and the refresh
+  /// token cannot rotate it back to life.
+  const own = await revoke({ token: pair.refresh_token, client_id: CLIENT_ID });
+  expect(own.status).toBe(200);
+  expect(await own.json()).toEqual({ ok: true });
+  expect(await resolveOAuthAccess(pair.access_token)).toEqual({ unresolved: 'revoked' });
+  const rotated = await refreshWith(pair.refresh_token);
+  expect(rotated.status).toBe(400);
+  expect(await rotated.json()).toMatchObject({ error: 'invalid_grant' });
+
+  /// Revoking what is already dead is still 200.
+  expect((await revoke({ token: pair.access_token, client_id: CLIENT_ID })).status).toBe(200);
 });
