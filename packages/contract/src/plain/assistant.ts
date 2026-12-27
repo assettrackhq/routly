@@ -1,4 +1,3 @@
-// What the one Questions → Answers path may read or return, shared by its schema and limits.
 export const assistantProtocol = {
   questionMost: 4_000,
   roundsMost: 4,

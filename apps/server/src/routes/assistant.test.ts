@@ -1,4 +1,3 @@
-// Every identity, account and provider result here is an in-process fixture; no external request.
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { expect, it, vi } from 'vitest';

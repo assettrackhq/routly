@@ -36,8 +36,6 @@ export interface PersonCaller {
   orgId: string;
 }
 
-/// A person’s session, not a key copied out of it. Only the console route constructs this caller,
-/// after freshSession has read the role; provider data never supplies an identity or an action.
 export interface Caller {
   key: ApiKey | null;
   person?: PersonCaller;
@@ -90,12 +88,9 @@ export function bearerChallenge(
 export const challengeError = (challenge: string): string | undefined =>
   /^Bearer error="([a-z_]+)"/.exec(challenge)?.[1];
 
-/// Provider answers use external-agent privacy projections. Unit preferences still use ownerOf().
 export const isAgent = (caller: Caller): boolean =>
   Boolean(caller.key ?? caller.grant ?? caller.person);
 
-/// The person an agent acts as: a key's owner, the person who connected the app, or the console
-/// session using the assistant. Reads and any refusals stay attributable to that person.
 export const ownerOf = (caller: Caller): string | undefined =>
   caller.key?.ownerUserId ?? caller.grant?.userId ?? caller.person?.id;
 
@@ -106,7 +101,6 @@ export const agentRole = (caller: Caller): Role | undefined =>
 /// The id a receipt or a log names an agent by; `local` for a caller that is neither key nor app.
 export const agentId = (caller: Caller): string => caller.key?.id ?? caller.grant?.id ?? 'local';
 
-/// A provider read follows the person's live role, inside any key or connected app's own ceiling.
 export const agentMay = (caller: Caller, action: Action): boolean => {
   if (caller.person && !caller.person.actions.includes(action)) return false;
   if (caller.key) return keyMay(caller.key, action);
@@ -217,15 +211,12 @@ function signIn(metadata: string | null): Answer {
   return { ...answer, _meta: { [WWW_AUTHENTICATE]: [`Bearer resource_metadata="${metadata}"`] } };
 }
 
-/// A denial no tool can reach when it was not offered, and the guard still holds for a forged call.
 const ASSISTANT_DENIED = new Set<string>(['audit.read', 'deployment.read', 'users.read']);
-// No private account data or media addresses leave the install, even when a read is permitted.
 const NOT_FOR_PROVIDER = new Set([
   'list_people',
   'get_settings',
   'show_player',
   'media_resources',
-  // Fleet context only: media, device logs, account records and personal attribution stay inside.
   'get_event',
   'list_events',
   'get_trip_thread',

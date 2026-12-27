@@ -1,5 +1,3 @@
-// A real MCP session, with the person's role read again before every tool execution.
-
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { allowedOf } from '@routly/contract/plain';

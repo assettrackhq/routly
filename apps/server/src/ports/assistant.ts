@@ -1,5 +1,4 @@
-// This port hides the provider credential entirely from the browser and MCP. The account
-// connection supplies its server-side reader later; no reader is inferred from a setting.
+// The later account connection supplies the only server-side credential reader.
 import type { Action, Role } from '@routly/contract';
 
 export type AssistantPerson = { id: string; name: string; role: Role; actions: Action[] };

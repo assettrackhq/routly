@@ -1,4 +1,3 @@
-// The answer carries no credentials, media, markdown or executable action.
 import { z } from 'zod';
 import { assistantProtocol } from './plain/assistant.js';
 import { apiError } from './primitives.js';

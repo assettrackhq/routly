@@ -1,4 +1,3 @@
-// One question, one explicit confirmation, one answer. There is no action executor.
 import type { AssistantAnswer } from '@routly/contract';
 import { assistantProtocol } from '@routly/contract/plain';
 import { useState } from 'react';

@@ -6255,6 +6255,7 @@
   },
   "/v1/settings": {
     "body": {
+      "assistantEnabled": false,
       "camera": {
         "attachments": 8809,
         "ftp": 8821,

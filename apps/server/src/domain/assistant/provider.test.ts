@@ -1,4 +1,3 @@
-// Protocol tests use an injected SSE source, never an account or a network provider.
 import { describe, expect, it } from 'vitest';
 import { createChatGptAssistant, type ProviderError } from './provider.js';
 

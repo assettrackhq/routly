@@ -1,4 +1,3 @@
-// Answers over the Responses/SSE protocol. Its credential and transport are injected for offline tests.
 import { limits } from '../../config/limits.js';
 import type {
   AssistantCredential,

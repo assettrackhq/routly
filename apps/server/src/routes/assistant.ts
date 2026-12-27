@@ -1,11 +1,9 @@
-// Only a human button opens this read-only path. A provider cannot choose its actor or permissions.
 import { type AssistantErrorCode, assistantQuestion } from '@routly/contract';
 import { allowedOf } from '@routly/contract/plain';
 import { type Context, Hono } from 'hono';
 import type { z } from 'zod';
 import { currentOrg } from '../db/org.js';
-import { askAssistant } from '../domain/assistant/index.js';
-import { ProviderError } from '../domain/assistant/provider.js';
+import { askAssistant, ProviderError } from '../domain/assistant/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
 import { failed } from '../infra/log.js';
 import { bodyOf, signedIn, type Vars } from './kit.js';

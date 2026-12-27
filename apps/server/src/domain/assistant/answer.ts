@@ -1,4 +1,3 @@
-// Questions → Answers over the person's live role. Every request gets a fresh guarded read session.
 import type { AssistantAnswer } from '@routly/contract';
 import { eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
