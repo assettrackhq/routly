@@ -33,12 +33,22 @@ export type TemplateInput = {
   properties?: Record<string, unknown>;
 };
 
-export async function readTemplate(id: string) {
-  const [row] = await db
+export async function readTemplateIn(q: typeof db | Tx, id: string) {
+  const [row] = await q
     .select(columns(commandTemplate))
     .from(commandTemplate)
     .where(eq(commandTemplate.id, id));
   return row ?? null;
+}
+
+export const readTemplate = (id: string) => readTemplateIn(db, id);
+
+/** Every template of the organisation in the list's own order, without a page cut. */
+export async function allTemplates() {
+  return db
+    .select(columns(commandTemplate))
+    .from(commandTemplate)
+    .orderBy(desc(commandTemplate.updatedAt), commandTemplate.id);
 }
 
 export async function listTemplates(page: number, pageSize: number, q?: string) {

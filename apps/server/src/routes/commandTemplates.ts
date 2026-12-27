@@ -9,9 +9,10 @@ import {
   templateQuery,
   templateResultsQuery,
 } from '@routly/contract';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import {
+  checkTemplate,
   listTemplates,
   readTemplate,
   removeTemplate,
@@ -28,6 +29,13 @@ import {
 import { audited, bodyOf, may, pageOf, senderOf, signedIn, type Vars } from './kit.js';
 
 export const commandTemplates = new Hono<Vars>();
+
+function templateFailure(c: Context<Vars>, error: unknown): Response {
+  if (error instanceof TemplateTargetLimitError) return c.json({ error: error.message }, 413);
+  if (error instanceof TemplateConflictError) return c.json({ error: error.message }, 409);
+  if (error instanceof TemplatePermissionError) return c.json({ error: error.message }, 403);
+  throw error;
+}
 
 function domainInput(question: { command: string; protocol: string; properties?: unknown }) {
   const parsed = parseTemplateQuestion(question);
@@ -145,6 +153,23 @@ commandTemplates.delete('/templates/:id', may('commands.template.write'), async 
   }
 });
 
+commandTemplates.post('/templates/:id/check', may('unit.control'), async (c) => {
+  const parsed = commandTemplateRunBody.safeParse(await bodyOf<object>(c));
+  if (!parsed.success)
+    return c.json({ error: parsed.error.issues[0]?.message ?? 'invalid body' }, 400);
+  try {
+    const checked = await checkTemplate(
+      c.req.param('id'),
+      parsed.data,
+      parsed.data.revision,
+      senderOf(c),
+    );
+    return checked ? c.json(checked) : c.json({ error: 'no such unit or group' }, 404);
+  } catch (error) {
+    return templateFailure(c, error);
+  }
+});
+
 commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
   const parsed = commandTemplateRunBody.safeParse(await bodyOf<object>(c));
   if (!parsed.success)
@@ -185,9 +210,6 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
     });
     return c.json(run, 201);
   } catch (error) {
-    if (error instanceof TemplateTargetLimitError) return c.json({ error: error.message }, 413);
-    if (error instanceof TemplateConflictError) return c.json({ error: error.message }, 409);
-    if (error instanceof TemplatePermissionError) return c.json({ error: error.message }, 403);
-    throw error;
+    return templateFailure(c, error);
   }
 });

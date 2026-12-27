@@ -2,6 +2,7 @@
 // them, and every write leaves an audit row.
 import { Hono } from 'hono';
 import { forgetScope } from '../domain/alerts/index.js';
+import { listGroupTemplates } from '../domain/commands/index.js';
 import {
   createUnitGroup,
   deleteUnitGroup,
@@ -9,11 +10,16 @@ import {
   setUnitInGroup,
   updateUnitGroup,
 } from '../domain/fleet/index.js';
-import { audited, bodyOf, may, signedIn, type Vars } from './kit.js';
+import { audited, bodyOf, may, senderOf, signedIn, type Vars } from './kit.js';
 
 export const unitGroups = new Hono<Vars>();
 
 unitGroups.get('/', signedIn, async (c) => c.json({ groups: await listUnitGroups() }));
+
+unitGroups.get('/:id/command-templates', may('unit.control'), async (c) => {
+  const found = await listGroupTemplates(c.req.param('id'), senderOf(c));
+  return found ? c.json(found) : c.json({ error: 'no such group' }, 404);
+});
 
 unitGroups.post('/', may('settings.write'), async (c) => {
   const made = await createUnitGroup(await bodyOf<object>(c));

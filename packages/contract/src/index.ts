@@ -6,6 +6,7 @@ export * from './appearance.js';
 export * from './brand.js';
 export * from './cards.js';
 export * from './commandAudit.js';
+export * from './commandCompatibility.js';
 export * from './commands.js';
 export * from './commandTemplates.js';
 export * from './countries.js';
