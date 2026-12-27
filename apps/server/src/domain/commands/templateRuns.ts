@@ -5,6 +5,7 @@ import {
   COMMANDS_BY_PROTOCOL,
   type CommandName,
   type CommandState,
+  coversModel,
   type DeviceProtocol,
   type Role,
   type UnitCommandBody,
@@ -44,11 +45,13 @@ type Unit = {
 type RunRow = typeof commandTemplateRun.$inferSelect;
 type TargetRow = typeof commandTemplateTarget.$inferSelect;
 
+const EITHER = new Intl.ListFormat('en', { type: 'disjunction' });
+
 export function compatibility(
   unit: Unit,
   command: UnitCommandBody['name'],
   protocol: DeviceProtocol,
-  profile: string,
+  profiles: string[],
 ) {
   if (!COMMANDS_BY_PROTOCOL[protocol].includes(command))
     return `${unit.name} expects ${protocol}, which does not take ${command}. No command was sent.`;
@@ -57,8 +60,8 @@ export function compatibility(
     return `${unit.name} speaks ${spoken ?? 'an unknown protocol'}, not ${protocol}. No command was sent.`;
   if (!COMMANDS_BY_PROTOCOL[spoken].includes(command))
     return `${unit.name} speaks ${spoken}, which does not take ${command}. No command was sent.`;
-  if (unit.model.trim().toLowerCase() !== profile.toLowerCase())
-    return `${unit.name} is model ${unit.model || '(not recorded)'}, not ${profile}. No command was sent.`;
+  if (!coversModel(profiles, unit.model))
+    return `${unit.name} is model ${unit.model || '(not recorded)'}, not ${EITHER.format(profiles)}. No command was sent.`;
   return null;
 }
 
@@ -117,7 +120,7 @@ export async function runTemplate(
       templateId,
       templateRevision: template.revision,
       templateName: template.name,
-      profile: template.profile,
+      profiles: template.profiles,
       groupId: target.kind === 'group' ? target.groupId : null,
       unitIds: members.map((one) => one.id),
       actorId: actor.id,
@@ -127,7 +130,7 @@ export async function runTemplate(
       properties: template.properties,
     });
     const targets = members.map((unit) => {
-      const refusal = compatibility(unit, template.command, template.protocol, template.profile);
+      const refusal = compatibility(unit, template.command, template.protocol, template.profiles);
       return {
         id: newId(),
         runId,
@@ -274,7 +277,7 @@ function runAnswer(
     id: run.id,
     templateId: run.templateId,
     templateName: run.templateName,
-    profile: run.profile,
+    profiles: run.profiles,
     templateRevision: run.templateRevision,
     groupId: run.groupId,
     unitIds: run.unitIds,

@@ -78,7 +78,7 @@ for (const org of ORGS) {
     await db.insert(commandTemplate).values({
       id: `ct-${org}`,
       name: 'Reboot',
-      profile: 'JT board',
+      profiles: ['JT board'],
       command: 'reboot',
       protocol: 'jt808',
       properties: {},
@@ -89,7 +89,7 @@ for (const org of ORGS) {
       id: `ctr-${org}`,
       templateId: `ct-${org}`,
       templateName: 'Reboot',
-      profile: 'JT board',
+      profiles: ['JT board'],
       templateRevision: 1,
       groupId: `g-${org}`,
       unitIds: [`v-${org}`],

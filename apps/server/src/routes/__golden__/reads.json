@@ -648,7 +648,9 @@
           "name": "Reboot the recorder",
           "ownerId": "u-owner",
           "ownerName": "Olga Owner",
-          "profile": "Another model",
+          "profiles": [
+            "Another model"
+          ],
           "properties": {},
           "protocol": "jt808",
           "revision": 1,
@@ -671,7 +673,9 @@
           "createdAt": "2026-06-15T15:30:00.000Z",
           "groupId": null,
           "id": "command-run-golden",
-          "profile": "Another model",
+          "profiles": [
+            "Another model"
+          ],
           "properties": {},
           "protocol": "jt808",
           "targets": [
@@ -707,7 +711,9 @@
       "createdAt": "2026-06-15T15:30:00.000Z",
       "groupId": null,
       "id": "command-run-golden",
-      "profile": "Another model",
+      "profiles": [
+        "Another model"
+      ],
       "properties": {},
       "protocol": "jt808",
       "targets": [
@@ -742,7 +748,9 @@
       "name": "Reboot the recorder",
       "ownerId": "u-owner",
       "ownerName": "Olga Owner",
-      "profile": "Another model",
+      "profiles": [
+        "Another model"
+      ],
       "properties": {},
       "protocol": "jt808",
       "revision": 1,

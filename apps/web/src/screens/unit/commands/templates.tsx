@@ -1,5 +1,5 @@
 import type { CommandTemplateRun, CommandTemplates } from '@routly/contract';
-import { COMMAND_ACTION, COMMANDS_BY_PROTOCOL } from '@routly/contract';
+import { COMMAND_ACTION, COMMANDS_BY_PROTOCOL, coversModel } from '@routly/contract';
 import { useEffect, useState } from 'react';
 import { can } from '@/access';
 import type { Me, Unit } from '@/api';
@@ -22,8 +22,7 @@ export function templateRefusal(me: Me, unit: Unit, chosen: CommandTemplates['te
     return m.settings_command_error_capability();
   if (chosen.protocol !== (unit.protocol ?? unit.expectedProtocol))
     return m.settings_command_error_profile();
-  if (chosen.profile.trim().toLowerCase() !== unit.model.trim().toLowerCase())
-    return m.settings_command_error_model();
+  if (!coversModel(chosen.profiles, unit.model)) return m.settings_command_error_model();
   return null;
 }
 
@@ -60,7 +59,7 @@ export function UnitTemplates({ unit, me }: { unit: Unit; me: Me }) {
                 <option value="">{m.settings_command_unit_select()}</option>
                 {data?.templates.map((one) => (
                   <option key={one.id} value={one.id}>
-                    {one.name} · {one.command} · {one.protocol} · {one.profile}
+                    {one.name} · {one.command} · {one.protocol}
                   </option>
                 ))}
               </Select>

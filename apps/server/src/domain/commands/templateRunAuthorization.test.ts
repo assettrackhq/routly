@@ -23,7 +23,7 @@ await db.insert(user).values({
 await db.insert(commandTemplate).values({
   id: 'race-template',
   name: 'Morning reboot',
-  profile: 'JT board',
+  profiles: ['JT board'],
   command: 'reboot',
   protocol: 'jt808',
   properties: {},

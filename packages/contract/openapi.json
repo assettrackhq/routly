@@ -20790,11 +20790,16 @@
             "type": "string",
             "enum": ["jt808", "teltonika"]
           },
-          "profile": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120,
-            "description": "The unit's model field, compared case-insensitively at submission."
+          "profiles": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "The unit models it is for, each compared case-insensitively at submission."
           },
           "properties": {
             "type": "object",
@@ -20836,7 +20841,7 @@
           "name",
           "command",
           "protocol",
-          "profile",
+          "profiles",
           "revision",
           "ownerId",
           "ownerName",
@@ -20913,14 +20918,19 @@
                 "type": "string",
                 "enum": ["jt808", "teltonika"]
               },
-              "profile": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120,
-                "description": "The unit's model field, compared case-insensitively at submission."
+              "profiles": {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": "The unit models it is for, each compared case-insensitively at submission."
               }
             },
-            "required": ["properties", "command", "protocol", "profile"],
+            "required": ["properties", "command", "protocol", "profiles"],
             "additionalProperties": false
           },
           {
@@ -20951,14 +20961,19 @@
                 "type": "string",
                 "enum": ["jt808", "teltonika"]
               },
-              "profile": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120,
-                "description": "The unit's model field, compared case-insensitively at submission."
+              "profiles": {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": "The unit models it is for, each compared case-insensitively at submission."
               }
             },
-            "required": ["properties", "command", "protocol", "profile"],
+            "required": ["properties", "command", "protocol", "profiles"],
             "additionalProperties": false
           },
           {
@@ -20991,14 +21006,19 @@
                 "type": "string",
                 "enum": ["jt808", "teltonika"]
               },
-              "profile": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120,
-                "description": "The unit's model field, compared case-insensitively at submission."
+              "profiles": {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": "The unit models it is for, each compared case-insensitively at submission."
               }
             },
-            "required": ["properties", "command", "protocol", "profile"],
+            "required": ["properties", "command", "protocol", "profiles"],
             "additionalProperties": false
           },
           {
@@ -21012,14 +21032,19 @@
                 "type": "string",
                 "enum": ["jt808", "teltonika"]
               },
-              "profile": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120,
-                "description": "The unit's model field, compared case-insensitively at submission."
+              "profiles": {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": "The unit models it is for, each compared case-insensitively at submission."
               }
             },
-            "required": ["command", "protocol", "profile"],
+            "required": ["command", "protocol", "profiles"],
             "additionalProperties": false
           },
           {
@@ -21033,14 +21058,19 @@
                 "type": "string",
                 "enum": ["jt808", "teltonika"]
               },
-              "profile": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120,
-                "description": "The unit's model field, compared case-insensitively at submission."
+              "profiles": {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": "The unit models it is for, each compared case-insensitively at submission."
               }
             },
-            "required": ["command", "protocol", "profile"],
+            "required": ["command", "protocol", "profiles"],
             "additionalProperties": false
           },
           {
@@ -21070,14 +21100,19 @@
                 "type": "string",
                 "enum": ["jt808", "teltonika"]
               },
-              "profile": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120,
-                "description": "The unit's model field, compared case-insensitively at submission."
+              "profiles": {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": "The unit models it is for, each compared case-insensitively at submission."
               }
             },
-            "required": ["properties", "command", "protocol", "profile"],
+            "required": ["properties", "command", "protocol", "profiles"],
             "additionalProperties": false
           },
           {
@@ -21103,14 +21138,19 @@
                 "type": "string",
                 "enum": ["jt808", "teltonika"]
               },
-              "profile": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 120,
-                "description": "The unit's model field, compared case-insensitively at submission."
+              "profiles": {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "description": "The unit models it is for, each compared case-insensitively at submission."
               }
             },
-            "required": ["properties", "command", "protocol", "profile"],
+            "required": ["properties", "command", "protocol", "profiles"],
             "additionalProperties": false
           }
         ]
@@ -21185,11 +21225,16 @@
             "type": "string",
             "enum": ["jt808", "teltonika"]
           },
-          "profile": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120,
-            "description": "The unit's model field, compared case-insensitively at submission."
+          "profiles": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "The unit models it is for, each compared case-insensitively at submission."
           },
           "properties": {
             "type": "object",
@@ -21221,7 +21266,7 @@
           "actorName",
           "command",
           "protocol",
-          "profile",
+          "profiles",
           "createdAt",
           "targets"
         ],

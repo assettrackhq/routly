@@ -28,7 +28,10 @@ const loadResult = vi.hoisted(() =>
 vi.mock('@/api', async (load) => ({
   ...(await load<typeof import('@/api')>()),
   api: { patch, get },
-  useLoad: (path: string) => loadResult(path),
+  useLoad: (path: string) =>
+    path === '/vehicles'
+      ? { data: { vehicles: [] }, loading: false, error: null, reload() {} }
+      : loadResult(path),
   say: vi.fn(),
 }));
 vi.mock('@/components/ui/field/select', () => ({
@@ -49,7 +52,7 @@ const original: CommandTemplate = {
   name: 'Saved name',
   command: 'output.set',
   protocol: 'teltonika',
-  profile: 'FMB',
+  profiles: ['FMB'],
   properties: { index: 1, on: false },
   revision: 1,
   ownerId: null,
@@ -203,7 +206,7 @@ it('preserves sequential raw text, duplicates and stable numeric row identities'
   let latest: Question = {
     command: 'config.set',
     protocol: 'teltonika',
-    profile: 'FMB',
+    profiles: ['FMB'],
     draft: {
       values: [
         { id: 'row-0', key: 'ignition', value: '1, comma and; terminator' },
@@ -303,12 +306,44 @@ it('keeps a saved revision and output ahead of a deferred stale list response', 
       question: {
         command: 'output.set',
         protocol: 'teltonika',
-        profile: 'FMB',
+        profiles: ['FMB'],
         properties: { index: 4, on: false },
       },
       revision: 1,
     }),
   );
+  act(() => {
+    renderer.unmount();
+  });
+});
+
+it('clears the models with the protocol, and then says that one is missing', () => {
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(wrap(<CommandTemplateEditor {...callbacks} template={original} />));
+  });
+  const save = () =>
+    renderer.root.find((node) => node.props.variant === 'primary' && 'disabled' in node.props);
+  expect(renderer.root.findAllByProps({ 'aria-label': 'Remove FMB' })).not.toHaveLength(0);
+  expect(bodyText(renderer)).toContain('Fits 0 of 0 units.');
+  expect(save().props.disabled).toBe(false);
+  change(renderer.root.findAllByType('select')[1]!, 'jt808');
+  expect(renderer.root.findAllByProps({ 'aria-label': 'Remove FMB' })).toHaveLength(0);
+  expect(bodyText(renderer)).toContain('Choose at least one model.');
+  expect(save().props.disabled).toBe(true);
+  act(() => {
+    renderer.unmount();
+  });
+});
+
+it('asks for a model only once a new template was touched', () => {
+  let renderer!: ReactTestRenderer;
+  act(() => {
+    renderer = create(wrap(<CommandTemplateEditor {...callbacks} template={null} />));
+  });
+  expect(bodyText(renderer)).not.toContain('Choose at least one model.');
+  change(renderer.root.findAllByType('input')[0]!, 'Restart vans');
+  expect(bodyText(renderer)).toContain('Choose at least one model.');
   act(() => {
     renderer.unmount();
   });

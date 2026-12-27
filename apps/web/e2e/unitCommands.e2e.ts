@@ -22,7 +22,7 @@ async function stand(page: Page) {
   const saved = (id: string, name: string, profile = unit.model) => ({
     id,
     name,
-    profile,
+    profiles: [profile],
     command: 'config.get',
     properties: { keys: ['0x0029'] },
     protocol: unit.protocol ?? unit.expectedProtocol,

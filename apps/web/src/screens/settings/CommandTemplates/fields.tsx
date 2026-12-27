@@ -12,15 +12,18 @@ import { Input, Textarea } from '@/components/ui/field/text';
 import { m } from '@/paraglide/messages.js';
 import { COMMAND_LABEL } from '@/screens/unit/commands/meta';
 import { chooseCommand, outputOf, type Question } from './draft';
+import { ModelsField } from './models';
 import { type ConfigurationRow, editableRows } from './rows';
 
 /** Raw configuration rows remain distinct until saving; keys never identify an input element. */
 export function CommandFields({
   question,
   change,
+  touched = false,
 }: {
   question: Question;
   change: (q: Question) => void;
+  touched?: boolean;
 }) {
   const output = outputOf(question);
   const rows = question.draft?.values ?? editableRows(undefined);
@@ -28,7 +31,7 @@ export function CommandFields({
   const set = (properties?: Question['properties']) =>
     change({
       command: question.command,
-      profile: question.profile,
+      profiles: question.profiles,
       protocol: question.protocol,
       draft: question.draft,
       ...(properties ? { properties } : {}),
@@ -38,15 +41,6 @@ export function CommandFields({
     change({ ...question, draft: { ...question.draft, values } });
   return (
     <div className="grid gap-3">
-      <Row label={m.settings_command_field_profile()}>
-        <Input
-          aria-label={m.settings_command_field_profile()}
-          value={question.profile}
-          onChange={(e) => change({ ...question, profile: e.target.value })}
-          required
-          maxLength={120}
-        />
-      </Row>
       <Row label={m.settings_command_select_command()}>
         <Select
           value={question.command}
@@ -67,7 +61,11 @@ export function CommandFields({
         <Select
           value={question.protocol}
           onChange={(e) =>
-            change({ ...question, protocol: e.currentTarget.value as Question['protocol'] })
+            change({
+              ...question,
+              protocol: e.currentTarget.value as Question['protocol'],
+              profiles: [],
+            })
           }
         >
           {SUPPORTED_PROTOCOLS.map((protocol) => (
@@ -76,6 +74,14 @@ export function CommandFields({
             </option>
           ))}
         </Select>
+      </Row>
+      <Row label={m.settings_command_field_models()} className="grid-cols-1">
+        <ModelsField
+          protocol={question.protocol}
+          value={question.profiles}
+          onChange={(profiles) => change({ ...question, profiles })}
+          touched={touched}
+        />
       </Row>
       {question.command === 'output.set' ? (
         <>

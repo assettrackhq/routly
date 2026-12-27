@@ -1,5 +1,5 @@
 import type { CommandTemplate } from '@routly/contract';
-import { COMMAND_ACTION, COMMANDS_BY_PROTOCOL } from '@routly/contract';
+import { COMMAND_ACTION, COMMANDS_BY_PROTOCOL, TEMPLATE_MODELS } from '@routly/contract';
 import { useEffect, useState } from 'react';
 import { can } from '@/access';
 import { ApiError, api, say } from '@/api';
@@ -37,19 +37,22 @@ export function CommandTemplateEditor({
     template ? questionOf(template) : emptyQuestion(),
   );
   const [revision, setRevision] = useState(template?.revision ?? 0);
+  const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const valid =
     validQuestion(question) &&
-    Boolean(question.profile.trim()) &&
+    question.profiles.length > 0 &&
+    question.profiles.length <= TEMPLATE_MODELS &&
     COMMANDS_BY_PROTOCOL[question.protocol].includes(question.command);
   // biome-ignore lint/correctness/useExhaustiveDependencies: Selection starts a draft; revision/API reads never erase local input.
   useEffect(() => {
     setTitle(template?.name ?? '');
     setQuestion(template ? questionOf(template) : emptyQuestion());
     setRevision(template?.revision ?? 0);
+    setTouched(false);
     setError(null);
   }, [template?.id]);
   const save = async () => {
@@ -126,10 +129,20 @@ export function CommandTemplateEditor({
               <Input
                 aria-label={m.common_term_name()}
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setTouched(true);
+                }}
               />
             </Row>
-            <CommandFields question={question} change={setQuestion} />
+            <CommandFields
+              question={question}
+              change={(next) => {
+                setQuestion(next);
+                setTouched(true);
+              }}
+              touched={touched}
+            />
           </fieldset>
           <div className="flex flex-wrap gap-2">
             {mayWrite ? (
