@@ -61,55 +61,116 @@ const queue = {
   waitingLimit: 1,
 } as UnitCommands;
 
-vi.mock('@/api', async (load) => ({
-  ...(await load<typeof import('@/api')>()),
-  useLoad: (path: string | null) => {
-    const data =
-      path === '/vehicles'
-        ? units
-        : path === '/unit-groups'
-          ? ({ groups: [] } as UnitGroups)
-          : path?.startsWith('/vehicles/') && path.includes('/commands')
-            ? queue
-            : null;
-    return { data, loading: false, error: null, reload() {} };
-  },
-  say: vi.fn(),
+const read = vi.hoisted(() => ({
+  queue: (): Promise<unknown> => Promise.reject(new Error('unset')),
 }));
+
+vi.stubGlobal('document', {
+  visibilityState: 'visible',
+  addEventListener() {},
+  removeEventListener() {},
+});
+
+vi.mock('@/api', async (load) => {
+  const actual = await load<typeof import('@/api')>();
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      get: (path: string) =>
+        path.startsWith('/vehicles/') && path.includes('/commands')
+          ? read.queue()
+          : Promise.reject(new Error(path)),
+    },
+    useLoad: (path: string | null) => {
+      const data =
+        path === '/vehicles'
+          ? units
+          : path === '/unit-groups'
+            ? ({ groups: [] } as UnitGroups)
+            : null;
+      return { data, loading: false, error: null, reload() {} };
+    },
+    say: vi.fn(),
+  };
+});
 vi.mock('@/components/ui/field/select', () => ({
   Select: ({ children, ...props }: React.ComponentProps<'select'>) => (
     <select {...props}>{children}</select>
   ),
 }));
 
+import { POLL_MS } from '@/api/rhythm';
+import { m } from '@/paraglide/messages.js';
 import { RunTemplate } from './run';
 
 const text = (node: ReactTestInstance | string): string =>
   typeof node === 'string' ? node : node.children.map(text).join('');
 const bodyText = (root: ReactTestRenderer) => text(root.root);
 
-it('warns of a full queue only for a unit that takes the command', async () => {
+async function open() {
   let renderer!: ReactTestRenderer;
   await act(async () => {
     renderer = create(
       <RunTemplate template={template} revision={1} onClose={() => {}} onRun={() => {}} />,
     );
   });
-  const target = () => renderer.root.findAllByType('select')[1]!;
   const pick = (id: string) =>
-    act(() => {
-      target().props.onChange({ target: { value: id }, currentTarget: { value: id } });
+    act(async () => {
+      const target = renderer.root.findAllByType('select')[1]!;
+      target.props.onChange({ target: { value: id }, currentTarget: { value: id } });
     });
+  const runOff = () =>
+    renderer.root.findAll(
+      (one) => one.type === 'button' && one.props['aria-label'] === m.settings_command_button_run(),
+    )[0]!.props.disabled;
+  return { renderer, pick, runOff };
+}
 
-  pick(fitting.id);
+it('warns of a full queue only for a unit that takes the command', async () => {
+  read.queue = () => Promise.resolve(queue);
+  const { renderer, pick } = await open();
+  await pick(fitting.id);
   expect(bodyText(renderer)).toContain('The queue is full.');
-  pick(otherModel.id);
+  await pick(otherModel.id);
   expect(bodyText(renderer)).not.toContain('The queue is full.');
-  pick(otherProtocol.id);
+  await pick(otherProtocol.id);
   expect(bodyText(renderer)).not.toContain('The queue is full.');
-  pick(fitting.id);
+  await pick(fitting.id);
   expect(bodyText(renderer)).toContain('The queue is full.');
-  act(() => {
-    renderer.unmount();
-  });
+  act(() => renderer.unmount());
+});
+
+it('keeps Run off until the queue of the chosen unit has been read', async () => {
+  vi.useFakeTimers();
+  try {
+    let fail!: (error: Error) => void;
+    read.queue = () =>
+      new Promise((_, reject) => {
+        fail = reject;
+      });
+    const { renderer, pick, runOff } = await open();
+    await pick(fitting.id);
+    expect(runOff()).toBe(true);
+    await act(async () => fail(new Error('No queue')));
+    expect(bodyText(renderer)).toContain('No queue');
+    expect(runOff()).toBe(true);
+
+    // A unit the template does not cover has no queue to wait for.
+    await pick(otherModel.id);
+    expect(runOff()).toBe(false);
+    await pick(fitting.id);
+    await act(async () => fail(new Error('No queue')));
+
+    read.queue = () => Promise.resolve(queue);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_MS.live);
+    });
+    expect(bodyText(renderer)).not.toContain('No queue');
+    expect(bodyText(renderer)).toContain('The queue is full.');
+    expect(runOff()).toBe(false);
+    act(() => renderer.unmount());
+  } finally {
+    vi.useRealTimers();
+  }
 });
