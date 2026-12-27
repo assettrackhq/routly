@@ -20,7 +20,13 @@ const namesSwept = (html: string) => {
 describe('GeneralForm', () => {
   const html = renderToStaticMarkup(
     <MemoryRouter>
-      <GeneralForm data={settings} mayWrite keep={() => {}} rename={async () => true} />
+      <GeneralForm
+        data={settings}
+        mayWrite
+        keep={() => {}}
+        rename={async () => true}
+        changeChallenge={async () => true}
+      />
     </MemoryRouter>,
   );
 
@@ -61,6 +67,7 @@ describe('GeneralForm', () => {
           mayWrite
           keep={() => {}}
           rename={async () => true}
+          changeChallenge={async () => true}
         />
       </MemoryRouter>,
     );

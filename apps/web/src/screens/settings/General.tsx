@@ -61,10 +61,11 @@ export function General({
     return saved !== undefined;
   }
 
-  async function keepName(installName: string): Promise<unknown> {
-    await ask(() => api.put('/settings', { installName }), m.common_receipt_saved());
+  async function keepInDialog(patch: SettingsPatch): Promise<unknown> {
+    await ask(() => api.put('/settings', patch), m.common_receipt_saved());
     reload();
-    brandChanged();
+    /// The install's name is the brand's name too: the tab title reads it from /brand.
+    if (patch.installName !== undefined) brandChanged();
     return true;
   }
 
@@ -82,7 +83,8 @@ export function General({
         mayDeleteOrganization={can(me, 'organization.delete')}
         onDelete={(name) => api.del('/settings/organization', { name })}
         keep={keep}
-        rename={keepName}
+        rename={(installName) => keepInDialog({ installName })}
+        changeChallenge={(openAiChallenge) => keepInDialog({ openAiChallenge })}
       />
     </ContentColumn>
   );
@@ -120,6 +122,7 @@ export function GeneralForm({
   onDelete,
   keep,
   rename,
+  changeChallenge,
 }: {
   data: Settings;
   mayWrite: boolean;
@@ -129,6 +132,8 @@ export function GeneralForm({
   keep: (patch: SettingsPatch) => unknown;
   /** The Name dialog's write: a refusal rejects into its dialog. */
   rename: (installName: string) => Promise<unknown>;
+  /** The same dialog-aware write path for the OpenAI token. */
+  changeChallenge: (openAiChallenge: string) => Promise<unknown>;
 }) {
   const [shorter, setShorter] = useState<number | null>(null);
   /// Offered only while it is what stands: a zone once picked is changed, never taken back.
@@ -242,7 +247,7 @@ export function GeneralForm({
                 disabled={!mayWrite}
                 mono
                 maxLength={OPENAI_CHALLENGE_MOST}
-                onChange={(openAiChallenge) => keep({ openAiChallenge })}
+                onChange={changeChallenge}
               />
               <p className="pb-2 pl-6.5 text-label text-muted-foreground">
                 {m.settings_text_openai_verification()}
