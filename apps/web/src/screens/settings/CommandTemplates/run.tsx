@@ -48,6 +48,13 @@ export function RunTemplate({
           ? { kind, unitId, expectedRemovals: queue ? removalsNamed(queue, next) : [] }
           : { kind, groupId }),
       });
+      const refusal = run.targets.find((target) => target.error !== null)?.error;
+      if (kind === 'unit' && refusal) {
+        onRun(run);
+        if (warned) refresh();
+        setError(refusal);
+        return;
+      }
       say(m.settings_command_receipt_run());
       onRun(run);
       onClose();
