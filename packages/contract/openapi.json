@@ -35,26 +35,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$schema": "https://json-schema.org/draft/2020-12/schema",
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "NOT_CONNECTED",
-                        "THE_ASSISTANT_IS_OFF",
-                        "PROVIDER_FAILED",
-                        "BAD_RESPONSE",
-                        "TOO_BIG",
-                        "ROUND_LIMIT"
-                      ]
-                    }
-                  },
-                  "required": ["error"],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/AssistantError"
                 }
               }
             }
@@ -94,26 +75,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$schema": "https://json-schema.org/draft/2020-12/schema",
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "NOT_CONNECTED",
-                        "THE_ASSISTANT_IS_OFF",
-                        "PROVIDER_FAILED",
-                        "BAD_RESPONSE",
-                        "TOO_BIG",
-                        "ROUND_LIMIT"
-                      ]
-                    }
-                  },
-                  "required": ["error"],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/AssistantError"
                 }
               }
             }
@@ -123,26 +85,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$schema": "https://json-schema.org/draft/2020-12/schema",
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string"
-                    },
-                    "code": {
-                      "type": "string",
-                      "enum": [
-                        "NOT_CONNECTED",
-                        "THE_ASSISTANT_IS_OFF",
-                        "PROVIDER_FAILED",
-                        "BAD_RESPONSE",
-                        "TOO_BIG",
-                        "ROUND_LIMIT"
-                      ]
-                    }
-                  },
-                  "required": ["error"],
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/AssistantError"
                 }
               }
             }
@@ -20633,6 +20576,27 @@
           }
         },
         "required": ["question", "confirmed"],
+        "additionalProperties": false
+      },
+      "AssistantError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "NOT_CONNECTED",
+              "THE_ASSISTANT_IS_OFF",
+              "PROVIDER_FAILED",
+              "BAD_RESPONSE",
+              "TOO_BIG",
+              "ROUND_LIMIT"
+            ]
+          }
+        },
+        "required": ["error"],
         "additionalProperties": false
       },
       "Attention": {

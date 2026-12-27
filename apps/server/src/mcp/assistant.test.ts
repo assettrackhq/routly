@@ -1,58 +1,44 @@
-import type { ReportSpec } from '@routly/contract';
-import { allowedOf } from '@routly/contract/plain';
 import { eq } from 'drizzle-orm';
 import { afterEach, expect, it } from 'vitest';
 import { db } from '../db/client.js';
 import { audit, dashboard, driver, ORG, savedReport, user } from '../db/schema.js';
 import { saveAlert } from '../domain/alerts/index.js';
 import { openAssistantReads } from './assistant.js';
+import { NOT_FOR_PROVIDER } from './caller.js';
 
 const ACTOR = { id: 'assistant-person', name: 'Ana Example' };
-const sessions: Array<Awaited<ReturnType<typeof openAssistantReads>>> = [];
-afterEach(async () => {
-  for (const session of sessions.splice(0)) await session.close();
-});
+const sessions: Session[] = [];
+type Session = Awaited<ReturnType<typeof openAssistantReads>>;
+afterEach(() => Promise.all(sessions.splice(0).map((session) => session.close())));
+const demote = (role: 'viewer') => db.update(user).set({ role }).where(eq(user.id, ACTOR.id));
 async function start(role: 'owner' | 'operator' | 'viewer' = 'viewer') {
   await db
     .insert(user)
     .values({ ...ACTOR, email: 'assistant-person@example.com', role, passwordHash: '' })
     .onConflictDoUpdate({ target: user.id, set: { role } });
-  const session = await openAssistantReads({
-    ...ACTOR,
-    role,
-    orgId: ORG,
-    actions: allowedOf(role),
-  });
-  sessions.push(session);
-  return session;
+  return sessions[sessions.push(await openAssistantReads({ ...ACTOR, role, orgId: ORG })) - 1]!;
 }
+const denied = (session: Session, name: string, args = {}) =>
+  expect(session.call(name, args), name).resolves.toMatchObject({ code: 'not_allowed' });
 it('offers guarded fleet reads, not writes or private or media tools', async () => {
   const session = await start();
-  const names = session.tools.map((tool) => tool.name);
+  const names = session.tools.map(({ name }) => name);
   expect(names).toContain('list_units');
-  expect(names).not.toContain('send_command');
-  for (const name of 'list_trips list_people get_settings show_player media_resources get_event list_events get_trip_thread list_commands list_alerts list_saved_reports read_device_log'.split(
-    ' ',
-  )) {
-    expect(names).not.toContain(name);
-  }
-  const denied = await session.call('send_command', {});
-  expect(JSON.stringify(denied)).toContain('Tool send_command not found');
-  const trip = (await session.call('list_trips', { unitId: 'outside-this-organisation' })) as {
-    code?: string;
-  };
-  expect(trip).toMatchObject({ code: 'not_allowed' });
+  for (const name of [...NOT_FOR_PROVIDER, 'send_command']) expect(names, name).not.toContain(name);
+  expect(JSON.stringify(await session.call('send_command', {}))).toContain(
+    'Tool send_command not found',
+  );
+  await denied(session, 'list_trips', { unitId: 'outside-this-organisation' });
 });
 it('keeps driver-scoped reports out of provider reads, even for a person', async () => {
-  const kept = { id: 'assistant-private-report' } as const;
-  const query: ReportSpec = {
-    source: 'events',
+  const query = {
+    source: 'events' as const,
     window: { from: '2026-03-01', to: '2026-03-07' },
     driverIds: ['assistant-private-driver'],
-    metrics: [{ field: 'events', agg: 'sum', as: 'events' }],
+    metrics: [{ field: 'events' as const, agg: 'sum' as const, as: 'events' }],
   };
   await db.insert(savedReport).values({
-    ...kept,
+    id: 'assistant-private-report',
     name: 'Private drivers',
     query,
     createdBy: ACTOR.id,
@@ -67,11 +53,10 @@ it('keeps driver-scoped reports out of provider reads, even for a person', async
   };
   await db.insert(dashboard).values(screen);
   const session = await start('owner');
-  const reports = (await session.call('list_saved_reports', {})) as { code?: string };
-  expect(reports).toMatchObject({ code: 'not_allowed' });
-  const ran = await session.call('run_dashboard', { dashboardId: screen.id });
-  expect(JSON.stringify(ran)).toContain('Driver selection needs drivers.read.');
-  expect(JSON.stringify(ran)).not.toContain('assistant-private-driver');
+  await denied(session, 'list_saved_reports');
+  const ran = JSON.stringify(await session.call('run_dashboard', { dashboardId: screen.id }));
+  expect(ran).toContain('Driver selection needs drivers.read.');
+  expect(ran).not.toContain('assistant-private-driver');
 });
 it('removes driver scopes and alert destinations after a live demotion', async () => {
   await db.insert(driver).values({ id: 'assistant-alert-driver', name: 'Private Alert Driver' });
@@ -97,7 +82,7 @@ it('removes driver scopes and alert destinations after a live demotion', async (
   );
   if (!saved || 'error' in saved) throw new Error(saved?.error ?? 'missing alert fixture');
   const session = await start('owner');
-  await db.update(user).set({ role: 'viewer' }).where(eq(user.id, 'assistant-person'));
+  await demote('viewer');
   const asViewer = JSON.stringify(await session.call('list_alerts', {}));
   expect(asViewer).not.toContain('privacy-destination@example.com');
   expect(asViewer).not.toContain('assistant-alert-driver');
@@ -105,28 +90,21 @@ it('removes driver scopes and alert destinations after a live demotion', async (
 it('persists the person and removes authorization headers from audit arguments', async () => {
   const session = await start();
   const answer = (await session.call('list_units', {
-    limited: 1,
+    apply: { limit: 1 },
     authorization: 'Bearer sk-fixture-never-log',
   })) as { isError?: boolean };
   expect(answer.isError).not.toBe(true);
-  const [row] = (await db.select().from(audit)).filter((row) => row.action === 'assistant.read');
-  expect(row).toMatchObject({ actorId: 'assistant-person', actorKind: 'person' });
+  const [row] = await db.select().from(audit).where(eq(audit.action, 'assistant.read'));
+  expect(row).toMatchObject({ actorId: ACTOR.id, actorKind: 'person' });
   expect(JSON.stringify(row)).not.toContain('sk-fixture-never-log');
 });
 it('refuses forged private reads and writes with the live role', async () => {
   const session = await start('owner');
   expect(session.tools.map((tool) => tool.name)).toContain('list_dashboards');
-  await db.update(user).set({ role: 'viewer' }).where(eq(user.id, 'assistant-person'));
-  const before = (await db.select().from(audit)).filter(
-    (row) => row.action === 'assistant.read',
-  ).length;
-  const secrets = (await session.call('get_settings', {})) as { code?: string };
-  expect(secrets).toMatchObject({ code: 'not_allowed' });
-  const forbidden = (await session.call('update_settings', { fleetName: 'Never write this' })) as {
-    code?: string;
-  };
-  expect(forbidden).toMatchObject({ code: 'not_allowed' });
-  expect(
-    (await db.select().from(audit)).filter((row) => row.action === 'assistant.read').slice(before),
-  ).toHaveLength(2);
+  await demote('viewer');
+  const before = await db.select().from(audit).where(eq(audit.action, 'assistant.read'));
+  await denied(session, 'get_settings');
+  await denied(session, 'update_settings', { fleetName: 'Never write this' });
+  const after = await db.select().from(audit).where(eq(audit.action, 'assistant.read'));
+  expect(after.length - before.length).toBe(2);
 });

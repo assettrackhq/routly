@@ -6,6 +6,7 @@ import { type Action, can, type Role } from '../access/rbac.js';
 import type { ApiKey } from '../db/schema.js';
 import type { Actor } from '../domain/core/index.js';
 import { writeAudit } from '../infra/audit.js';
+import type { AssistantPerson } from '../ports/assistant.js';
 import { type Answer, fail, redact } from './wire.js';
 
 /// A connected app speaking over OAuth: the grant names the person it acts for and the access they
@@ -27,11 +28,7 @@ export interface GrantCaller {
 
 /// Whoever is calling. A key, a connected app's grant, or a person at a terminal through
 /// `routly mcp`, which is why the handler is handed a caller rather than reading a request.
-export interface PersonCaller {
-  id: string;
-  name: string;
-  role: Role;
-  actions: Action[];
+export interface PersonCaller extends AssistantPerson {
   /// The server reads this person's role in this organisation before every call, not just on sign-in.
   orgId: string;
 }
@@ -102,7 +99,6 @@ export const agentRole = (caller: Caller): Role | undefined =>
 export const agentId = (caller: Caller): string => caller.key?.id ?? caller.grant?.id ?? 'local';
 
 export const agentMay = (caller: Caller, action: Action): boolean => {
-  if (caller.person && !caller.person.actions.includes(action)) return false;
   if (caller.key) return keyMay(caller.key, action);
   if (caller.grant) return appMay(caller.grant, action);
   return true;
@@ -206,7 +202,7 @@ function signIn(metadata: string | null): Answer {
 }
 
 const ASSISTANT_DENIED = new Set<string>(['audit.read', 'deployment.read', 'users.read']);
-const NOT_FOR_PROVIDER = new Set(
+export const NOT_FOR_PROVIDER = new Set(
   'list_people get_settings show_player media_resources get_event list_trips list_events get_trip_thread list_commands list_alerts list_saved_reports read_device_log'.split(
     ' ',
   ),
@@ -220,7 +216,7 @@ export function assistantAllowed(
     !tool.writes &&
     !NOT_FOR_PROVIDER.has(tool.name) &&
     !(action && ASSISTANT_DENIED.has(action)) &&
-    (!action || (can(person.role, action) && person.actions.includes(action)))
+    (!action || can(person.role, action))
   );
 }
 

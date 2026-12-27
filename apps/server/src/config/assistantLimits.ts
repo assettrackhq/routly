@@ -5,12 +5,8 @@ export const assistantLimits = {
   assistant: {
     timeout: num('FS_ASSISTANT_TIMEOUT_SECONDS', 90) * SECOND_MS,
     model: process.env.FS_CHATGPT_MODEL ?? 'gpt-4.1',
-    roundsMost: assistantProtocol.roundsMost,
+    ...assistantProtocol,
     callsMost: 8,
-    requestBytes: assistantProtocol.requestBytes,
-    responseBytes: assistantProtocol.responseBytes,
-    toolResultChars: assistantProtocol.toolResultChars,
-    answerChars: assistantProtocol.answerChars,
     auditArgChars: 2_000,
   },
 };

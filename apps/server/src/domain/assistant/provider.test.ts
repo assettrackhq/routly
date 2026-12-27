@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { db } from '../../db/client.js';
 import { ORG, user } from '../../db/schema.js';
@@ -7,38 +7,50 @@ import { schemas } from '../../mcp/tools/schemas.js';
 import type { AssistantRequest } from '../../ports/assistant.js';
 import { createChatGptAssistant, type ProviderError } from './provider.js';
 
-const person = { id: 'person', name: 'Ana', role: 'viewer' as const, actions: [] };
+const person = { id: 'person', name: 'Ana', role: 'viewer' as const };
 const tools = [
   {
     type: 'function' as const,
     name: 'list_units',
     description: 'Units',
-    inputSchema: { type: 'object' },
+    inputSchema: z.toJSONSchema(z.object(schemas.list_units)),
   },
 ];
 const credential = async () => ({ accessToken: 'fixture-token-not-a-secret' });
-const encoder = new TextEncoder();
-function stream(events: unknown[], broken = false): typeof fetch {
+type JsonSchema = Record<string, unknown> & {
+  required: string[];
+  properties: Record<string, { type: string[] | string; items: { type: string }; enum: unknown[] }>;
+};
+type Body = {
+  tools: { parameters: JsonSchema; name: string; strict: boolean; type: string }[];
+  input: unknown[];
+};
+function stream(
+  events: unknown[] | ((body: Body, count: number) => unknown[]),
+  broken = false,
+): typeof fetch {
+  const bodies: Body[] = [];
   return async (_url, init) => {
-    const received = JSON.parse(String(init?.body)) as { tools: { type: string }[] };
-    expect(received.tools.every((tool) => tool.type === 'function')).toBe(true);
-    const payload = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
-    return new Response(encoder.encode(payload + (broken ? 'data: {' : '')), { status: 200 });
+    const body = JSON.parse(String(init?.body)) as Body;
+    const list = typeof events === 'function' ? events(body, bodies.length) : events;
+    bodies.push(body);
+    const payload = list.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
+    return new Response(payload + (broken ? 'data: {' : ''), { status: 200 });
   };
 }
 function completed(name = 'list_units', args = '{}') {
-  return {
-    type: 'response.completed',
-    response: {
-      output: [{ type: 'function_call', id: '1', call_id: 'c1', name, arguments: args }],
-    },
-  };
+  const output = [{ type: 'function_call', id: '1', call_id: 'c1', name, arguments: args }];
+  return { type: 'response.completed', response: { output } };
 }
-function answer(fetcher: typeof fetch, call: AssistantRequest['call'] = async () => ({})) {
+function answer(
+  fetcher: typeof fetch,
+  call: AssistantRequest['call'] = async () => ({}),
+  offered: AssistantRequest['tools'] = tools,
+) {
   return createChatGptAssistant(credential, fetcher).answer({
     question: 'Q',
     person,
-    tools,
+    tools: offered,
     signal: AbortSignal.timeout(1000),
     call,
   });
@@ -46,127 +58,103 @@ function answer(fetcher: typeof fetch, call: AssistantRequest['call'] = async ()
 function assertStrict(value: unknown): void {
   if (typeof value !== 'object' || value === null) return;
   const schema = value as Record<string, unknown>;
+  Object.values(schema).forEach(assertStrict);
   if (schema.properties && typeof schema.properties === 'object') {
     expect(schema.required, JSON.stringify(schema)).toEqual(Object.keys(schema.properties));
   }
-  Object.values(schema).forEach(assertStrict);
 }
-describe('ChatGPT Responses/SSE provider', () => {
-  it('converts the real guarded catalog to strict nested schemas and restores optional arguments', async () => {
-    await db.insert(user).values({
-      ...person,
-      role: 'owner',
-      email: 'provider-catalog@example.com',
-      passwordHash: '',
-    });
-    const session = await openAssistantReads({ ...person, role: 'owner', orgId: ORG });
-    try {
-      expect(session.tools.map((tool) => tool.name)).toContain('test_alert');
-      let calls = 0;
-      const fetched = async (_url: unknown, init?: RequestInit) => {
-        const body = JSON.parse(String(init?.body));
-        const unit = body.tools.find((tool: { name: string }) => tool.name === 'list_units');
-        expect(unit).toMatchObject({ strict: true });
-        expect(unit.parameters.required).toEqual(['status', 'fields', 'cursor', 'limit']);
-        expect(unit.parameters.properties.status).toMatchObject({ type: ['string', 'null'] });
-        expect(unit.parameters.properties.fields.items.type).toBe('string');
-        expect(unit.parameters.properties.status.enum.includes(null)).toBe(true);
-        for (const tool of body.tools as { parameters: unknown }[]) assertStrict(tool.parameters);
-        const optional = { status: null, fields: null, cursor: null, limit: null };
-        if (calls++ === 1)
-          expect(body.input[1]).toMatchObject({ type: 'function_call', call_id: 'c1' });
-        const output =
-          calls === 1 ? completed(undefined, JSON.stringify(optional)).response.output : [];
-        return stream([
-          { type: 'response.completed', response: { output } },
-          { type: 'response.output_text.delta', delta: 'Answer.' },
-        ])('', init);
-      };
-      const result = await createChatGptAssistant(credential, fetched as typeof fetch).answer({
-        question: 'Q',
-        person,
-        tools: session.tools,
-        signal: AbortSignal.timeout(1000),
-        call: async (_name, args) => {
-          expect(z.object(schemas.list_units).safeParse(args).success).toBe(true);
-          return {};
-        },
-      });
-      expect(result.text).toBe('Answer.');
-      expect(calls).toBe(2);
-      const alert = {
-        name: 'Nested optionals',
-        level: 'high',
-        trigger: { kind: 'stopped' },
-        actions: [{ kind: 'task', assignee: null, note: 'A required null is kept.' }],
-        enabled: null,
-        timing: {
-          forAtLeastS: null,
-          ignoreUnderS: null,
-          cooldownMin: null,
-          capPerDay: null,
-        },
-        units: { unitIds: [], groupIds: [], driverIds: null, driverGroupIds: null },
-        filters: null,
-        edges: null,
-        activeFrom: null,
-        activeTo: null,
-      };
-      // Required nullable task.assignee stays null; all optional placeholders disappear.
-      let nested = false;
-      let received: Record<string, unknown> = {};
-      let nestedRounds = 0;
-      const nestedFetch: typeof fetch = async (...parameters) =>
-        stream(
-          nestedRounds++ === 0
-            ? [
-                completed(
-                  'test_alert',
-                  JSON.stringify({ alertId: null, alert, unitId: 'u', days: 7 }),
-                ),
-              ]
-            : [
-                { type: 'response.completed', response: { output: [] } },
-                { type: 'response.output_text.delta', delta: 'Nested answer.' },
-              ],
-        )(...parameters);
-      await createChatGptAssistant(credential, nestedFetch).answer({
-        question: 'Q',
-        person,
-        tools: session.tools,
-        signal: AbortSignal.timeout(1000),
-        call: async (name, args) => {
-          expect(name).toBe('test_alert');
-          received = args;
-          nested = true;
-          return {};
-        },
-      });
-      expect(nested).toBe(true);
-      const parsed = z.object(schemas.test_alert).safeParse(received);
-      expect(parsed.error).toBeUndefined();
-      expect(received.alert).toHaveProperty('enabled', undefined);
-      expect(received.alert).toHaveProperty('timing.forAtLeastS', undefined);
-      expect(received.alert).toHaveProperty('actions.0.assignee', null);
-    } finally {
-      await session.close();
-    }
-  });
-  it('rejects forged tool names, invalid arguments and incomplete streams', async () => {
-    const invoked = async () => {
-      throw new Error('must not execute');
-    };
-    await expect(answer(stream([completed('change_password')]), invoked)).rejects.toThrow(
-      'unavailable tool',
+async function roundTrip(
+  offered: AssistantRequest['tools'],
+  name: string,
+  args: Record<string, unknown>,
+) {
+  const bodies: Body[] = [];
+  let argument: Record<string, unknown> | undefined;
+  const result = await answer(
+    stream((body) => {
+      for (const tool of body.tools) assertStrict(tool.parameters);
+      bodies.push(body);
+      const output = completed(name, JSON.stringify(args)).response.output;
+      if (bodies.length > 1) output.length = 0;
+      return [
+        { type: 'response.completed', response: { output } },
+        { type: 'response.output_text.delta', delta: 'Answer.' },
+      ];
+    }),
+    async (_name, args) => {
+      argument = args;
+      return {};
+    },
+    offered,
+  );
+  expect(result.text).toBe('Answer.');
+  expect(bodies).toHaveLength(2);
+  expect(bodies[1]!.input[1]).toMatchObject({ type: 'function_call', call_id: 'c1' });
+  return { bodies, argument };
+}
+
+it('maps the real guarded catalog through strict OpenAI schemas', async () => {
+  const optional = { status: null, fields: null, cursor: null, limit: null };
+  const { bodies, argument } = await roundTrip(tools, 'list_units', optional);
+  const list = bodies[0]!.tools[0]!;
+  expect(list.strict).toBe(true);
+  expect(list.parameters.required).toEqual(['status', 'fields', 'cursor', 'limit']);
+  expect(list.parameters.properties.status).toMatchObject({ type: ['string', 'null'] });
+  expect(list.parameters.properties.fields!.items.type).toBe('string');
+  expect(list.parameters.properties.status!.enum).toContain(null);
+  expect(z.object(schemas.list_units).safeParse(argument).success).toBe(true);
+});
+
+it('restores nested optionals and retains required nulls in the real owner catalog', async () => {
+  await db
+    .insert(user)
+    .values({ ...person, role: 'owner', email: 'provider-catalog@example.com', passwordHash: '' });
+  const session = await openAssistantReads({ ...person, role: 'owner', orgId: ORG });
+  try {
+    expect(session.tools.map((tool) => tool.name)).toContain('test_alert');
+    const timing = Object.fromEntries(
+      ['forAtLeastS', 'ignoreUnderS', 'cooldownMin', 'capPerDay'].map((key) => [key, null]),
     );
-    for (const source of [stream([], true), stream([{ type: 'response.completed' }])]) {
-      await expect(answer(source)).rejects.toMatchObject({ code: 'BAD_RESPONSE' });
-    }
-  });
-  it('refuses oversized reads and never silently truncates them', async () => {
-    const result = answer(stream([completed()]), async () => ({ data: 'x'.repeat(50_001) }));
-    await expect(result).rejects.toMatchObject({
-      code: 'TOO_BIG',
-    } satisfies Partial<ProviderError>);
-  });
+    const alert = {
+      name: 'Nested optionals',
+      level: 'high',
+      trigger: { kind: 'stopped' },
+      actions: [{ kind: 'task', assignee: null, note: 'A required null is kept.' }],
+      enabled: null,
+      timing,
+      units: { unitIds: [], groupIds: [], driverIds: null, driverGroupIds: null },
+      filters: null,
+      edges: null,
+      activeFrom: null,
+      activeTo: null,
+    };
+    const { argument } = await roundTrip(session.tools, 'test_alert', {
+      alertId: null,
+      alert,
+      unitId: 'u',
+      days: 7,
+    });
+    expect(z.object(schemas.test_alert).safeParse(argument).success).toBe(true);
+    expect(argument?.alert).toHaveProperty('enabled', undefined);
+    expect(argument?.alert).toHaveProperty('timing.forAtLeastS', undefined);
+    expect(argument?.alert).toHaveProperty('actions.0.assignee', null);
+  } finally {
+    await session.close();
+  }
+});
+it('rejects forged tool names, invalid arguments and incomplete streams', async () => {
+  const invoked = async () => {
+    throw new Error('must not execute');
+  };
+  await expect(answer(stream([completed('change_password')]), invoked)).rejects.toThrow(
+    'unavailable tool',
+  );
+  for (const source of [stream([], true), stream([{ type: 'response.completed' }])]) {
+    await expect(answer(source)).rejects.toMatchObject({ code: 'BAD_RESPONSE' });
+  }
+});
+it('refuses oversized reads and never silently truncates them', async () => {
+  await expect(
+    answer(stream([completed()]), async () => ({ data: 'x'.repeat(50_001) })),
+  ).rejects.toMatchObject({ code: 'TOO_BIG' } satisfies Partial<ProviderError>);
 });

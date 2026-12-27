@@ -1,5 +1,4 @@
 import { type AssistantErrorCode, assistantQuestion } from '@routly/contract';
-import { allowedOf } from '@routly/contract/plain';
 import { type Context, Hono } from 'hono';
 import type { z } from 'zod';
 import { currentOrg } from '../db/org.js';
@@ -27,11 +26,10 @@ askPanel.post('/ask', signedIn, async (c) => {
     id: me.id,
     name: me.name,
     role: me.role,
-    actions: allowedOf(me.role),
     orgId: currentOrg(),
   };
   const body = await bodyOf<z.infer<typeof assistantQuestion>>(c);
-  const parsed = body ? assistantQuestion.safeParse(body) : { success: false as const };
+  const parsed = assistantQuestion.safeParse(body);
   if (!parsed.success) {
     await attempted(c, person, 'invalid_question');
     return c.json({ error: 'Write a question first.' }, 400);

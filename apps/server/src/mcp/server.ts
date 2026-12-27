@@ -181,15 +181,9 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
   };
 
   for (const { spec, shape, config } of REGISTERED) {
-    // Neither name nor schema of a denied tool reaches the provider. guard still protects a
-    // forged call, including a person whose role changes between listing and execution.
-    if (
-      typeof who !== 'function' &&
-      who.person &&
-      !assistantAllowed({ name: spec.name, action: spec.action, writes: spec.writes }, who.person)
-    ) {
-      continue;
-    }
+    // A denied tool reaches neither the catalog nor its forged-call guard.
+    const hidden = typeof who !== 'function' && who.person;
+    if (hidden && !assistantAllowed(spec, hidden)) continue;
     server.registerTool(
       spec.name,
       config,
@@ -274,15 +268,9 @@ async function askedOf(
   asked: Record<string, unknown>,
   answer: Answer | undefined,
 ) {
-  const about = ABOUT.map((field) => asked[field]).find((v) => typeof v === 'string');
-  if (caller.person) {
-    return audited(caller, 'assistant.read', typeof about === 'string' ? about : '', {
-      ...detailOf(asked),
-      ...(answer?.isError ? { refused: answer.structuredContent?.code ?? true } : {}),
-    });
-  }
-  await audited(caller, `agent.${tool}`, typeof about === 'string' ? about : '', {
-    ...scrub(asked),
+  const about = ABOUT.map((field) => asked[field]).find((v) => typeof v === 'string') ?? '';
+  return audited(caller, caller.person ? 'assistant.read' : `agent.${tool}`, about, {
+    ...(caller.person ? detailOf(asked) : scrub(asked)),
     ...(answer?.isError ? { refused: answer.structuredContent?.code ?? true } : {}),
   });
 }

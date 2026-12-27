@@ -20,10 +20,10 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
   function changeQuestion(value: string) {
     setQuestion(value);
     setConfirmed(false);
+    setAnswer(null);
   }
 
   async function ask() {
-    // Consent belongs to this attempt alone: a new or changed question needs a new checkbox.
     setConfirmed(false);
     setPending(true);
     setError(null);
@@ -61,19 +61,19 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
             {m.common_button_cancel()}
           </Button>
           {reviewing ? (
-            <Button type="button" onClick={() => setReviewing(false)}>
-              {m.common_button_back()}
-            </Button>
-          ) : null}
-          {reviewing ? (
-            <Button
-              variant="primary"
-              type="submit"
-              icon={<Send className="size-3.5" />}
-              disabled={!confirmed || pending || !question.trim()}
-            >
-              {m.assistant_button_ask()}
-            </Button>
+            <>
+              <Button type="button" onClick={() => setReviewing(false)}>
+                {m.common_button_back()}
+              </Button>
+              <Button
+                variant="primary"
+                type="submit"
+                icon={<Send className="size-3.5" />}
+                disabled={!confirmed || pending || !question.trim()}
+              >
+                {m.assistant_button_ask()}
+              </Button>
+            </>
           ) : (
             <Button
               variant="primary"

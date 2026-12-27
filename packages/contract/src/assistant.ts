@@ -14,7 +14,7 @@ const errorCode = z.enum([
   'ROUND_LIMIT',
 ]);
 export type AssistantErrorCode = z.infer<typeof errorCode>;
-const error = apiError.extend({ code: errorCode.optional() });
+const error = apiError.extend({ code: errorCode.optional() }).meta({ id: 'AssistantError' });
 export const assistantAnswer = z
   .strictObject({ text: z.string(), model: z.string() })
   .meta({ id: 'AssistantAnswer' });

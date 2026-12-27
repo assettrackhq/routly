@@ -161,7 +161,12 @@ export function Frame({
     installName,
     scope,
     onSignOut,
-    onAsk: enabled ? () => setAsk(true) : undefined,
+    onAsk: enabled
+      ? () => {
+          setDrawer(false);
+          setAsk(true);
+        }
+      : undefined,
   };
   return (
     <div className="flex h-full flex-col overflow-hidden bg-card">

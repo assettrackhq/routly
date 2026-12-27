@@ -372,7 +372,7 @@ it('leaves alert destinations out of a read-only owner grant, and keeps them for
 
   const assistant = {
     key: null,
-    person: { id: 'owner', name: 'Owner', role: 'owner', orgId: 'org', actions: [] },
+    person: { id: 'owner', name: 'Owner', role: 'owner', orgId: 'org' },
   } as Caller;
   const concealed = rowsOf(await READS.alert_firings!.run({}, assistant));
   expect(JSON.stringify(concealed.find((one) => one.id === 'firing-grant'))).not.toContain(

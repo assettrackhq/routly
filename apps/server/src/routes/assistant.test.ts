@@ -5,31 +5,32 @@ import { buildApp } from '../app.js';
 import { hashPassword } from '../auth/password.js';
 import { db } from '../db/client.js';
 import { audit, ORG, user } from '../db/schema.js';
+import { createChatGptAssistant } from '../domain/assistant/provider.js';
+import * as logging from '../infra/log.js';
+import * as access from '../mcp/caller.js';
 import * as ports from '../ports/index.js';
 import { failureStatus } from './assistant.js';
 import type { Vars } from './kit.js';
 
 const password = 'in-process assistant fixture';
-await db.insert(user).values({
+const named = {
   id: 'assistant-owner',
   email: 'assistant-owner@example.com',
   name: 'Owner',
-  role: 'owner',
-  passwordHash: await hashPassword(password),
-});
+  role: 'owner' as const,
+};
+await db.insert(user).values({ ...named, passwordHash: await hashPassword(password) });
 const app = buildApp(ports.deps());
-async function request(path: string, body: unknown, as = '') {
-  return app.request(path, {
+async function request(path: string, body: unknown, cookie = '', target = app) {
+  return target.request(path, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', cookie: as },
+    headers: { 'content-type': 'application/json', cookie },
     body: JSON.stringify(body),
   });
 }
-const response = await request('/v1/auth/sign-in', {
-  email: 'assistant-owner@example.com',
-  password,
-});
-const cookie = response.headers.get('set-cookie') ?? '';
+const cookie =
+  (await request('/v1/auth/sign-in', { email: named.email, password })).headers.get('set-cookie') ??
+  '';
 const ask = (body: unknown, as = cookie) => request('/v1/ask-panel/ask', body, as);
 await app.request('/v1/settings', {
   method: 'PUT',
@@ -42,12 +43,14 @@ it('defaults to not connected, never inventing an account or a tool answer', asy
   expect(await response.json()).toMatchObject({ code: 'NOT_CONNECTED' });
 });
 it('requires a person, confirmation and a real guarded read', async () => {
-  expect(failureStatus('TOO_BIG')).toBe(400);
-  expect(failureStatus('ROUND_LIMIT')).toBe(400);
+  expect(['TOO_BIG', 'ROUND_LIMIT'].map(failureStatus)).toEqual([400, 400]);
   expect((await ask({ question: 'Q', confirmed: true }, '')).status).toBe(401);
   expect((await ask({ question: 'Q', confirmed: false })).status).toBe(400);
   expect((await ask({ question: 'x'.repeat(4001), confirmed: true })).status).toBe(400);
   const named = (await db.select().from(user).where(eq(user.id, 'assistant-owner')))[0]!;
+  const supportLogger = vi.spyOn(logging, 'failed');
+  const accessGuard = vi.spyOn(access, 'guard');
+  let providerCalls = 0;
   const edition = new Hono<Vars>()
     .use('/v1/*', async (c, next) => {
       c.set('session', { user: named, org: ORG });
@@ -55,50 +58,37 @@ it('requires a person, confirmation and a real guarded read', async () => {
       await next();
     })
     .route('/', app);
-  const support = await edition.request('/v1/ask-panel/ask', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ question: 'Q', confirmed: true }),
-  });
+  const support = await request(
+    '/v1/ask-panel/ask',
+    { question: 'Q', confirmed: true },
+    '',
+    edition,
+  );
   expect(support.status).toBe(403);
-  const provider = await import('../domain/assistant/provider.js');
-  let round = 0;
-  const factory = provider.createChatGptAssistant(
+  const factory = createChatGptAssistant(
     async () => ({ accessToken: 'fixture-token' }),
-    (async () => {
-      const output =
-        round++ === 0
-          ? [{ type: 'function_call', id: '1', call_id: 'c1', name: 'list_units', arguments: '{}' }]
-          : [];
-      return new Response(
-        `data: ${JSON.stringify({ type: 'response.completed', response: { output } })}\n\n` +
-          (round === 2
+    (async () =>
+      new Response(
+        `data: ${JSON.stringify({ type: 'response.completed', response: { output: providerCalls++ === 0 ? [{ type: 'function_call', id: '1', call_id: 'c1', name: 'list_units', arguments: '{}' }] : [] } })}\n\n` +
+          (providerCalls === 2
             ? 'data: {"type":"response.output_text.delta","delta":"No units returned."}\n\n'
             : ''),
         { status: 200 },
-      );
-    }) as typeof fetch,
+      )) as typeof fetch,
   );
   vi.spyOn(ports, 'deps').mockReturnValue({ ...ports.deps(), assistant: factory });
-  const logging = await import('../infra/log.js');
-  const faults: unknown[] = [];
-  vi.spyOn(logging, 'failed').mockImplementation((_what, cause) => {
-    faults.push(cause);
-  });
-  const access = await import('../mcp/caller.js');
-  const guarded = vi.spyOn(access, 'guard');
+  const faults: unknown[] = supportLogger.mock.calls.map(([, cause]) => cause);
   const response = await ask({ question: 'List units', confirmed: true });
   const identity = expect.objectContaining({
     person: expect.objectContaining({ id: named.id, role: named.role }),
   });
-  expect(guarded).toHaveBeenCalledWith(null, identity, false, 'list_units');
+  expect(accessGuard).toHaveBeenCalledWith(null, identity, false, 'list_units');
   expect(faults).toEqual([]);
   expect(await response.clone().json()).toEqual({ text: 'No units returned.', model: 'gpt-4.1' });
   expect(response.status, JSON.stringify(faults)).toBe(200);
-  const rows = await db.select().from(audit).where(eq(audit.actorId, 'assistant-owner'));
-  expect(rows.some((row) => row.action === 'assistant.ask')).toBe(true);
-  const allCalls = await db.select().from(audit);
-  const calls = allCalls.filter((row) => row.action === 'assistant.read');
+  const rows = await db.select().from(audit);
+  expect(rows.some((row) => row.actorId === named.id && row.action === 'assistant.ask')).toBe(true);
+  const calls = rows.filter((row) => row.action === 'assistant.read');
   expect(calls).toHaveLength(1);
   expect(JSON.stringify(calls)).not.toContain('fixture-token');
 });

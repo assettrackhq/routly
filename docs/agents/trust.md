@@ -121,12 +121,10 @@ owner configures or can switch off, each with its `FS_*` variable:
 | a browser's push service  | a notification someone subscribed to                                                            | not subscribing                      |
 | Sentry or GlitchTip       | a server failure, to the owner's own DSN                                                        | `FS_SENTRY_DSN` empty (default)      |
 
-The present Routly Answers slice leaves its provider boundary unconnected: it has no account sign-in
-or stored credential and makes no request to OpenAI. Only a reviewed question and read-only results
-permitted by that person's role may cross that boundary — no credentials, personal identities, footage,
-write access or another person's session. Enabling the switch alone sends nothing. Provider tests use
+The present Routly Answers slice has no account sign-in or credential and makes no request to OpenAI. Only a
+reviewed question and role-permitted read-only results may cross its boundary — no credentials, identities,
+footage, writes or another person's session. The default-off switch alone sends nothing. Provider tests use
 mocked HTTP; the demo issues a clearly marked synthetic response without making a network request.
-
 The CLI talks to `ROUTLY_URL` and nothing else. One fetch goes out for another reason: when a person
 connects a chat app, the server reads the app's Client ID Metadata Document from the `https`
 address the app named, through the outbound guard that refuses private and loopback addresses
