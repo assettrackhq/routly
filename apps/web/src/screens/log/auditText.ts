@@ -4,12 +4,17 @@
 import type { AuditEntry } from '@/api';
 import type { Tone } from '@/components/ui/tone';
 import { m } from '@/paraglide/messages.js';
+import { COMMANDS, commandDetail, commandOf } from './auditCommands';
+import { type Names, placeHref, placeLabel, templateHref, unnamed } from './auditPlaces';
+import type { AuditRow } from './auditRuns';
 
 const ACTIONS: Record<string, string> = {
   'auth.sign-in': m.settings_text_audit_auth_sign_in(),
   'auth.sign-out': m.settings_text_audit_auth_sign_out(),
   'card.open': m.settings_text_audit_card_open(),
   'card.write': m.settings_text_audit_card_write(),
+  'commands.template.run': m.settings_text_audit_commands_template_run(),
+  'commands.template.write': m.settings_text_audit_commands_template_write(),
   'dashboard.open': m.labels_select_audit_shared_screen_read(),
   'dashboard.refused': m.settings_text_audit_dashboard_refused(),
   'dashboard.share': m.labels_select_audit_screen_shared(),
@@ -166,15 +171,23 @@ const AGENT = 'agent.';
 
 export function actionLabel(action: string): string {
   if (action === AGENT) return m.settings_text_audit_agent_reads();
+  if (action === COMMANDS) return m.commands_tab_commands();
   if (action.startsWith(AGENT)) return m.settings_text_audit_agent_read({ tool: action.slice(6) });
   return ACTIONS[action] ?? sentence(action);
 }
 
-/** Every action the page has words for, by its words, for the filter. */
+/** What this row did, where its detail says more than its action. */
+export const entryLabel = (entry: AuditRow): string =>
+  commandOf(entry)?.label ?? actionLabel(entry.action);
+
+/** Every action the page has words for, by its words, for the filter; all commands before them. */
 export const KNOWN_ACTIONS = [
-  ...Object.entries(ACTIONS).map(([value, label]) => ({ value, label })),
-  { value: AGENT, label: m.settings_text_audit_agent_reads() },
-].sort((a, b) => a.label.localeCompare(b.label));
+  { value: COMMANDS, label: actionLabel(COMMANDS) },
+  ...[
+    ...Object.entries(ACTIONS).map(([value, label]) => ({ value, label })),
+    { value: AGENT, label: m.settings_text_audit_agent_reads() },
+  ].sort((a, b) => a.label.localeCompare(b.label)),
+];
 
 /** Something was lost or a stranger was turned away. */
 const DANGER = new Set([
@@ -225,34 +238,24 @@ export function actionTone(action: string): Tone {
   return DANGER.has(action) ? 'danger' : WARNING.has(action) ? 'warning' : 'neutral';
 }
 
-/** Names the page can look an id up in: what it already loads for its filters. */
-export type Names = {
-  units: Map<string, string>;
-  groups: Map<string, string>;
-  people: Map<string, string>;
-};
-
-const SHORT = 6;
-
 /** The target's name when something here knows it, else its kind and the start of its id. */
-export function targetLabel(entry: AuditEntry, names: Names): string {
+export function targetLabel(entry: AuditRow, names: Names): string {
   const { target, action } = entry;
   if (!target) return '—';
+  const place = placeLabel(entry, names) ?? commandOf(entry)?.template?.name;
+  if (place) return place;
   if (target === 'settings') return m.settings_text_install_settings();
   const found = names.units.get(target) ?? names.groups.get(target) ?? names.people.get(target);
   if (found) return found;
-  // A command's detail names the command, not the unit it was sent to; a connection's target is
-  // the client URL or the grant id, and the app's name is beside it.
+  // A connection's target is the client URL or the grant id, and the app's name is beside it.
   const named = parseDetail(entry.detail).find(
     ([key]) => key === 'Name' || (key === 'App' && action.startsWith('oauth.')),
   );
-  if (named && !action.startsWith('unit.')) return named[1];
+  if (named) return named[1];
   const kind = action.startsWith(AGENT)
     ? agentKind(action)
     : (KINDS[action.split('.')[0] ?? ''] ?? m.settings_term_item());
-  return target.length > SHORT + 2
-    ? m.settings_text_target_short({ kind, id: target.slice(0, SHORT) })
-    : m.settings_text_target({ kind, id: target });
+  return unnamed(kind, target);
 }
 
 const SKIPPED = new Set(['keyId', 'cursor', 'limit']);
@@ -283,6 +286,12 @@ export function parseDetail(detail: string | null): [string, string][] {
   }
 }
 
+/** What the row holds besides who, when and where: a command in words, anything else as written. */
+export function detailOf(entry: AuditRow): [string, string][] {
+  const command = commandOf(entry);
+  return command ? commandDetail(command) : parseDetail(entry.detail);
+}
+
 const unitHref = (target: string, unitIds: Map<string, string>) => {
   const unit = unitIds.get(target);
   return unit ? `/units/${encodeURIComponent(unit)}` : null;
@@ -300,9 +309,16 @@ const PAGES: Record<string, string> = {
 };
 
 /** Where a row's target lives in the console, or null when it has no page of its own. */
-export function targetHref(entry: AuditEntry, unitIds: Map<string, string>): string | null {
+export function targetHref(
+  entry: AuditRow,
+  unitIds: Map<string, string>,
+  names: Names,
+): string | null {
   const { target, action } = entry;
   if (!target || target === 'settings') return null;
+  const command = commandOf(entry);
+  if (command?.place) return placeHref(entry, names);
+  if (command?.template) return templateHref(entry);
   const id = encodeURIComponent(target);
   if (action.startsWith(AGENT))
     return unitHref(target, unitIds) ?? (/event/.test(action) ? `/events/${id}` : null);

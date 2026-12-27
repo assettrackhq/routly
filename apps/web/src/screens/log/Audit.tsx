@@ -24,9 +24,11 @@ import { useUnitGroups } from '@/domain/unitGroups';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { auditColumns } from './auditColumns';
+import { commandsOnly, opensUnits, openUnits } from './auditCommands';
 import { exportAudit } from './auditExport';
+import type { Names } from './auditPlaces';
 import { type AuditRow, foldRuns } from './auditRuns';
-import { actionLabel, actionTone, IMPORTANT_ACTIONS, KNOWN_ACTIONS, type Names } from './auditText';
+import { actionLabel, actionTone, IMPORTANT_ACTIONS, KNOWN_ACTIONS } from './auditText';
 
 /** Days back from today, today included; the address keeps the count so a link stays relative. */
 const PERIODS = [1, 7, 30] as const;
@@ -101,9 +103,10 @@ export function AuditSettings() {
     });
   // A run is a stretch of time, so it folds only while the rows are in the order they happened.
   const rows = useMemo<AuditRow[] | undefined>(
-    () => (data && !sort ? foldRuns(data.entries, open) : data?.entries),
+    () => (data ? openUnits(sort ? data.entries : foldRuns(data.entries, open), open) : undefined),
     [data, sort, open],
   );
+  const commands = !important && commandsOnly(params.get('action'));
   const exported = useSend();
 
   const chip = (key: string, text: (v: string) => string) => {
@@ -117,10 +120,11 @@ export function AuditSettings() {
         names,
         unitIds,
         open,
+        commands,
         onActor: (row) =>
           setMany({ actor: row.actor, kind: row.actorKind === 'public' ? null : row.actorKind }),
       }),
-    [names, unitIds, open, setMany],
+    [names, unitIds, open, commands, setMany],
   );
 
   const total = data?.total ?? 0;
@@ -211,7 +215,7 @@ export function AuditSettings() {
               dir: next?.dir === 'asc' ? 'asc' : null,
             })
           }
-          onRowClick={(row) => (row.run ? toggle(row.id) : undefined)}
+          onRowClick={(row) => (row.run || opensUnits(row) ? toggle(row.id) : undefined)}
           rowClassName={(row) =>
             row.inRun
               ? 'bg-muted/40'

@@ -1,4 +1,5 @@
-// The unit's Commands tab: what is waiting, what a full queue drops and what became of each command.
+// The unit's Commands tab and the audit's Commands filter: what is waiting, what a full queue drops
+// and what became of each command.
 import { expect, type Page, type Route, test } from '@playwright/test';
 import type { UnitCommand } from '@routly/contract';
 import { go, stand } from './commandStand.ts';
@@ -110,6 +111,63 @@ test('a full queue names the command that goes before one more is sent', async (
   await expect.poll(() => runs.length).toBe(1);
   await runs.pop()!.fulfill({ json: { targets: [{ compatible: true, state: 'queued' }] } });
   await expect(check).toHaveCount(0);
+});
+
+test('the audit filter for commands shows their unit, template and status', async ({ page }) => {
+  const { unit } = await stand(page);
+  let asked = '';
+  await page.route('**/v1/audit?*', (route) => {
+    asked = new URL(route.request().url()).searchParams.get('action') ?? '';
+    return route.fulfill({
+      json: {
+        entries: [
+          {
+            id: 'e1',
+            at: '2026-01-15T10:00:00.000Z',
+            actor: 'Alex Moreno',
+            actorKind: 'person',
+            action: 'unit.command',
+            target: unit.id,
+            detail: JSON.stringify({
+              name: 'reboot',
+              sent: {
+                template: { id: 't', name: 'Restart' },
+                targets: [
+                  {
+                    unitId: unit.id,
+                    unitName: unit.name,
+                    state: 'answered',
+                    error: null,
+                    refusal: null,
+                  },
+                ],
+              },
+            }),
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 50,
+      },
+    });
+  });
+  await page.goto('/log/audit');
+  const search = page.getByPlaceholder('Search the audit');
+  await search.fill('command');
+  await page.getByText('Commands', { exact: true }).last().click();
+  await expect.poll(() => asked).toContain('unit.command');
+  expect(asked).toContain('commands.template');
+  const line = page.getByRole('row').filter({ hasText: 'Restart' });
+  await expect(line).toContainText('Delivered');
+  // The row's links are reached from the keyboard, one after the other.
+  const place = line.getByRole('link', { name: unit.name });
+  await place.focus();
+  await page.keyboard.press('Tab');
+  await expect(line.getByRole('link', { name: 'Restart' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(place).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/units/${unit.id}\\?tab=commands$`));
 });
 
 test("a command cannot be sent before its unit's queue has been read", async ({ page }) => {
