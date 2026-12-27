@@ -249,6 +249,25 @@ test('the picker says why there is nothing to choose from', async ({ page }) => 
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
+  test('the section task count is a finger target that opens Tasks for its group', async ({
+    page,
+  }) => {
+    await readings(page);
+    await withTasks(page, 2);
+    await page.goto('/');
+    const link = page
+      .locator('[data-head]')
+      .getByRole('link', { name: /^\d+ open tasks?$/ })
+      .first();
+    await expect(link).toBeVisible();
+    const box = await link.boundingBox();
+    expect(box?.width ?? 0, 'the task count is wide enough').toBeGreaterThanOrEqual(44);
+    expect(box?.height ?? 0, 'the task count is tall enough').toBeGreaterThanOrEqual(44);
+    await link.click();
+    await expect(page).toHaveURL(/\/events\?groups=/);
+    await expect(page.getByRole('button', { name: /^Remove / })).toBeVisible();
+  });
+
   test('three badges fit, every target is a finger wide and none overlap', async ({ page }) => {
     const { vehicles } = await readings(page);
     await withTasks(page, 2);

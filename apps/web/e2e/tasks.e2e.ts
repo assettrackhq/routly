@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { EventDetails, EventPage } from '@routly/contract';
+import type { EventDetails, EventPage, UnitGroups } from '@routly/contract';
 import { read } from './read.ts';
 
 test('an event opens with its clip ready to play', async ({ page }) => {
@@ -35,4 +35,32 @@ test('a task is resolved from its card', async ({ page }) => {
   await expect
     .poll(async () => (await read<EventDetails>(page, `/v1/events/${card?.id}`)).event.reviewStatus)
     .toBe('done');
+});
+
+test('the Tasks page filters by a unit group at desk and phone widths', async ({
+  page,
+}, testInfo) => {
+  const { groups } = await read<UnitGroups>(page, '/v1/unit-groups');
+  let picked: UnitGroups['groups'][number] | null = null;
+  for (const group of groups) {
+    const answer = await read<EventPage>(
+      page,
+      `/v1/events?groups=${encodeURIComponent(group.id)}&pageSize=1`,
+    );
+    if (answer.total > 0) {
+      picked = group;
+      break;
+    }
+  }
+  expect(picked, 'the demo fleet has a group with tasks').not.toBeNull();
+  for (const width of [1280, 375] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/events?groups=${encodeURIComponent(picked!.id)}`);
+    await expect(
+      page.getByRole('button', { name: `Remove ${picked!.name}`, exact: true }),
+    ).toBeVisible();
+    const path = testInfo.outputPath(`tasks-group-${width}.png`);
+    await page.screenshot({ path, fullPage: true, animations: 'disabled' });
+    await testInfo.attach(`tasks-group-${width}`, { path, contentType: 'image/png' });
+  }
 });

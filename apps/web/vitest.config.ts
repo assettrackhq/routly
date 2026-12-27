@@ -31,6 +31,7 @@ const OWN_GRAPH = [
   'organizationZone.test.tsx',
   'readerZone.test.tsx',
   'screens/Device.test.tsx',
+  'screens/Events.test.tsx',
   'screens/Monitoring.test.tsx',
   'screens/OAuthConsent.test.tsx',
   'screens/account/connectedApps.test.tsx',

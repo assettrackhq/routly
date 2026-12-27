@@ -3,6 +3,7 @@
 import { can } from '@/access';
 import type { Me } from '@/api';
 import { ChevronRight } from '@/components/icons';
+import { Link } from '@/components/nav';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { GroupCommand, type GroupCommandPick } from './GroupCommand';
@@ -27,6 +28,9 @@ export function SectionHead({
 }) {
   const count = section.units.length;
   const tasks = m.monitoring_tip_open_tasks({ count: section.tasks });
+  const tasksHref = section.groupId
+    ? `/events?groups=${encodeURIComponent(section.groupId)}`
+    : null;
   return (
     <div data-head className="flex min-h-row items-stretch bg-subtle pr-2 pointer-coarse:min-h-11">
       <h3 className="flex min-w-0 flex-1">
@@ -55,14 +59,25 @@ export function SectionHead({
         </button>
       </h3>
       {section.tasks > 0 ? (
-        <span
-          role="img"
-          aria-label={tasks}
-          title={tasks}
-          className="flex shrink-0 items-center justify-center pointer-coarse:min-w-11"
-        >
-          <OpenTasks count={section.tasks} />
-        </span>
+        tasksHref ? (
+          <Link
+            to={tasksHref}
+            aria-label={tasks}
+            title={tasks}
+            className="flex shrink-0 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          >
+            <OpenTasks count={section.tasks} />
+          </Link>
+        ) : (
+          <span
+            role="img"
+            aria-label={tasks}
+            title={tasks}
+            className="flex shrink-0 items-center justify-center pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          >
+            <OpenTasks count={section.tasks} />
+          </span>
+        )
       ) : null}
       {section.groupId && can(me, 'unit.control') ? (
         <GroupCommand

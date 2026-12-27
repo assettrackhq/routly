@@ -13,6 +13,7 @@ import { Switch } from '@/components/ui/field';
 import { Segmented } from '@/components/ui/tabs';
 import { CARD_ORDER } from '@/domain/cardOrder';
 import { CARD_META, eventName } from '@/domain/meta';
+import { useUnitGroups } from '@/domain/unitGroups';
 import { useSavedView } from '@/lib/savedView';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
@@ -45,11 +46,12 @@ export function Events({ me }: { me: Me }) {
     navigate({ search: `?${next}` });
   };
   const query = new URLSearchParams();
-  for (const key of ['type', 'unit', 'assignee'] as const) {
+  for (const key of ['type', 'unit', 'assignee', 'groups'] as const) {
     const value = params.get(key);
     if (value) query.set(key, value);
   }
 
+  const { groups } = useUnitGroups();
   const { data: units } = useLoad<Units>('/vehicles');
   const { data: people } = useLoad<People>('/users');
   const { data: settings } = useLoad<Settings>('/settings');
@@ -59,7 +61,7 @@ export function Events({ me }: { me: Me }) {
     'events',
   );
 
-  useSavedView('events', ['type', 'unit', 'assignee', 'review', 'view']);
+  useSavedView('events', ['type', 'unit', 'groups', 'assignee', 'review', 'view']);
   const unitName = (id: string) => units?.vehicles.find((u) => u.id === id)?.name ?? id;
   const personName = (id: string) =>
     id === me.id
@@ -71,12 +73,28 @@ export function Events({ me }: { me: Me }) {
     const value = params.get(key);
     return value ? [{ key, label: text(value), onRemove: () => set(key, null) }] : [];
   };
-  const narrowed = ['unit', 'type', 'assignee'].some((key) => params.has(key));
+  const groupIds = (params.get('groups') ?? '').split(',').filter(Boolean);
+  const groupChips = groupIds.flatMap((id) => {
+    const found = groups?.find((one) => one.id === id);
+    if (!found) return [];
+    return [
+      {
+        key: `groups:${id}`,
+        label: found.name,
+        onRemove: () => {
+          const left = groupIds.filter((one) => one !== id);
+          set('groups', left.length ? left.join(',') : null);
+        },
+      },
+    ];
+  });
+  const narrowed = ['unit', 'groups', 'type', 'assignee'].some((key) => params.has(key));
   const filters = (
     <FindBar
       placeholder={m.events_field_search()}
       chips={[
         ...chip('unit', unitName),
+        ...groupChips,
         ...chip('type', eventName),
         ...(view === 'list'
           ? chip('review', (v) => CARD_META[v as keyof typeof CARD_META]?.label ?? v)
@@ -89,6 +107,11 @@ export function Events({ me }: { me: Me }) {
           label: u.name,
           also: `${u.plate} ${u.ident}`,
           pick: () => set('unit', u.id),
+        })),
+        ...(groups ?? []).map((group) => ({
+          group: m.common_term_group(),
+          label: group.name,
+          pick: () => set('groups', group.id),
         })),
         ...(settings?.eventTypes ?? EVENT_TYPES).map((t) => ({
           group: m.common_term_event(),
