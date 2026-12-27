@@ -43,6 +43,7 @@ type Unit = {
   protocol: DeviceProtocol | null;
   expectedProtocol: DeviceProtocol | null;
   model: string;
+  connected: boolean;
 };
 type RunRow = typeof commandTemplateRun.$inferSelect;
 type TargetRow = typeof commandTemplateTarget.$inferSelect;
@@ -50,7 +51,7 @@ type TargetRow = typeof commandTemplateTarget.$inferSelect;
 const EITHER = new Intl.ListFormat('en', { type: 'disjunction' });
 
 export function compatibility(
-  unit: Unit,
+  unit: Omit<Unit, 'connected'>,
   command: UnitCommandBody['name'],
   protocol: DeviceProtocol,
   profiles: string[],
@@ -73,8 +74,9 @@ const unitColumns = {
   protocol: vehicle.protocol,
   expectedProtocol: vehicle.expectedProtocol,
   model: vehicle.model,
+  connected: vehicle.connected,
 };
-async function targetsOf(tx: Tx, target: Target): Promise<Unit[]> {
+export async function previewTargetsOf(tx: Tx, target: Target): Promise<Unit[]> {
   if (target.kind === 'unit')
     return tx.select(unitColumns).from(vehicle).where(eq(vehicle.id, target.unitId));
   return tx
@@ -111,7 +113,7 @@ export async function runTemplate(
               .where(eq(unitGroup.id, target.groupId))
           )[0];
     if (missing) return { error: 'missing' as const };
-    const members = await targetsOf(tx, target);
+    const members = await previewTargetsOf(tx, target);
     if (members.length > limits.commandTemplateGroup)
       throw new TemplateTargetLimitError(
         `A command template submits at most ${limits.commandTemplateGroup} units at once. Choose a smaller group.`,

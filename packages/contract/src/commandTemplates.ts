@@ -9,6 +9,7 @@ import {
   type CommandName,
   expectedRemovals,
   unitCommandBody,
+  unitCommands,
 } from './commands.js';
 import type { DeviceProtocol } from './ingest.js';
 
@@ -126,6 +127,23 @@ export const commandTemplateTarget = answer({
 }).meta({ id: 'CommandTemplateTarget' });
 export type CommandTemplateTarget = z.infer<typeof commandTemplateTarget>;
 
+/** The menu may share which compatible units can take a template; refusals still explain it at run. */
+export const templateFits = (
+  unit: {
+    protocol: DeviceProtocol | null;
+    expectedProtocol: DeviceProtocol | null;
+    model: string;
+  },
+  question: { command: CommandName; protocol: SupportedProtocol; profiles: string[] },
+) => {
+  const spoken = unit.protocol ?? unit.expectedProtocol;
+  return (
+    COMMANDS_BY_PROTOCOL[question.protocol].includes(question.command) &&
+    spoken === question.protocol &&
+    coversModel(question.profiles, unit.model)
+  );
+};
+
 export const commandTemplateRun = answer({
   id: z.string(),
   templateId: z.string(),
@@ -154,6 +172,30 @@ export const templateResultsQuery = pageQuery
     runId: z.string().optional().describe('One submission: page its units, not its runs.'),
   })
   .meta({ id: 'CommandTemplateResultsQuery' });
+
+export const commandTemplateGroupPreview = answer({
+  groupId: z.string(),
+  group: z.string(),
+  templateRevision,
+  templateName: z.string(),
+  units: z.array(
+    commandTemplateTarget
+      .pick({
+        unitId: true,
+        unitName: true,
+        protocol: true,
+        compatible: true,
+        refusal: true,
+      })
+      .extend({
+        delivery: z.enum(['now', 'queued']).nullable(),
+        removalIds: z.array(z.string()),
+        queue: unitCommands,
+      }),
+  ),
+  total: z.number().int(),
+}).meta({ id: 'CommandTemplateGroupPreview' });
+export type CommandTemplateGroupPreview = z.infer<typeof commandTemplateGroupPreview>;
 
 const failures = { 400: apiError, 401: apiError, 403: apiError, 404: apiError, 413: apiError };
 /** No safe MCP template write: saving and run stay behind signed-in sessions on these HTTP routes. */
@@ -211,6 +253,17 @@ export const COMMAND_TEMPLATE_ROUTES: Route[] = [
     action: 'commands.template.write',
     body: z.strictObject({ revision: templateRevision }).meta({ id: 'DeleteCommandTemplate' }),
     answers: { 200: commandTemplate, ...failures, 409: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/commands/templates/{id}/group-preview',
+    summary:
+      'Read the current group compatibility and queue ahead of a saved-command run, without writing anything.',
+    action: 'unit.control',
+    body: z
+      .strictObject({ groupId: z.string().min(1) })
+      .meta({ id: 'CommandTemplateGroupPreviewBody' }),
+    answers: { 200: commandTemplateGroupPreview, ...failures },
   },
   {
     method: 'post',

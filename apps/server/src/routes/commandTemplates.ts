@@ -13,6 +13,7 @@ import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import {
   listTemplates,
+  previewTemplateGroup,
   readTemplate,
   removeTemplate,
   runTemplate,
@@ -141,6 +142,19 @@ commandTemplates.delete('/templates/:id', may('commands.template.write'), async 
     return c.json(templateAnswer(row));
   } catch (error) {
     if (error instanceof TemplateConflictError) return c.json({ error: error.message }, 409);
+    throw error;
+  }
+});
+
+commandTemplates.post('/templates/:id/group-preview', may('unit.control'), async (c) => {
+  const groupId = (await bodyOf<{ groupId?: unknown }>(c)).groupId;
+  if (typeof groupId !== 'string' || !groupId) return c.json({ error: 'groupId is required' }, 400);
+  try {
+    const preview = await previewTemplateGroup(c.req.param('id'), groupId, senderOf(c));
+    return preview ? c.json(preview) : c.json({ error: 'no such template or group' }, 404);
+  } catch (error) {
+    if (error instanceof TemplateTargetLimitError) return c.json({ error: error.message }, 413);
+    if (error instanceof TemplatePermissionError) return c.json({ error: error.message }, 403);
     throw error;
   }
 });

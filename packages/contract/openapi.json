@@ -5068,6 +5068,94 @@
         "x-routly-action": "commands.template.write"
       }
     },
+    "/v1/commands/templates/{id}/group-preview": {
+      "post": {
+        "summary": "Read the current group compatibility and queue ahead of a saved-command run, without writing anything.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandTemplateGroupPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommandTemplateGroupPreviewBody"
+              }
+            }
+          }
+        },
+        "x-routly-action": "unit.control"
+      }
+    },
     "/v1/commands/templates/{id}/run": {
       "post": {
         "summary": "Run a saved command against one unit or a snapshot of a unit group.",
@@ -21025,6 +21113,105 @@
           "createdAt",
           "updatedAt"
         ],
+        "additionalProperties": false
+      },
+      "CommandTemplateGroupPreview": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string"
+          },
+          "group": {
+            "type": "string"
+          },
+          "templateRevision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "templateName": {
+            "type": "string"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "unitId": {
+                  "type": "string"
+                },
+                "unitName": {
+                  "type": "string"
+                },
+                "protocol": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["jt808", "teltonika", "howen", "n9m"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "compatible": {
+                  "type": "boolean"
+                },
+                "refusal": {
+                  "type": ["string", "null"]
+                },
+                "delivery": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": ["now", "queued"]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "removalIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "queue": {
+                  "$ref": "#/components/schemas/UnitCommands"
+                }
+              },
+              "required": [
+                "unitId",
+                "unitName",
+                "protocol",
+                "compatible",
+                "refusal",
+                "delivery",
+                "removalIds",
+                "queue"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["groupId", "group", "templateRevision", "templateName", "units", "total"],
+        "additionalProperties": false
+      },
+      "CommandTemplateGroupPreviewBody": {
+        "type": "object",
+        "properties": {
+          "groupId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": ["groupId"],
         "additionalProperties": false
       },
       "CommandTemplatePatch": {
