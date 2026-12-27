@@ -75,7 +75,9 @@ export function identityText(file: TachoFile): string {
   const { vin, plate, cardNumber, cardNation } = file.identity;
   const written =
     file.kind === 'card'
-      ? [cardNation, cardNumber].filter(Boolean).join(' ')
+      ? cardNumber
+        ? `${cardNumber}${cardNation ? ` (${cardNation})` : ''}`
+        : ''
       : [vin, plate].filter(Boolean).join(' · ');
   return written || 'Not recorded in the file';
 }
