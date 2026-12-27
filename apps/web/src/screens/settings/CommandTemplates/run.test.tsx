@@ -67,6 +67,12 @@ const read = vi.hoisted(() => ({
 
 const { post } = vi.hoisted(() => ({ post: vi.fn() }));
 
+vi.mock('@/components/ui/field/select', () => ({
+  Select: ({ children, ...props }: React.ComponentProps<'select'>) => (
+    <select {...props}>{children}</select>
+  ),
+}));
+
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 vi.stubGlobal('window', {
   addEventListener() {},
@@ -77,7 +83,6 @@ vi.stubGlobal('document', {
   addEventListener() {},
   removeEventListener() {},
 });
-
 vi.mock('@/api', async (load) => {
   const actual = await load<typeof import('@/api')>();
   return {
@@ -102,18 +107,6 @@ vi.mock('@/api', async (load) => {
     say: vi.fn(),
   };
 });
-
-vi.mock('@/components/ui/field/select', () => ({
-  Select: ({ children, ...props }: React.ComponentProps<'select'>) => (
-    <select {...props}>{children}</select>
-  ),
-}));
-
-vi.mock('@/components/ui/field/select', () => ({
-  Select: ({ children, ...props }: React.ComponentProps<'select'>) => (
-    <select {...props}>{children}</select>
-  ),
-}));
 
 import { POLL_MS } from '@/api/rhythm';
 import { m } from '@/paraglide/messages.js';
@@ -160,11 +153,11 @@ it('warns of a full queue only for a unit that takes the command', async () => {
 
 it('names what its warning showed, or explicitly names nothing', async () => {
   read.queue = () => Promise.resolve(queue);
-  post.mockResolvedValue({ id: 'run1' });
+  post.mockResolvedValue({ id: 'run1', targets: [] });
   const { renderer, pick } = await open();
   await pick(fitting.id);
-  const run = renderer.root.findByProps({ variant: 'primary' });
-  await act(async () => run.props.onClick());
+  const run = () => renderer.root.findByProps({ variant: 'primary' });
+  await act(async () => run().props.onClick());
   expect(post).toHaveBeenLastCalledWith('/commands/templates/t1/run', {
     kind: 'unit',
     unitId: fitting.id,
@@ -174,7 +167,7 @@ it('names what its warning showed, or explicitly names nothing', async () => {
 
   // A cached ineligible target has no warning; the server will reject it if its model changed.
   await pick(otherModel.id);
-  await act(async () => run.props.onClick());
+  await act(async () => run().props.onClick());
   expect(post).toHaveBeenLastCalledWith('/commands/templates/t1/run', {
     kind: 'unit',
     unitId: otherModel.id,
@@ -187,15 +180,27 @@ it('names what its warning showed, or explicitly names nothing', async () => {
 it('keeps the question open for a refreshed confirmation after a refusal', async () => {
   let offered = queue;
   read.queue = () => Promise.resolve(offered);
-  const { renderer, pick, runOff, onClose, onRun } = await open();
+  const { renderer, pick, runOff, onClose } = await open();
   await pick(fitting.id);
   const run = () =>
     renderer.root.findAll(
       (one) => one.type === 'button' && one.props['aria-label'] === m.settings_command_button_run(),
     )[0]!;
   post.mockResolvedValueOnce({
-    state: 'incompatible',
-    targets: [{ error: 'The queue changed; confirm its current removals.' }],
+    id: 'r1',
+    targets: [
+      {
+        unitId: fitting.id,
+        unitName: fitting.name,
+        protocol: 'teltonika',
+        compatible: false,
+        commandId: null,
+        state: null,
+        reply: null,
+        error: null,
+        refusal: 'The queue changed; confirm its current removals.',
+      },
+    ],
   });
   let release!: (answer: typeof queue) => void;
   read.queue = () =>
@@ -204,7 +209,6 @@ it('keeps the question open for a refreshed confirmation after a refusal', async
     });
   await act(async () => run().props.onClick());
   expect(onClose).not.toHaveBeenCalled();
-  expect(onRun).toHaveBeenCalledOnce();
   expect(bodyText(renderer)).toContain('The queue changed; confirm its current removals.');
   expect(runOff()).toBe(true);
   expect(post).toHaveBeenCalledWith(
@@ -222,6 +226,47 @@ it('keeps the question open for a refreshed confirmation after a refusal', async
     expect.objectContaining({ expectedRemovals: ['w2'] }),
   );
   expect(onClose).toHaveBeenCalledOnce();
+  act(() => renderer.unmount());
+});
+
+it('asks a fresh question when an ineligible cached unit refuses a queue', async () => {
+  let answer!: (commands: typeof queue) => void;
+  read.queue = vi.fn(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+  );
+  const { renderer, pick, runOff, onClose, onRun } = await open();
+  await pick(otherModel.id);
+  const run = () => renderer.root.findByProps({ variant: 'primary' });
+  post.mockResolvedValueOnce({
+    id: 'r1',
+    targets: [
+      {
+        refusal: 'The queue changed; confirm its current removals.',
+      },
+    ],
+  });
+  await act(async () => run().props.onClick());
+  expect(post).toHaveBeenLastCalledWith(
+    '/commands/templates/t1/run',
+    expect.objectContaining({ unitId: otherModel.id, expectedRemovals: [] }),
+  );
+  expect(onClose).not.toHaveBeenCalled();
+  expect(onRun).not.toHaveBeenCalled();
+  expect(read.queue).toHaveBeenCalledOnce();
+  expect(runOff()).toBe(true);
+  await act(async () => answer(queue));
+  expect(bodyText(renderer)).toContain('The queue is full.');
+  post.mockResolvedValue({ id: 'r2', targets: [] });
+  await act(async () => run().props.onClick());
+  expect(post).toHaveBeenLastCalledWith(
+    '/commands/templates/t1/run',
+    expect.objectContaining({ expectedRemovals: ['w1'] }),
+  );
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(onRun).toHaveBeenCalledWith(expect.objectContaining({ id: 'r2' }));
   act(() => renderer.unmount());
 });
 
@@ -264,4 +309,32 @@ it('keeps Run off until the queue of the chosen unit has been read', async () =>
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('refuses to send before the queue of its chosen unit answers', async () => {
+  let answer!: (commands: typeof queue) => void;
+  read.queue = () =>
+    new Promise((resolve) => {
+      answer = resolve;
+    });
+  const { renderer, pick, runOff, onClose, onRun } = await open();
+
+  await pick(fitting.id);
+  const run = () => renderer.root.findAllByType('button').at(-1)!;
+  await act(async () => run().props.onClick());
+  expect(post).not.toHaveBeenCalled();
+  expect(runOff()).toBe(true);
+  await act(async () => answer(queue));
+  expect(runOff()).toBe(false);
+  post.mockResolvedValue({ id: 'r2', targets: [] });
+  await act(async () => run().props.onClick());
+  expect(post).toHaveBeenCalledWith('/commands/templates/t1/run', {
+    kind: 'unit',
+    unitId: fitting.id,
+    revision: 1,
+    expectedRemovals: ['w1'],
+  });
+  expect(onClose).toHaveBeenCalledOnce();
+  expect(onRun).toHaveBeenCalledWith(expect.objectContaining({ id: 'r2' }));
+  act(() => renderer.unmount());
 });

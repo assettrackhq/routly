@@ -298,10 +298,12 @@ it('keeps a switch cancelled when a newer one overtakes it on its way', async ()
   expect(states).toEqual(['answered', 'cancelled']);
 });
 
-await db
-  .insert(user)
-  .values({ id: 'queue-ada', email: 'queue-ada@example.com', name: 'Ada', passwordHash: 'x' });
+await db.insert(user).values([
+  { id: 'queue-ada', email: 'queue-ada@example.com', name: 'Ada', passwordHash: 'x' },
+  { id: 'queue-lin', email: 'queue-lin@example.com', name: 'Lin', passwordHash: 'x' },
+]);
 const ADA = { id: 'queue-ada', name: 'Ada', ip: '192.0.2.7' };
+const LIN = { id: 'queue-lin', name: 'Lin', ip: '192.0.2.8' };
 const waitingOf = async (vehicleId: string) => (await listCommands(vehicleId, all)).waiting;
 const drops = () => db.select().from(audit).where(eq(audit.action, 'unit.command.dropped'));
 /// `count` commands waiting for a unit, oldest first, each a second younger than the one before.
@@ -436,8 +438,9 @@ it('checks a waiting switch of the same output against the question', async () =
 
 it('lets only one of two senders remove the command both questions named', async () => {
   const [named] = await backlog('veh2', 10, 'two-senders');
-  const send = () => enqueueCommand('veh2', { name: 'reboot', expectedRemovals: [named!] }, ADA);
-  const settled = await Promise.allSettled([send(), send()]);
+  const send = (by: typeof ADA) =>
+    enqueueCommand('veh2', { name: 'reboot', expectedRemovals: [named!] }, by);
+  const settled = await Promise.allSettled([send(ADA), send(LIN)]);
   expect(settled.filter((one) => one.status === 'fulfilled')).toHaveLength(1);
   const refused = settled.find((one) => one.status === 'rejected') as PromiseRejectedResult;
   expect(refused.reason).toBeInstanceOf(QueueConflictError);
