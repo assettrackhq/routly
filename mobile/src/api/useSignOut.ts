@@ -20,12 +20,7 @@ export const useSignOut = (
         if (deletion.inFlight()) await deletion.settle();
         if (deletion.claimed()) return retryDeletion();
         invalidate();
-        await closeSession(
-          base,
-          cookie,
-          () => Store.deleteItemAsync(COOKIE).catch(() => {}),
-          owner,
-        );
+        await closeSession(base, cookie, () => Store.deleteItemAsync(COOKIE), owner);
       }),
     [base, cookie, deletion, invalidate, owner, retryDeletion, signingOut],
   );

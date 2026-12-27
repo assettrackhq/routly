@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@/config/limits';
 import { holdLive } from '../media/liveStop';
 import { call, holdCookie } from './client';
-import { closeSession, type Session, SessionProvider, useSession } from './session';
-import { savedCookie } from './sign-out';
+import { type Session, SessionProvider, useSession } from './session';
+import { closeSession, commitStore, savedCookie } from './sign-out';
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }));
 const store = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), remove: vi.fn() }));
@@ -187,18 +187,75 @@ describe('native session transport', () => {
     const closing = closeSession(BASE, 'session-secret', forget);
     void release();
     await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
-    expect(requests).toEqual(['/v1/auth/sign-out', '/v1/live/unit-1']);
+    expect(requests).toEqual(['/v1/live/unit-1']);
     await vi.waitFor(() => expect(disk.has('routly.signout')).toBe(true));
     expect(forget).toHaveBeenCalledOnce();
     expect(disk.has('routly.cookie')).toBe(false);
     finishStop();
     await closing;
-    expect(requests).toEqual(['/v1/auth/sign-out', '/v1/live/unit-1']);
-    expect(fetched.mock.calls[0]?.[1]?.headers).toMatchObject({
+    await vi.waitFor(() => expect(requests).toEqual(['/v1/live/unit-1', '/v1/auth/sign-out']));
+    expect(fetched.mock.calls[1]?.[1]?.headers).toMatchObject({
       Cookie: 'fs_session=session-secret',
     });
     expect(forget).toHaveBeenCalledOnce();
     vi.useRealTimers();
+  });
+
+  it('does not restore a credential when both its record and removal fail', async () => {
+    vi.useFakeTimers();
+    const disk = memoryStore();
+    disk.set('routly.install', BASE);
+    disk.set('routly.cookie', 'old-secret');
+    store.set.mockImplementation(async (key: string, value: string) => {
+      if (key === 'routly.signout') throw new Error('fixture unavailable store');
+      disk.set(key, value);
+    });
+    store.remove.mockImplementation(async (key: string) => {
+      if (key === 'routly.cookie') throw new Error('fixture unavailable store');
+      disk.delete(key);
+    });
+    let finishStop!: () => void;
+    const stopped = new Promise<void>((resolve) => {
+      finishStop = resolve;
+    });
+    const requests: string[] = [];
+    fetched.mockImplementation(async (url) => {
+      const path = new URL(String(url)).pathname;
+      requests.push(path);
+      if (path === '/v1/live/unit-1') await stopped;
+      return Response.json({ error: 'offline' }, { status: 503 });
+    });
+    const release = holdLive(BASE, 'fs_session=old-secret', 'unit-1', 1, () =>
+      call(BASE, 'post', '/v1/live/{vehicleId}', {
+        params: { vehicleId: 'unit-1' },
+        body: { channel: 1, stop: true },
+        cookie: 'fs_session=old-secret',
+        independent: true,
+      }).then(() => undefined),
+    );
+    const forget = () => store.remove('routly.cookie');
+    const closing = closeSession(BASE, 'old-secret', forget);
+    void release();
+    await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
+    await vi.waitFor(() => expect(disk.get('routly.cookie')).toMatch(/^revoked-pending:/));
+    expect(disk.has('routly.signout')).toBe(false);
+    expect(requests).toEqual(['/v1/live/unit-1']);
+    expect(fetched.mock.calls[0]?.[1]?.headers).toMatchObject({
+      Cookie: 'fs_session=old-secret',
+    });
+    finishStop();
+    await closing;
+    await vi.waitFor(() => expect(requests).toEqual(['/v1/live/unit-1', '/v1/auth/sign-out']));
+    expect(fetched.mock.calls[1]?.[1]?.headers).toMatchObject({
+      Cookie: 'fs_session=old-secret',
+    });
+
+    // Restart recovery persists revocation, never adopts the credential held in its marker.
+    store.set.mockImplementation(async (key: string, value: string) => disk.set(key, value));
+    store.remove.mockImplementation(async (key: string) => void disk.delete(key));
+    await expect(commitStore(savedCookie)).resolves.toBeNull();
+    expect(disk.has('routly.cookie')).toBe(false);
+    expect(disk.get('routly.signout')).toBe(JSON.stringify({ base: BASE, cookie: 'old-secret' }));
   });
 
   it('cancels pending sign-in completion after its headers have arrived', async () => {
@@ -477,9 +534,9 @@ describe('native session transport', () => {
       finishStop = resolve;
     });
     fetched.mockImplementation(async (url) => {
-      const path = new URL(String(url)).pathname;
+      const { origin, pathname: path } = new URL(String(url));
       if (path === '/v1/auth/sign-in') {
-        return String(url).startsWith(NEXT)
+        return origin === NEXT
           ? Response.json({ twoFactor: true })
           : signedIn('person', 'session-secret');
       }
@@ -508,11 +565,11 @@ describe('native session transport', () => {
     void release();
     await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
     await vi.waitFor(() => expect(disk.has('routly.signout')).toBe(true));
-    expect(fetched).toHaveBeenCalledTimes(3);
+    expect(fetched).toHaveBeenCalledTimes(2);
     await expect(held!.signIn(NEXT, 'new@example.com', 'secret')).rejects.toThrow(
       'Wait for sign-out to finish before signing in.',
     );
-    expect(fetched).toHaveBeenCalledTimes(3);
+    expect(fetched).toHaveBeenCalledTimes(2);
     expect(disk.has('routly.cookie')).toBe(false);
     expect(disk.get('routly.install')).toBe(BASE);
 
