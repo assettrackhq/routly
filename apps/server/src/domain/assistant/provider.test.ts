@@ -53,11 +53,15 @@ function assertStrict(value: unknown): void {
 }
 describe('ChatGPT Responses/SSE provider', () => {
   it('converts the real guarded catalog to strict nested schemas and restores optional arguments', async () => {
-    await db
-      .insert(user)
-      .values({ ...person, email: 'provider-catalog@example.com', passwordHash: '' });
-    const session = await openAssistantReads({ ...person, orgId: ORG });
+    await db.insert(user).values({
+      ...person,
+      role: 'owner',
+      email: 'provider-catalog@example.com',
+      passwordHash: '',
+    });
+    const session = await openAssistantReads({ ...person, role: 'owner', orgId: ORG });
     try {
+      expect(session.tools.map((tool) => tool.name)).toContain('test_alert');
       let calls = 0;
       const fetched = async (_url: unknown, init?: RequestInit) => {
         const body = JSON.parse(String(init?.body));
@@ -69,7 +73,8 @@ describe('ChatGPT Responses/SSE provider', () => {
         expect(unit.parameters.properties.status.enum.includes(null)).toBe(true);
         for (const tool of body.tools as { parameters: unknown }[]) assertStrict(tool.parameters);
         const optional = { status: null, fields: null, cursor: null, limit: null };
-        if (calls++ === 1) expect(body.input[1].call_id).toBe('c1');
+        if (calls++ === 1)
+          expect(body.input[1]).toMatchObject({ type: 'function_call', call_id: 'c1' });
         const output =
           calls === 1 ? completed(undefined, JSON.stringify(optional)).response.output : [];
         return stream([
@@ -89,6 +94,60 @@ describe('ChatGPT Responses/SSE provider', () => {
       });
       expect(result.text).toBe('Answer.');
       expect(calls).toBe(2);
+      const alert = {
+        name: 'Nested optionals',
+        level: 'high',
+        trigger: { kind: 'stopped' },
+        actions: [{ kind: 'task', assignee: null, note: 'A required null is kept.' }],
+        enabled: null,
+        timing: {
+          forAtLeastS: null,
+          ignoreUnderS: null,
+          cooldownMin: null,
+          capPerDay: null,
+        },
+        units: { unitIds: [], groupIds: [], driverIds: null, driverGroupIds: null },
+        filters: null,
+        edges: null,
+        activeFrom: null,
+        activeTo: null,
+      };
+      // Required nullable task.assignee stays null; all optional placeholders disappear.
+      let nested = false;
+      let received: Record<string, unknown> = {};
+      let nestedRounds = 0;
+      const nestedFetch: typeof fetch = async (...parameters) =>
+        stream(
+          nestedRounds++ === 0
+            ? [
+                completed(
+                  'test_alert',
+                  JSON.stringify({ alertId: null, alert, unitId: 'u', days: 7 }),
+                ),
+              ]
+            : [
+                { type: 'response.completed', response: { output: [] } },
+                { type: 'response.output_text.delta', delta: 'Nested answer.' },
+              ],
+        )(...parameters);
+      await createChatGptAssistant(credential, nestedFetch).answer({
+        question: 'Q',
+        person,
+        tools: session.tools,
+        signal: AbortSignal.timeout(1000),
+        call: async (name, args) => {
+          expect(name).toBe('test_alert');
+          received = args;
+          nested = true;
+          return {};
+        },
+      });
+      expect(nested).toBe(true);
+      const parsed = z.object(schemas.test_alert).safeParse(received);
+      expect(parsed.error).toBeUndefined();
+      expect(received.alert).toHaveProperty('enabled', undefined);
+      expect(received.alert).toHaveProperty('timing.forAtLeastS', undefined);
+      expect(received.alert).toHaveProperty('actions.0.assignee', null);
     } finally {
       await session.close();
     }
