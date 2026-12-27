@@ -72,6 +72,7 @@ export function Segmented<T extends string>({
           <button
             type="button"
             key={option.value}
+            data-segment={option.value}
             aria-pressed={active}
             aria-label={iconsOnly ? option.label : undefined}
             title={iconsOnly ? option.label : undefined}

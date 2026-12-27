@@ -1,6 +1,5 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
-  "monitoring_badge_state_count": "{count} {state}",
   "monitoring_button_add_badge": "Add a badge",
   "monitoring_button_delete_layout": "Delete layout",
   "monitoring_button_record": "Record",
@@ -53,9 +52,6 @@
   "monitoring_text_avg_speed": "Avg {speed}",
   "monitoring_text_badges_count": "{count} of {most}",
   "monitoring_text_badges_most": "{most} at most",
-  "monitoring_text_camera_offline": "Camera offline",
-  "monitoring_text_camera_online": "Camera online",
-  "monitoring_text_camera_unknown": "Camera state unknown",
   "monitoring_text_clips_count": [
     {
       "declarations": [
@@ -91,7 +87,6 @@
   "monitoring_text_newest_of": "Newest {count} of {total}",
   "monitoring_text_no_clip_yet": "No clip from it yet",
   "monitoring_text_no_message_yet": "Nothing has reported from it yet",
-  "monitoring_text_nothing_today": "Nothing today",
   "monitoring_text_offline_at": "Offline, {address}",
   "monitoring_text_photos_count": [
     {
@@ -110,21 +105,6 @@
   ],
   "monitoring_text_request_recording": "Request a recording from {camera}?",
   "monitoring_text_this_camera": "this camera",
-  "monitoring_text_trips_count": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "match": {
-        "countPlural=*": "{count} trips",
-        "countPlural=one": "{count} trip"
-      },
-      "selectors": [
-        "countPlural"
-      ]
-    }
-  ],
   "monitoring_tip_chart": "{label} over the period",
   "monitoring_tip_co2": "CO₂, estimated",
   "monitoring_tip_driving": "Driving",

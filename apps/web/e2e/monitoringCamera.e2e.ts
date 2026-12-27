@@ -113,24 +113,24 @@ test('a video module in the address is the card for a unit without a camera', as
   await expect(page).toHaveURL(/module=video/);
 });
 
-test('rows arranged on a card without video keep it for the other units', async ({ page }) => {
+test('tabs arranged on a card without video keep it for the other units', async ({ page }) => {
   const { tracker, camera } = await fleet(page);
-  const rows = page.getByRole('button', { name: /^(Info|Timeline|Video)/ });
+  const tabs = page.getByRole('button', { name: /^(Info|Timeline|Video)/ });
   await page.goto(`/?unit=${tracker.id}`);
-  await expect(rows).toHaveText([/^Info/, /^Timeline/]);
+  await expect(tabs).toHaveText([/^Info/, /^Timeline/]);
 
   await page.getByRole('button', { name: 'More', exact: true }).click();
   // Info, Timeline and Commands: no Video.
   await expect(page.getByRole('checkbox')).toHaveCount(3);
   await page.getByRole('button', { name: 'Edit chips' }).click();
-  await page.locator('[data-row="timeline"]').press('Alt+ArrowUp');
-  await expect(rows).toHaveText([/^Timeline/, /^Info/]);
+  await page.locator('[data-row="timeline"]').press('Alt+ArrowLeft');
+  await expect(tabs).toHaveText([/^Timeline/, /^Info/]);
   await page.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'More', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Info' }).click();
 
   await page.goto(`/?unit=${camera.id}`);
-  await expect(rows).toHaveText([/^Timeline/, /^Video/]);
+  await expect(tabs).toHaveText([/^Timeline/, /^Video/]);
 });
 
 test("a unit without a camera says nothing of one on its page and on its task's", async ({

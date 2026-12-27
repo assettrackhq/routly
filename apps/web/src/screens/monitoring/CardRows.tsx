@@ -1,62 +1,40 @@
-// The rows under a unit's card, one a module, and the card's ⋯ that picks which show. While the
-// card is edited a row moves by dragging it, by mouse or touch, or with Alt and the arrows, the
-// way its chips do; each change is saved as it is made.
+// The module tabs under a unit's card while the card is edited, one a module, and the card's ⋯
+// that picks which show. While the card is edited a tab moves by dragging it, by mouse or touch,
+// or with Alt and the left or right arrow, the way its chips do; each change is saved as it is made.
 
 import * as Popover from '@radix-ui/react-popover';
-import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { moveTo } from '@/components/domain/arrange';
-import { Boxes, ChevronRight, Ellipsis, GripVertical, Pencil } from '@/components/icons';
+import { Boxes, Ellipsis, Pencil } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW, MenuCheck } from '@/components/ui/menu';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { ghostStyle, useDrag } from '../events/drag';
-import { MODULES, type ModuleKey } from './modules';
+import { MODULES } from './modules';
 import { type CardRow, placeRow, type Rows, shiftRow, showRow } from './rows';
 
-const ROW = 'flex w-full items-center gap-2.5 px-4 py-2 text-left text-body';
-const STEP: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 };
+const ROW = 'flex items-center gap-1 rounded-md px-1.5 py-1 text-body';
+const STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1 };
 
 const moduleOf = (key: CardRow) => MODULES.find((mod) => mod.key === key);
 
-function Face({ row, value, end }: { row: CardRow; value: ReactNode; end: ReactNode }) {
+function Face({ row }: { row: CardRow }) {
   const item = moduleOf(row);
   if (!item) return null;
-  return (
-    <>
-      <item.icon className="size-4 shrink-0 text-muted-foreground" />
-      <span className="shrink-0 font-medium">{item.label}</span>
-      <span className="tabular-nums min-w-0 flex-1 truncate text-right text-label text-muted-foreground">
-        {value}
-      </span>
-      {end}
-    </>
-  );
+  return <span className="shrink-0 font-medium">{item.label}</span>;
 }
 
-export function CardRows({
-  rows,
-  onRows,
-  values,
-  editing,
-  onModule,
-}: {
-  rows: Rows;
-  onRows: (next: Rows) => void;
-  /** What each row says is behind it. */
-  values: Record<CardRow, ReactNode>;
-  editing: boolean;
-  onModule: (key: ModuleKey) => void;
-}) {
+export function CardRows({ rows, onRows }: { rows: Rows; onRows: (next: Rows) => void }) {
   const list = useRef<HTMLUListElement>(null);
   const shown = rows.filter((r) => r.on).map((r) => r.key);
   const { drag, start } = useDrag<number>(
-    (_, y) => {
+    (x) => {
       for (const slot of list.current?.querySelectorAll<HTMLElement>('[data-slot]') ?? []) {
         const r = slot.getBoundingClientRect();
-        if (y >= r.top && y <= r.bottom) return Number(slot.dataset.slot);
+        if (x >= r.left && x <= r.right) return Number(slot.dataset.slot);
       }
       return null;
     },
@@ -64,14 +42,13 @@ export function CardRows({
     true,
   );
   const order = drag ? moveTo(shown, drag.from, drag.over) : shown;
-  const grip = <GripVertical className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />;
 
   function shift(e: KeyboardEvent, key: CardRow) {
     const by = e.altKey ? STEP[e.key] : undefined;
     if (!by) return;
     e.preventDefault();
     onRows(shiftRow(rows, key, by));
-    // The moved row is a new node where React put it, and focus does not follow on its own.
+    // The moved tab is a new node where React put it, and focus does not follow on its own.
     requestAnimationFrame(() =>
       list.current?.querySelector<HTMLElement>(`[data-row="${key}"]`)?.focus(),
     );
@@ -82,40 +59,26 @@ export function CardRows({
     <ul
       ref={list}
       className={cn(
-        'divide-y divide-border border-t border-border',
+        'flex w-full overflow-x-auto whitespace-nowrap border-t border-border px-2 py-2 [scrollbar-width:none]',
         drag && 'select-none **:cursor-grabbing!',
       )}
     >
       {order.map((key, i) => (
-        <li key={key} data-slot={i}>
-          {editing ? (
-            <button
-              type="button"
-              data-row={key}
-              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-              onPointerDown={(e) => start(e, key, shown.indexOf(key))}
-              onKeyDown={(e) => shift(e, key)}
-              className={cn(
-                ROW,
-                'cursor-grab touch-none outline-none focus-visible:bg-muted',
-                key === drag?.id && 'invisible',
-              )}
-            >
-              <Face row={key} value={values[key]} end={grip} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onModule(key)}
-              className={cn(ROW, 'transition-colors hover:bg-muted')}
-            >
-              <Face
-                row={key}
-                value={values[key]}
-                end={<ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />}
-              />
-            </button>
-          )}
+        <li key={key} data-slot={i} className="flex-1">
+          <button
+            type="button"
+            data-row={key}
+            aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+            onPointerDown={(e) => start(e, key, shown.indexOf(key))}
+            onKeyDown={(e) => shift(e, key)}
+            className={cn(
+              ROW,
+              'w-full cursor-grab touch-none justify-center outline-1 -outline-offset-1 outline-border outline-dashed focus-visible:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid',
+              key === drag?.id && 'invisible',
+            )}
+          >
+            <Face row={key} />
+          </button>
         </li>
       ))}
       {drag
@@ -128,7 +91,7 @@ export function CardRows({
               )}
               style={ghostStyle(drag)}
             >
-              <Face row={drag.id as CardRow} value={values[drag.id as CardRow]} end={grip} />
+              <Face row={drag.id as CardRow} />
             </div>,
             document.body,
           )
@@ -137,7 +100,7 @@ export function CardRows({
   );
 }
 
-/** The card's ⋯: editing its chips and the unit's groups, then each module row with a check to show or hide it. */
+/** The card's ⋯: editing its chips and the unit's groups, then each module tab with a check to show or hide it. */
 export function CardMenu({
   rows,
   onRows,

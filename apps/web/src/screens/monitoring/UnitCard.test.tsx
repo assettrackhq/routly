@@ -1,5 +1,7 @@
+import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
+import TestRenderer from 'react-test-renderer';
 import { expect, it, vi } from 'vitest';
 import type { Me, Unit } from '@/api';
 import { unit } from '@/mock/fixtures/units';
@@ -8,7 +10,11 @@ vi.mock('@/api', async (original) => ({
   ...(await original<typeof import('@/api')>()),
   useLoad: () => ({ data: null, error: null, reload: () => {} }),
 }));
+vi.mock('@/components/domain/vehicle-icon', () => ({ UnitVehicle: () => null }));
 
+import { CardMenu } from './CardRows';
+import { CardTabs } from './CardTabs';
+import { showRow } from './rows';
 import { UnitCard } from './UnitCard';
 
 const card = (one: Unit, role: Me['role'] = 'owner') =>
@@ -26,7 +32,14 @@ const card = (one: Unit, role: Me['role'] = 'owner') =>
     </MemoryRouter>,
   );
 
-it('has a video row for a unit with a camera, online or not, and none without one', () => {
+const stripOf = (html: string) =>
+  html.match(/<div class="shrink-0 px-2 py-2"><div[^>]*>([\s\S]*?)<\/div><\/div>/)?.[1] ?? '';
+const tabsOf = (strip: string) =>
+  [...strip.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>([^<]*)<\/button>/g)].map(
+    ([, pressed, label]) => `${label}:${pressed}`,
+  );
+
+it('has a video tab for a unit with a camera, online or not, and none without one', () => {
   expect(card(unit('v1', 'Van 1', 'AB 1', 'moving', {}))).toContain('>Video<');
   expect(card(unit('v2', 'Van 2', 'AB 2', 'offline', {}))).toContain('>Video<');
   const tracker = card(
@@ -37,8 +50,67 @@ it('has a video row for a unit with a camera, online or not, and none without on
   expect(tracker).toContain('>Timeline<');
 });
 
-it('has a commands row for a person who may send one, with or without a camera', () => {
+it('has a commands tab for a person who may send one, with or without a camera', () => {
   const tracker = unit('v3', 'Tracker 3', 'AB 3', 'moving', { cameraChannels: null, channels: [] });
   expect(card(tracker)).toContain('>Commands<');
   expect(card(tracker, 'viewer')).not.toContain('>Commands<');
+});
+
+it('shows the module tabs as pressed buttons in one strip, in the stored order', () => {
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) =>
+      key === 'fs.card.rows' ? 'commands:1,timeline:1,info:1,video:1' : null,
+    setItem: () => {},
+  });
+  const html = card(unit('v1', 'Van 1', 'AB 1', 'moving', {}));
+  vi.unstubAllGlobals();
+  const strip = stripOf(html);
+  expect(html.match(/class="shrink-0 px-2 py-2"/g) ?? []).toHaveLength(1);
+  expect(strip.match(/<button/g) ?? []).toHaveLength(4);
+  expect(tabsOf(strip)).toEqual(['Commands:false', 'Timeline:false', 'Info:false', 'Video:false']);
+});
+
+it('hiding a tab in the card menu takes it out of the strip at once', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('window', {
+    setInterval: globalThis.setInterval,
+    clearInterval: globalThis.clearInterval,
+    setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout,
+  });
+  const kept = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+  });
+  let renderer!: TestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = TestRenderer.create(
+      <MemoryRouter>
+        <UnitCard
+          unit={unit('v1', 'Van 1', 'AB 1', 'moving', {})}
+          me={{ role: 'owner' } as Me}
+          path={[]}
+          chips={[]}
+          onChips={() => {}}
+          onModule={() => {}}
+          onBack={() => {}}
+        />
+      </MemoryRouter>,
+    );
+  });
+  const labels = () =>
+    renderer.root
+      .findByType(CardTabs)
+      .findAllByType('button')
+      .map((button) => button.children.join(''));
+  expect(labels()).toEqual(['Info', 'Timeline', 'Video', 'Commands']);
+  const menu = renderer.root.findByType(CardMenu);
+  await act(async () => {
+    menu.props.onRows(showRow(menu.props.rows, 'timeline', false));
+  });
+  expect(labels()).toEqual(['Info', 'Video', 'Commands']);
+  expect(kept.get('fs.card.rows')).toContain('timeline:0');
+  await act(async () => renderer.unmount());
+  vi.unstubAllGlobals();
 });

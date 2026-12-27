@@ -7,6 +7,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
+  type Ref,
   type RefObject,
   useLayoutEffect,
   useState,
@@ -152,15 +153,18 @@ export function DockPane({
   dock,
   hidden = false,
   className,
+  ref,
   children,
 }: {
   dock: Dock;
   hidden?: boolean;
   className?: string;
+  ref?: Ref<HTMLDivElement>;
   children: (className: string | undefined) => ReactNode;
 }) {
   return (
     <div
+      ref={ref}
       className={cn(
         'relative flex max-h-full min-h-0 shrink-0 flex-col [&>section]:shrink!',
         HIDE_HANDLE,

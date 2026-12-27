@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { Me, Media, SensorSeries, TrackPoint, Trip, Unit } from '@/api';
 import type { EventClock } from '@/components/domain/event';
 import type { Mark } from '@/components/domain/maps';
@@ -8,6 +9,7 @@ import { type Dock, DockPane } from './dock';
 import { EventPane } from './EventPane';
 import { MediaPane } from './MediaPane';
 import { ModuleCard } from './modules';
+import { CARD_ROWS } from './rows';
 import { SensorPane } from './SensorPane';
 import { TripPane } from './TripPane';
 import { UnitCard } from './UnitCard';
@@ -67,6 +69,20 @@ export function UnitPanels({
   onMarks: (marks: Mark[]) => void;
 }) {
   const { module, eventId, sensorKeys, set } = url;
+  const pane = useRef<HTMLDivElement>(null);
+  const last = useRef({ unit: unit.id, module });
+  // A step between the card and a module by the person leaves focus on the removed button;
+  // put it on the tab that was pressed, or on the tab of the module left.
+  useEffect(() => {
+    const prev = last.current;
+    last.current = { unit: unit.id, module };
+    if (prev.unit !== unit.id || prev.module === module) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    const key = module ?? prev.module;
+    if (key && (CARD_ROWS as readonly string[]).includes(key))
+      pane.current?.querySelector<HTMLElement>(`[data-segment="${key}"]`)?.focus();
+  }, [unit.id, module]);
   const [picked, setPicked] = usePicked();
   // The picks are the ones every chart reads; the address names them too, which opens the pane.
   // With the pane closed, a sensor already picked elsewhere opens it rather than coming off.
@@ -84,7 +100,7 @@ export function UnitPanels({
 
   return (
     <>
-      <DockPane dock={dock} className={module && beside ? NARROW : undefined}>
+      <DockPane ref={pane} dock={dock} className={module && beside ? NARROW : undefined}>
         {(className) =>
           module ? (
             <ModuleCard
@@ -109,6 +125,7 @@ export function UnitPanels({
               onMedia={onMedia}
               onClose={toUnits.onSelect}
               onBack={toCard.onSelect}
+              onModule={url.openModule}
             />
           ) : (
             <UnitCard

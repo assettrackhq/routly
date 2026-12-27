@@ -14,13 +14,13 @@ const as = (page: Page, role: string) =>
     await route.fulfill({ response: answer, json: { ...json, role } });
   });
 
-test("the card's Commands row opens the pane, and its title the unit's own tab", async ({
+test("the card's Commands tab opens the pane, and its title the unit's own tab", async ({
   page,
 }) => {
   const { unit, send } = await stand(page);
   await page.goto('/');
   await line(page, unit.name).getByRole('button', { name: unit.name, exact: true }).click();
-  await page.getByRole('button', { name: /^Commands/ }).click();
+  await page.getByRole('button', { name: 'Commands', exact: true }).click();
   await expect(page).toHaveURL(/module=commands/);
   await expect(send('First')).toBeVisible();
   await expect(send('Second')).toBeVisible();
@@ -28,6 +28,121 @@ test("the card's Commands row opens the pane, and its title the unit's own tab",
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
   await page.getByRole('link', { name: /^Commands/ }).click();
   await expect(page).toHaveURL(new RegExp(`/units/${unit.id}\\?tab=commands$`));
+});
+
+test('at desk and phone widths the tabs stay on one line, and switch the open module', async ({
+  page,
+}) => {
+  const { unit } = await stand(page);
+  const names = ['Info', 'Timeline', 'Video', 'Commands'];
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/?unit=${unit.id}`);
+    const tab = (name: string) => page.getByRole('button', { name, exact: true });
+    for (const name of names) await expect(tab(name)).toBeVisible();
+
+    const boxes = await Promise.all(names.map((name) => tab(name).boundingBox()));
+    expect(boxes.every((box) => box !== null)).toBe(true);
+    expect(new Set(boxes.map((box) => Math.round(box!.y))).size).toBe(1);
+    const strip = await tab('Info').locator('..').boundingBox();
+    const commands = boxes[3]!;
+    expect(strip).not.toBeNull();
+    expect(commands.x).toBeGreaterThanOrEqual(strip!.x);
+    expect(commands.x + commands.width).toBeLessThanOrEqual(strip!.x + strip!.width);
+
+    await tab('Commands').click();
+    await expect(page).toHaveURL(/module=commands/);
+    await expect(tab('Commands')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+
+    await tab('Info').click();
+    await expect(page).toHaveURL(/module=info/);
+    await expect(tab('Info')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tab('Commands')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByRole('heading', { name: 'History' })).toHaveCount(0);
+  }
+});
+
+test('Escape from the live module leaves the header Live switch without focus', async ({
+  page,
+}) => {
+  const { unit } = await stand(page);
+  await page.goto(`/?unit=${unit.id}&module=live`);
+  await expect(page.getByRole('button', { name: 'Info', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/module=/);
+  await expect(page.getByRole('button', { name: 'Live', exact: true })).not.toBeFocused();
+});
+
+test('switching from Info to Commands opens the module at its top', async ({ page }) => {
+  const { unit, send } = await stand(page);
+  await page.setViewportSize({ width: 1280, height: 360 });
+  await page.goto(`/?unit=${unit.id}&module=info`);
+  const bodyOf = (name: string) =>
+    page.getByRole('region', { name, exact: true }).locator('div.overflow-y-auto').first();
+  const scroll = (body: ReturnType<typeof bodyOf>) =>
+    body.evaluate((el) => ({
+      top: el.scrollTop,
+      height: el.scrollHeight,
+      client: el.clientHeight,
+    }));
+  const info = bodyOf('Info');
+  await expect
+    .poll(async () => {
+      const { height, client } = await scroll(info);
+      return height > client;
+    })
+    .toBe(true);
+  await info.evaluate((el) => {
+    el.scrollTop = el.scrollHeight;
+  });
+  await expect.poll(async () => (await scroll(info)).top).toBeGreaterThan(0);
+
+  await page.getByRole('button', { name: 'Commands', exact: true }).click();
+  await expect(page).toHaveURL(/module=commands/);
+  await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+  await expect(send('First')).toBeVisible();
+  const commands = bodyOf('Commands');
+  await expect
+    .poll(async () => {
+      const { height, client } = await scroll(commands);
+      return height > client;
+    })
+    .toBe(true);
+  await expect.poll(async () => (await scroll(commands)).top).toBe(0);
+});
+
+test('a hidden tab leaves the card at once, an open tab keeps no history step, and focus follows it', async ({
+  page,
+}) => {
+  const { unit } = await stand(page);
+  await page.goto(`/?unit=${unit.id}`);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Timeline' }).click();
+  await expect(page.getByRole('button', { name: 'Timeline', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Timeline' })).toHaveCount(0);
+
+  const commands = page.getByRole('button', { name: 'Commands', exact: true });
+  await commands.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/module=commands/);
+  await expect(commands).toHaveAttribute('aria-pressed', 'true');
+  await expect(commands).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.goBack();
+  await expect(page).not.toHaveURL(/module=/);
+  await expect(commands).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/module=commands/);
+  await expect(commands).toHaveAttribute('aria-pressed', 'true');
+  await expect(commands).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/module=/);
+  await expect(commands).toBeFocused();
 });
 
 test('a command asks first, from Cancel, and says Queue for a unit that is offline', async ({
