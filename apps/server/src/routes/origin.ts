@@ -5,10 +5,10 @@ import type { MiddlewareHandler } from 'hono';
 
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
-/// The gateway signs its batches and an agent sends a bearer key: neither carries a cookie to abuse,
-/// and neither is a browser to name an origin. Only these two exact paths, never a prefix a future
-/// cookie-authenticated route could share with them.
-const ELSEWHERE = new Set(['/v1/ingest', '/v1/mcp']);
+/// The gateway signs its batches and an agent or chat app sends a bearer token or a public client's
+/// form: neither carries a cookie to abuse, and neither is a browser to name an origin. Only these
+/// exact paths, never a prefix a future cookie-authenticated route could share with them.
+const ELSEWHERE = new Set(['/v1/ingest', '/v1/mcp', '/v1/oauth/token', '/v1/oauth/revoke']);
 
 /**
  * Whether the browser says this request came from a page of another origin. Sec-Fetch-Site is the
