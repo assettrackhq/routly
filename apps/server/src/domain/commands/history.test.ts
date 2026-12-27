@@ -1,8 +1,15 @@
 import { commandAudit } from '@routly/contract';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import { db } from '../../db/client.js';
-import { unitCommand, unitGroup, unitGroupMember, user, vehicle } from '../../db/schema.js';
+import {
+  commandTemplateTarget,
+  unitCommand,
+  unitGroup,
+  unitGroupMember,
+  user,
+  vehicle,
+} from '../../db/schema.js';
 import {
   enqueueCommand,
   removeTemplate,
@@ -37,6 +44,7 @@ const template = await saveTemplate(
 );
 
 const row = (action: string, target: string, detail: object) => ({ action, target, detail });
+const secret = `fsk_${'a'.repeat(30)}`;
 const sentOf = async (...rows: ReturnType<typeof row>[]) =>
   (await resolveCommandHistory(rows)).map((one) =>
     commandAudit.parse((one.detail as { sent: unknown }).sent),
@@ -104,6 +112,57 @@ it('has no state for a command that is gone and no id for a deleted template', a
 it('leaves every other row alone', async () => {
   const other = row('unit-groups.update', 'hg', { name: 'North depot' });
   expect(await resolveCommandHistory([other])).toEqual([other]);
+});
+
+it('hides pasted credentials in names, errors and refusals and leaves ordinary text alone', async () => {
+  await db.insert(vehicle).values([
+    { ...unit('h4'), name: secret },
+    { ...unit('h5'), name: 'fsk_abcd1234' },
+  ]);
+  await db.insert(unitGroup).values({ id: 'hg2', name: 'Redaction' });
+  await db
+    .insert(unitGroupMember)
+    .values(['h4', 'h5'].map((unitId) => ({ groupId: 'hg2', unitId })));
+  const hidden = await saveTemplate(
+    {
+      name: 'reboot',
+      protocol: 'teltonika',
+      profiles: ['FMB920'],
+      templateName: 'Night mode',
+    },
+    actor,
+  );
+  const { run } = (await runTemplate(hidden.id, { kind: 'group', groupId: 'hg2' }, 1, actor))!;
+  const h4 = run.targets.find((one) => one.unitId === 'h4')!;
+  const h5 = run.targets.find((one) => one.unitId === 'h5')!;
+  await db.update(unitCommand).set({ error: secret }).where(eq(unitCommand.id, h4.commandId!));
+  await db
+    .update(commandTemplateTarget)
+    .set({ refusal: secret })
+    .where(and(eq(commandTemplateTarget.runId, run.id), eq(commandTemplateTarget.unitId, 'h4')));
+  await db
+    .update(unitCommand)
+    .set({ error: 'No answer after 3 tries' })
+    .where(eq(unitCommand.id, h5.commandId!));
+  const [sent] = await sentOf(
+    row('commands.template.run', run.id, {
+      templateId: hidden.id,
+      templateName: 'Night mode',
+    }),
+  );
+  expect(sent).toEqual({
+    template: { id: hidden.id, name: 'Night mode' },
+    targets: [
+      { unitId: 'h4', unitName: 'fsk_…', state: 'queued', error: 'fsk_…', refusal: 'fsk_…' },
+      {
+        unitId: 'h5',
+        unitName: 'fsk_abcd1234',
+        state: 'queued',
+        error: 'No answer after 3 tries',
+        refusal: null,
+      },
+    ],
+  });
 });
 
 it('never reads a driver note or its driver into the outcome', async () => {
