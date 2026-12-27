@@ -6,6 +6,7 @@ import { deleteInBites } from '../../db/bites.js';
 import { columns, db } from '../../db/client.js';
 import { apiKey, apiRequest, oauthGrant } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { redact } from '../../infra/redact.js';
 import { periodOf } from './period.js';
 
 export interface RequestRow {
@@ -61,7 +62,7 @@ export async function listRequests(filter: RequestFilter, zone: string) {
   return {
     rows: rows.map(({ row, keyName, grantName }) => ({
       ...row,
-      keyName: keyName ?? grantName ?? '',
+      keyName: keyName ?? redact(grantName ?? ''),
     })),
     total,
   };

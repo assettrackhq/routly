@@ -18,6 +18,14 @@ it('takes a key out of text wherever it sits', () => {
   expect(redact('nothing to hide')).toBe('nothing to hide');
 });
 
+it('leaves the prefix the console lists of a key alone', () => {
+  /// `fsk_` and eight characters is the label a key carries in the console and in the audit log:
+  /// hiding it would take away the one way a person tells two keys apart.
+  expect(redact('key fsk_abcdefgh revoked')).toBe('key fsk_abcdefgh revoked');
+  expect(redact('the fsk_ prefix')).toBe('the fsk_ prefix');
+  expect(redact('key fsk_abcdefghi revoked')).toBe('key fsk_… revoked');
+});
+
 it('takes an OAuth token or code out of text too, keeping its own prefix', () => {
   expect(redact(`Bearer ${ACCESS} at the endpoint`)).toBe('Bearer fsoa_… at the endpoint');
   expect(redact(`refresh ${REFRESH}`)).toBe('refresh fsor_…');

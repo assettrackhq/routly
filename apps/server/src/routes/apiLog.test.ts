@@ -18,8 +18,10 @@ vi.mock('../domain/fleet/index.js', async (original) => {
 });
 
 const { db } = await import('../db/client.js');
-const { apiKey, apiRequest, oauthGrant, session, user } = await import('../db/schema.js');
-const { createApiKey, revokeApiKey } = await import('../access/apikey.js');
+const { apiKey, apiRequest, oauthGrant, oauthToken, session, user } = await import(
+  '../db/schema.js'
+);
+const { createApiKey, hashApiKey, revokeApiKey } = await import('../access/apikey.js');
 const { hashPassword } = await import('../auth/password.js');
 const { buildApp } = await import('../app.js');
 const { deps } = await import('../ports/index.js');
@@ -163,6 +165,39 @@ describe('a live key', () => {
     );
     const filtered = await rows(`?key=${grantId}`);
     expect(filtered).toMatchObject([{ keyId: grantId, keyName: 'Example Chat' }]);
+  });
+
+  it('names an app’s own call by the person and the app, hiding a credential its name carries', async () => {
+    const access = `fsoa_${'e'.repeat(30)}`;
+    const grantId = 'grant-log-called';
+    const secret = `fsoa_${'f'.repeat(10)}\u200b${'g'.repeat(10)}`;
+    await db.insert(oauthGrant).values({
+      id: grantId,
+      userId: OWNER.id,
+      clientId: 'https://chat.example.com/client.json',
+      clientName: `Example Chat ${secret}`,
+      resource: 'http://localhost/v1/mcp',
+      access: 'read',
+    });
+    await db.insert(oauthToken).values({
+      hash: hashApiKey(access),
+      grantId,
+      kind: 'access',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const res = await post(call('list_units'), { authorization: `Bearer ${access}` });
+    expect(res.status).toBe(200);
+    expect(await rows()).toEqual([
+      expect.objectContaining({
+        keyId: grantId,
+        keyName: 'Example Chat fsoa_…',
+        ownerId: OWNER.id,
+        ownerName: `${OWNER.name} · Example Chat fsoa_…`,
+        name: 'list_units',
+        result: 'ok',
+        code: null,
+      }),
+    ]);
   });
 
   it('keeps the address the trusted proxy appended, and drops what is not one', async () => {

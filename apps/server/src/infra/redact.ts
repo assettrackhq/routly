@@ -13,9 +13,11 @@ const INVISIBLE = '\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff';
  * (`fsoa_`, `fsor_`), or an authorization code (`fsoc_`). Somebody pastes one into a report's name,
  * an event's note, a client header or an audit target, and that text comes back out through a tool
  * answer, a request log row or the audit page: the one place to catch it is on the way out. The
- * prefix and eight characters is already enough to be worth hiding.
+ * prefix and eight characters are what the console lists to tell two keys apart (`SHOWN_CHARS` in
+ * `access/apikey.ts`), so that much is a public label and stays: only a ninth character or more
+ * after the prefix marks a whole credential, and that is hidden to its prefix.
  */
-const SECRET_IN_TEXT = new RegExp(`(fsk|fsoa|fsor|fsoc)_(?:[A-Za-z0-9_-]|[${INVISIBLE}]){8,}`, 'g');
+const SECRET_IN_TEXT = new RegExp(`(fsk|fsoa|fsor|fsoc)_(?:[A-Za-z0-9_-]|[${INVISIBLE}]){9,}`, 'g');
 
 export const redact = (text: string) => text.replace(SECRET_IN_TEXT, '$1_…');
 
