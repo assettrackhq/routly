@@ -255,6 +255,43 @@ describe('native live status', () => {
     );
   });
 
+  it('stops a replacement reclaimed after the older stop has started', async () => {
+    native.headers = { Cookie: 'fs_session=old' };
+    const screen = await mount();
+    let oldStop!: (answer: Response) => void;
+    native.send.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          oldStop = resolve;
+        }),
+    );
+    native.phase = 'out';
+    native.headers = {};
+    await update(screen);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
+    });
+
+    native.phase = 'in';
+    native.headers = { Cookie: 'fs_session=replacement' };
+    await update(screen);
+    native.phase = 'out';
+    native.headers = {};
+    await update(screen);
+    const drained = stopLiveFor(native.base, 'replacement');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
+    });
+    await drained;
+    const cookies = native.send.mock.calls.flatMap((call) => {
+      const options = call[3];
+      return options.body.stop === true ? [options.cookie] : [];
+    });
+    expect(cookies).toEqual(['fs_session=old', 'fs_session=replacement']);
+    oldStop(answer);
+    await act(async () => {});
+  });
+
   it.each(['signout', 'install', 'background', 'leave'] as const)(
     'stops after the existing grace period on %s',
     async (why) => {

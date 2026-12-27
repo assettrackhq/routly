@@ -45,7 +45,13 @@ export function holdLive(
 ): () => Promise<void> {
   // The install is part of the key: a same-ID unit elsewhere cannot cancel this channel's stop.
   const key = `${base}:${vehicleId}:${channel}`;
-  const held = holders.get(key) ?? { owners: 0, base, cookie, stop };
+  const previous = holders.get(key);
+  // A stop already on the wire cannot be recalled. The replacement gets its own generation, so
+  // its eventual stop cannot coalesce onto the old request; the old finish checks map identity.
+  const held =
+    previous?.stopping !== undefined && previous.timer === undefined
+      ? { owners: 0, base, cookie, stop }
+      : (previous ?? { owners: 0, base, cookie, stop });
   // The newest viewer owns the channel: its cookie must authenticate the eventual stop.
   held.cookie = cookie;
   held.stop = stop;
