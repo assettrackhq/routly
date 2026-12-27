@@ -4,18 +4,20 @@ import { COMMAND_ACTION, COMMANDS_BY_PROTOCOL, coversModel } from '@routly/contr
 import { can } from '@/access';
 import { allPages, type Me, type Unit, useLoad } from '@/api';
 import { PAGE_SIZE } from '@/api/rhythm';
-import { m } from '@/paraglide/messages.js';
 
-/** Why this unit does not take it from this person, or null; the server checks the same again. */
-export function templateRefusal(me: Me, unit: Unit, chosen: CommandTemplates['templates'][number]) {
-  if (!can(me, 'unit.control') || !can(me, COMMAND_ACTION[chosen.command]))
-    return m.settings_command_error_forbidden();
-  if (!COMMANDS_BY_PROTOCOL[chosen.protocol].includes(chosen.command))
-    return m.settings_command_error_capability();
-  if (chosen.protocol !== (unit.protocol ?? unit.expectedProtocol))
-    return m.settings_command_error_profile();
-  if (!coversModel(chosen.profiles, unit.model)) return m.settings_command_error_model();
-  return null;
+/** Whether the unit takes the command, by the rule the server uses. */
+export function fitsUnit(unit: Unit, chosen: Pick<CommandTemplate, 'protocol' | 'profiles'>) {
+  return (
+    chosen.protocol === (unit.protocol ?? unit.expectedProtocol) &&
+    coversModel(chosen.profiles, unit.model)
+  );
+}
+
+/** Whether this person may send this saved command to this unit; the server checks the same again. */
+export function maySendTemplate(me: Me, unit: Unit, chosen: CommandTemplates['templates'][number]) {
+  if (!can(me, 'unit.control') || !can(me, COMMAND_ACTION[chosen.command])) return false;
+  if (!COMMANDS_BY_PROTOCOL[chosen.protocol].includes(chosen.command)) return false;
+  return fitsUnit(unit, chosen);
 }
 
 const allTemplates = allPages<CommandTemplates>('templates');
@@ -30,6 +32,6 @@ export function useSavedCommands(unit: Unit | null, me: Me) {
   );
   /** The ones that fit and may be sent; null while they load. */
   const saved: CommandTemplate[] | null =
-    data && unit ? data.templates.filter((one) => templateRefusal(me, unit, one) === null) : null;
+    data && unit ? data.templates.filter((one) => maySendTemplate(me, unit, one)) : null;
   return { saved, error, reload };
 }

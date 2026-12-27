@@ -53,6 +53,8 @@ export function useQueue(unitId: string | null): {
     return () => {
       live = false;
       stop();
+      // A unit chosen again waits for a new read; its old answer may be minutes old.
+      setState(null);
     };
   }, [unitId]);
 

@@ -8,6 +8,8 @@ import { Select } from '@/components/ui/field/select';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
+import { QueueWarning, useQueue } from '@/screens/unit/commands/QueueWarning';
+import { fitsUnit } from '@/screens/unit/commands/templates';
 
 export function RunTemplate({
   template,
@@ -31,6 +33,9 @@ export function RunTemplate({
   const members = units?.vehicles ?? [];
   const choices = groups?.groups ?? [];
   const value = kind === 'unit' ? unitId : groupId;
+  const unit = kind === 'unit' ? members.find((one) => one.id === unitId) : undefined;
+  const warned = unit && fitsUnit(unit, template) ? unit : undefined;
+  const { queue, error: queueError } = useQueue(warned ? warned.id : null);
   const go = async () => {
     setBusy(true);
     setError(null);
@@ -61,7 +66,7 @@ export function RunTemplate({
           </Button>
           <Button
             variant="primary"
-            disabled={!value || busy}
+            disabled={!value || busy || (warned !== undefined && queue === null)}
             onClick={go}
             aria-label={m.settings_command_button_run()}
             title={m.settings_command_button_run()}
@@ -105,6 +110,13 @@ export function RunTemplate({
                 ))}
           </Select>
         </Row>
+        {warned ? (
+          <QueueWarning
+            queue={queue}
+            error={queueError}
+            next={{ name: template.command, properties: template.properties ?? {} }}
+          />
+        ) : null}
       </div>
     </Modal>
   );
