@@ -299,6 +299,12 @@ it('keeps a failed session read visible and retries it before asking the install
     expect(held?.phase).toBe('out');
     expect(held?.trouble).toContain('Keychain read failed');
     expect(held?.headers).toEqual({});
+    expect(store.get.mock.calls.slice(0, 4)).toEqual([
+      ['routly.deletion'],
+      ['routly.install'],
+      ['routly.signout'],
+      ['routly.cookie'],
+    ]);
     expect(fetched).not.toHaveBeenCalled();
 
     await act(async () => {

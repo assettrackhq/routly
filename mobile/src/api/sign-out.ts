@@ -74,11 +74,11 @@ const closedCookie = (stored: string | null): Pending | null => {
   }
 };
 
-const recoverClosed = async (): Promise<void> => {
+const recoverClosed = async (known?: Pending[]): Promise<void> => {
   const stored = await Store.getItemAsync(COOKIE);
   const closed = closedCookie(stored);
   if (!closed) return;
-  const owed = await readPending();
+  const owed = known ?? (await readPending());
   await writePending([...owed.filter((one) => !matches(one, closed)), closed]);
   await Store.deleteItemAsync(COOKIE).catch(() => {});
 };
@@ -227,8 +227,10 @@ const settle = async (record: Pending, revocation: Promise<boolean>): Promise<vo
 export const retryRevocations = async (): Promise<void> => {
   const owed = await commitStore(async () => {
     try {
-      await recoverClosed();
-      return await readPending();
+      // The unreadable pending record must reach savedCookie's fail-closed guard first.
+      const owed = await readPending();
+      await recoverClosed(owed);
+      return owed;
     } catch {
       publish(true);
       return [];
@@ -245,14 +247,17 @@ export const retryRevocations = async (): Promise<void> => {
 
 /** The cookie to restore; one a sign-out has on record is removed instead. Run it in commitStore. */
 export const savedCookie = async (): Promise<string | null> => {
-  await recoverClosed();
+  // Preserve the pending-record-first fault boundary: a cookie read must not block its recovery.
   const owed = await readPending();
+  await recoverClosed(owed);
   const cookie = await Store.getItemAsync(COOKIE);
   // The captured credential is for explicit revocation only, never for automatic session adoption.
   if (closedCookie(cookie)) return null;
   if (!cookie || owed.length === 0) {
     return cookie;
   }
+  // This identity is only for matching an old revocation, never for adopting a credential.
+  // A missing install is not fatal unless a cookie has a matching pending sign-out to exclude.
   const base = await Store.getItemAsync(INSTALL);
   if (!base) {
     publish(true);
@@ -261,6 +266,15 @@ export const savedCookie = async (): Promise<string | null> => {
   if (!base || !owed.some((one) => matches(one, { base, cookie }))) return cookie;
   await Store.deleteItemAsync(COOKIE).catch(() => {});
   return null;
+};
+
+/** One boot's restore precedes its independent revocation retry, including a failed credential read. */
+export const restoreCookie = async (): Promise<string | null> => {
+  try {
+    return await savedCookie();
+  } finally {
+    void retryRevocations();
+  }
 };
 
 /** Resolves once this phone is signed out; the install's answer is settled behind it. */

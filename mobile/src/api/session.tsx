@@ -22,6 +22,7 @@ import {
   commitStore,
   cookieHeader,
   recoverDeletion,
+  restoreCookie,
   retryRevocations,
   savedCookie,
   useStalledSignOut,
@@ -109,15 +110,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setCleanupPending(true);
           throw reason;
         });
-        void retryRevocations();
-        const saved = await lastInstall();
+        const saved = await lastInstall().catch((reason: unknown) => {
+          if (!alive || started !== bootEpoch.current) return null;
+          // An unreadable install is not a session. Retry discovery; do not adopt a fallback host identity.
+          throw reason;
+        });
         if (!alive || started !== bootEpoch.current) return;
         setCleanupPending(false);
-        setBase(cleared?.base ?? saved);
+        setBase(cleared?.base ?? saved ?? '');
         keep(null);
         setTrouble(null);
-        if (cleared || !saved) return setPhase('out');
-        const held = await commitStore(savedCookie);
+        if (cleared || !saved) {
+          void retryRevocations();
+          return setPhase('out');
+        }
+        const held = await commitStore(restoreCookie);
         if (!alive || started !== bootEpoch.current) return;
         keep(held);
         const who = await call(saved, 'get', '/v1/auth/me', { signal: outstanding?.signal });
@@ -128,7 +135,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } catch (reason) {
         // This flag is synchronous: no state render is needed to supersede a delayed boot.
         if (!alive || started !== bootEpoch.current) return;
-        if (reason instanceof ApiError && reason.status === 401) return setPhase('out');
         setPhase('out');
         setTrouble(reason instanceof Error ? reason.message : String(reason));
       }
