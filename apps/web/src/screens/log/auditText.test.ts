@@ -3,7 +3,15 @@ import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { AuditEntry } from '@/api';
 import { exportAudit } from './auditExport';
-import { actionLabel, KNOWN_ACTIONS, type Names, targetHref, targetLabel } from './auditText';
+import {
+  actionLabel,
+  actionTone,
+  KNOWN_ACTIONS,
+  type Names,
+  parseDetail,
+  targetHref,
+  targetLabel,
+} from './auditText';
 
 const get = vi.fn();
 const save = vi.fn();
@@ -123,4 +131,15 @@ it('names a connection by the app rather than its client URL or grant id', () =>
   expect(targetLabel(row('oauth.allow', 'g1', { ...app, access: 'read' }), names)).toBe(
     'Example Chat',
   );
+});
+
+it('shows a disconnected app, its owner and the important change it represents', () => {
+  const app = { app: 'Example Chat', person: 'Olga Owner', access: 'write' };
+  expect(actionLabel('oauth.revoke')).toBe('Chat app disconnected');
+  expect(actionTone('oauth.revoke')).toBe('warning');
+  expect(targetLabel(row('oauth.revoke', 'g1', app), names)).toBe('Example Chat');
+  expect(parseDetail(row('oauth.revoke', 'g1', app).detail)).toContainEqual([
+    'Person',
+    'Olga Owner',
+  ]);
 });

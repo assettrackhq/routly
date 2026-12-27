@@ -54,6 +54,9 @@ it('lists the app, access, dates and Disconnect, and names the person in the man
   );
   expect(all).toContain('Person');
   expect(all).toContain('Olga Owner');
+  expect(all).toContain(
+    '<span class="text-caption text-muted-foreground sm:hidden">Olga Owner</span>',
+  );
 });
 
 it('says why there are no apps, but not while loading or after a failed read', () => {

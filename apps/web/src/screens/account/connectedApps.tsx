@@ -36,6 +36,11 @@ export function ConnectedAppRows({
         <div className="flex flex-col">
           <span className="font-medium">{grant.clientName}</span>
           <span className="text-caption text-muted-foreground">{grant.clientDomain}</span>
+          {everyone ? (
+            <span className="text-caption text-muted-foreground sm:hidden">
+              {grant.person.name}
+            </span>
+          ) : null}
           <span className="text-caption text-muted-foreground sm:hidden">
             {accessText(grant.access)}
           </span>

@@ -10,7 +10,7 @@
   "account_badge_read_and_change": "Read and change",
   "account_button_disconnect": "Disconnect",
   "account_dialog_disconnect_title": "Disconnect {name}?",
-  "account_dialog_disconnect_text": "The app stops reading and changing this fleet at once. Reconnect it there to use it again.",
+  "account_dialog_disconnect_text": "The app loses access to this fleet at once. Reconnect it there to use it again.",
   "account_receipt_app_disconnected": "{name} disconnected.",
   "account_empty_no_connected_apps": "No connected apps",
   "account_empty_connected_apps_text": "Apps you approve from their sign-in page appear here.",
