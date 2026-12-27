@@ -12,20 +12,66 @@ interface Menu {
   message?: string;
 }
 
-const probe = vi.hoisted(() => ({
-  rows: [] as Array<ComponentProps<typeof import('@/ui')['ListRow']>>,
-  groups: [] as Array<{ title?: string; note?: string }>,
-  refusals: [] as ReactNode[],
-  menus: [] as Menu[],
-  queue: [] as SdRequest[],
-  log: [] as string[],
-  retryFor: null as ((id: string) => Response) | null,
-  deleteFor: null as ((id: string) => Response) | null,
-  goHref: null as unknown,
-  done: vi.fn(),
-  refused: vi.fn(),
-  lost: vi.fn(),
-}));
+interface ServedPage {
+  requests: SdRequest[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+const probe = vi.hoisted(() => {
+  const state = {
+    rows: [] as Array<ComponentProps<typeof import('@/ui')['ListRow']>>,
+    groups: [] as Array<{ title?: string; note?: string }>,
+    refusals: [] as ReactNode[],
+    menus: [] as Menu[],
+    buttons: [] as Array<ComponentProps<typeof import('@/ui')['Button']>>,
+    queue: [] as SdRequest[],
+    vehicles: [] as Array<{ id: string; name: string; plate: string }>,
+    hiddenFromFilter: new Set<string>(),
+    log: [] as string[],
+    reads: [] as string[],
+    retryFor: null as ((id: string) => Response) | null,
+    deleteFor: null as ((id: string) => Response) | null,
+    goHref: null as unknown,
+    done: vi.fn(),
+    refused: vi.fn(),
+    lost: vi.fn(),
+  };
+  // The server's queue listing: newest first, one page at a time, narrowed by units/groups.
+  // A page keeps its identity until the queue, the hidden rows or the query change, as the real
+  // poll does: a fresh array on every render would keep the list's append effect running.
+  let served: { key: string; answer: ServedPage } | null = null;
+  const serve = (query?: Record<string, string | undefined>) => {
+    const page = Math.max(1, Number(query?.page ?? '1') || 1);
+    const pageSize = Math.max(1, Number(query?.pageSize ?? '25') || 25);
+    const units = (query?.units ?? '').split(',').filter(Boolean);
+    const groups = (query?.groups ?? '').split(',').filter(Boolean);
+    const scoped = units.length > 0 || groups.length > 0;
+    const matching = state.queue.filter(
+      (one) =>
+        !scoped ||
+        (!state.hiddenFromFilter.has(one.id) &&
+          (units.length === 0 || units.includes(one.vehicleId))),
+    );
+    const key = JSON.stringify([
+      query ?? {},
+      state.queue.map((one) => [one.id, one.status, one.progress, one.attempts, one.error]),
+      [...state.hiddenFromFilter],
+    ]);
+    if (served?.key === key) return served.answer as ServedPage;
+    const start = (page - 1) * pageSize;
+    const answer: ServedPage = {
+      requests: matching.slice(start, start + pageSize),
+      total: matching.length,
+      page,
+      pageSize,
+    };
+    served = { key, answer };
+    return answer;
+  };
+  return Object.assign(state, { serve });
+});
 
 type Children = { children?: ReactNode };
 
@@ -38,19 +84,19 @@ vi.mock('expo-router', () => ({
   router: { push: vi.fn(), replace: vi.fn(), dismissTo: vi.fn() },
 }));
 vi.mock('@/api/hooks', () => ({
-  usePoll: (path: string) => {
+  usePoll: (path: string, options?: { query?: Record<string, string | undefined> }) => {
     const [, bump] = React.useState(0);
     const reload = () => bump((n: number) => n + 1);
     if (path === '/v1/sd/requests')
       return {
-        data: { requests: probe.queue, total: probe.queue.length, page: 1, pageSize: 25 },
+        data: probe.serve(options?.query),
         error: null,
         loading: false,
         pending: false,
         reload,
       };
     return {
-      data: path === '/v1/vehicles' ? { vehicles: [] } : { groups: [] },
+      data: path === '/v1/vehicles' ? { vehicles: probe.vehicles } : { groups: [] },
       error: null,
       loading: false,
       pending: false,
@@ -106,7 +152,10 @@ vi.mock('@/ui', () => ({
     return <aside>{children}</aside>;
   },
   Busy: () => null,
-  Button: () => null,
+  Button: (props: ComponentProps<typeof import('@/ui')['Button']>) => {
+    probe.buttons.push(props);
+    return <button type="button">{props.label}</button>;
+  },
   Empty: ({ children }: Children) => <div>{children}</div>,
   ask: (title: string, picks: Menu['picks'], choose: Menu['choose'], message?: string) => {
     probe.menus.push({ title, picks, choose, message });
@@ -198,7 +247,18 @@ async function pick(menu: Menu, label: string) {
   expect(index).toBeGreaterThanOrEqual(0);
   await act(async () => {
     menu.choose(index);
+    await settle();
   });
+}
+async function loadMore() {
+  const button = probe.buttons.findLast((one) => one.label === 'Load more');
+  expect(button).toBeDefined();
+  await act(async () => button?.onPress?.());
+  await settle();
+}
+async function chooseFilter(title: string) {
+  await act(async () => row(title)?.onPress?.());
+  await settle();
 }
 
 beforeEach(() => {
@@ -207,8 +267,12 @@ beforeEach(() => {
   probe.groups.length = 0;
   probe.refusals.length = 0;
   probe.menus.length = 0;
+  probe.buttons.length = 0;
   probe.queue = STATE_REQUESTS;
+  probe.vehicles.length = 0;
+  probe.hiddenFromFilter.clear();
   probe.log.length = 0;
+  probe.reads.length = 0;
   probe.retryFor = null;
   probe.deleteFor = null;
   probe.goHref = null;
@@ -218,13 +282,10 @@ beforeEach(() => {
     const url = new URL(String(input));
     const method = (init?.method ?? 'GET').toUpperCase();
     probe.log.push(`${method} ${url.pathname}`);
-    if (method === 'GET' && url.pathname === '/v1/sd/requests')
-      return Response.json({
-        requests: probe.queue,
-        total: probe.queue.length,
-        page: 1,
-        pageSize: 25,
-      });
+    if (method === 'GET' && url.pathname === '/v1/sd/requests') {
+      probe.reads.push(url.searchParams.toString());
+      return Response.json(probe.serve(Object.fromEntries(url.searchParams)));
+    }
     const retry = /^\/v1\/sd\/requests\/([^/]+)\/retry$/.exec(url.pathname);
     if (method === 'POST' && retry)
       return (
@@ -338,6 +399,80 @@ describe('SD pull queue lifecycle', () => {
     await until(() => markup(widget).includes('75%'));
     expect(markup(widget)).toContain('Waiting van');
     expect(probe.log).toEqual(['DELETE /v1/sd/requests/pull-waiting', 'GET /v1/sd/requests']);
+    await act(async () => widget.unmount());
+  });
+
+  it('finds a retained page-one row after loading page two so a 409 names its real state', async () => {
+    const filler = Array.from({ length: 25 }, (_, at) =>
+      request({
+        id: `pull-fill-${at}`,
+        vehicleName: `Filler ${at}`,
+        status: 'done',
+        progress: 1,
+        mediaIds: [`clip-${at}`],
+      }),
+    );
+    probe.queue = [STATE_REQUESTS[4]!, ...filler];
+    const widget = await mount('Failed van');
+    expect(probe.rows.some((one) => one.title === 'Filler 24')).toBe(false);
+    await loadMore();
+    await until(() => probe.rows.some((one) => one.title === 'Filler 24'));
+    probe.retryFor = (id) => {
+      expect(id).toBe('pull-failed');
+      probe.queue = [
+        request({
+          id: 'pull-failed',
+          vehicleName: 'Failed van',
+          status: 'running',
+          progress: 0.42,
+        }),
+        ...filler,
+      ];
+      return Response.json({ error: 'that one has not failed' }, { status: 409 });
+    };
+    const menu = await open('Failed van');
+    await pick(menu!, 'Try again');
+    await until(() => JSON.stringify(probe.refusals).includes('42%'));
+    expect(JSON.stringify(probe.refusals)).toContain('The camera is sending this window');
+    expect(probe.reads).toEqual(['page=2&pageSize=25', 'page=1&pageSize=25']);
+    expect(probe.log).toEqual([
+      'POST /v1/sd/requests/pull-failed/retry',
+      'GET /v1/sd/requests',
+      'GET /v1/sd/requests',
+    ]);
+    await act(async () => widget.unmount());
+  });
+
+  it('reads the unfiltered queue on a 409 for a pull the active filter no longer lists', async () => {
+    probe.vehicles = [{ id: 'unit-1', name: 'Van One', plate: 'B-ONE' }];
+    probe.queue = [STATE_REQUESTS[1]!];
+    const widget = await mount('Waiting van');
+    await chooseFilter('Van One');
+    const menu = await open('Waiting van');
+    probe.deleteFor = (id) => {
+      expect(id).toBe('pull-waiting');
+      probe.hiddenFromFilter.add('pull-waiting');
+      probe.queue = [
+        request({
+          id: 'pull-waiting',
+          vehicleName: 'Waiting van',
+          status: 'running',
+          progress: 0.55,
+        }),
+      ];
+      return Response.json({ error: 'the camera is sending it' }, { status: 409 });
+    };
+    await pick(menu!, 'Cancel the pull');
+    await until(() =>
+      JSON.stringify(probe.refusals).includes('The camera is already sending this pull'),
+    );
+    expect(JSON.stringify(probe.refusals)).toContain('55%');
+    expect(probe.reads).toEqual(['units=unit-1&page=1&pageSize=25', 'page=1&pageSize=25']);
+    expect(probe.log).toEqual([
+      'DELETE /v1/sd/requests/pull-waiting',
+      'GET /v1/sd/requests',
+      'GET /v1/sd/requests',
+    ]);
     await act(async () => widget.unmount());
   });
 });
