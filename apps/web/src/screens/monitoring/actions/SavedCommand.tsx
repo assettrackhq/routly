@@ -3,10 +3,11 @@
 import type { CommandTemplate } from '@routly/contract';
 import { useEffect, useRef } from 'react';
 import { say, type Unit, useSend } from '@/api';
-import { TriangleExclamationPoint } from '@/components/icons';
+import { Warning } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
 import { COMMAND_LABEL, carried } from '@/screens/unit/commands/meta';
 import { OutputDialog } from '@/screens/unit/commands/outputs';
+import { QueueWarning, useQueue } from '@/screens/unit/commands/QueueWarning';
 import { CommandCheck } from './CommandCheck';
 import { runSaved } from './run';
 
@@ -61,6 +62,16 @@ export function SavedCommand({
   const finish = async () => {
     if (await confirm()) close();
   };
+  const next = { name: template.command, properties: template.properties ?? {} };
+  const { queue, error: queueError } = useQueue(unit.id);
+  const ask = {
+    busy,
+    error,
+    ready: queue !== null,
+    onSend: () => void finish(),
+    onClose: close,
+  };
+  const warning = <QueueWarning queue={queue} error={queueError} next={next} />;
 
   if (template.command === 'output.set')
     // An output can stop a vehicle, saved or not: it asks for the unit's name, as its page does.
@@ -68,27 +79,21 @@ export function SavedCommand({
       <OutputDialog
         unit={unit}
         {...(template.properties as { index: number; on: boolean })}
-        commands={{ busy, error, order: confirm }}
-        onClose={close}
-      />
+        {...ask}
+      >
+        {warning}
+      </OutputDialog>
     );
   return (
     <CommandCheck
       title={m.commands_dialog_confirm({ command: template.name, name: unit.name })}
       text={COMMAND_LABEL[template.command]()}
-      values={carried({ name: template.command, properties: template.properties ?? {} })}
+      values={carried(next)}
       verb={unit.connected ? m.commands_button_send() : m.commands_button_queue()}
-      busy={busy}
-      error={error}
-      onSend={() => void finish()}
-      onClose={close}
+      {...ask}
     >
-      {unit.connected ? null : (
-        <p className="flex gap-2 rounded-md bg-warning/15 px-3 py-2 text-warning">
-          <TriangleExclamationPoint className="mt-0.5 size-4 shrink-0" />
-          {m.commands_dialog_offline({ name: unit.name })}
-        </p>
-      )}
+      {unit.connected ? null : <Warning>{m.commands_dialog_offline({ name: unit.name })}</Warning>}
+      {warning}
     </CommandCheck>
   );
 }

@@ -1,4 +1,4 @@
-import type { CommandTemplateRun } from '@routly/contract';
+import type { CommandTemplate, CommandTemplateRun } from '@routly/contract';
 import { useState } from 'react';
 import type { UnitGroups, Units } from '@/api';
 import { ApiError, api, say, useLoad } from '@/api';
@@ -10,24 +10,20 @@ import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
 
 export function RunTemplate({
-  id,
-  unitId: fixedUnit = '',
+  template,
   revision,
   onClose,
   onRun,
 }: {
-  id: string;
-  unitId?: string;
+  template: CommandTemplate;
   revision: number;
   onClose: () => void;
   onRun: (run: CommandTemplateRun) => void;
 }) {
-  const { data: units, error: unitError } = useLoad<Units>(fixedUnit ? null : '/vehicles');
-  const { data: groups, error: groupError } = useLoad<UnitGroups>(
-    fixedUnit ? null : '/unit-groups',
-  );
+  const { data: units, error: unitError } = useLoad<Units>('/vehicles');
+  const { data: groups, error: groupError } = useLoad<UnitGroups>('/unit-groups');
   const [kind, setKind] = useState<'unit' | 'group'>('unit');
-  const [unitId, setUnitId] = useState(fixedUnit);
+  const [unitId, setUnitId] = useState('');
   const [groupId, setGroupId] = useState('');
   const [targetRevision] = useState(revision);
   const [busy, setBusy] = useState(false);
@@ -39,7 +35,7 @@ export function RunTemplate({
     setBusy(true);
     setError(null);
     try {
-      const run = await api.post<CommandTemplateRun>(`/commands/templates/${id}/run`, {
+      const run = await api.post<CommandTemplateRun>(`/commands/templates/${template.id}/run`, {
         revision: targetRevision,
         ...(kind === 'unit' ? { kind, unitId } : { kind, groupId }),
       });
@@ -77,49 +73,38 @@ export function RunTemplate({
     >
       <div className="grid gap-3">
         <Problem error={unitError || groupError || error} />
-        {fixedUnit ? null : (
-          <>
-            <Row label={m.settings_command_select_target()}>
-              <Select
-                value={kind}
-                onChange={(e) => setKind(e.currentTarget.value as 'unit' | 'group')}
-              >
-                <option value="unit">{m.settings_command_select_unit()}</option>
-                <option value="group">{m.settings_command_select_group()}</option>
-              </Select>
-            </Row>
-            <Row
-              label={
-                kind === 'unit'
-                  ? m.settings_command_select_unit()
-                  : m.settings_command_select_group()
-              }
-            >
-              <Select
-                value={value}
-                onChange={(e) =>
-                  kind === 'unit'
-                    ? setUnitId(e.currentTarget.value)
-                    : setGroupId(e.currentTarget.value)
-                }
-              >
-                <option value="">{m.settings_command_select_target()}</option>
-                {kind === 'unit'
-                  ? members.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.name}
-                        {u.model ? ` · ${u.model}` : ''}
-                      </option>
-                    ))
-                  : choices.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name}
-                      </option>
-                    ))}
-              </Select>
-            </Row>
-          </>
-        )}
+        <Row label={m.settings_command_select_target()}>
+          <Select value={kind} onChange={(e) => setKind(e.currentTarget.value as 'unit' | 'group')}>
+            <option value="unit">{m.settings_command_select_unit()}</option>
+            <option value="group">{m.settings_command_select_group()}</option>
+          </Select>
+        </Row>
+        <Row
+          label={
+            kind === 'unit' ? m.settings_command_select_unit() : m.settings_command_select_group()
+          }
+        >
+          <Select
+            value={value}
+            onChange={(e) =>
+              kind === 'unit' ? setUnitId(e.currentTarget.value) : setGroupId(e.currentTarget.value)
+            }
+          >
+            <option value="">{m.settings_command_select_target()}</option>
+            {kind === 'unit'
+              ? members.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                    {u.model ? ` (${u.model})` : ''}
+                  </option>
+                ))
+              : choices.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+          </Select>
+        </Row>
       </div>
     </Modal>
   );

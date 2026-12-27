@@ -1,5 +1,5 @@
 // Two ways to switch view: a segmented control for state, a sub-nav for routes.
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { FILL } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 
@@ -35,10 +35,20 @@ export function Segmented<T extends string>({
     const measure = () => {
       const on = el.querySelector<HTMLElement>('button[aria-pressed="true"]');
       setPill(on ? { left: on.offsetLeft, width: on.offsetWidth } : null);
+      // In a strip wider than its place the picked one may sit past the edge; rects keep the
+      // fractional pixels that offsets round away.
+      if (on) {
+        const strip = el.getBoundingClientRect();
+        const button = on.getBoundingClientRect();
+        if (button.left < strip.left) el.scrollLeft -= Math.ceil(strip.left - button.left);
+        else if (button.right > strip.right) el.scrollLeft += Math.ceil(button.right - strip.right);
+      }
     };
     measure();
     const seen = new ResizeObserver(measure);
     seen.observe(el);
+    // A count that arrives later widens its button and not always the strip.
+    for (const one of el.querySelectorAll('button')) seen.observe(one);
     return () => seen.disconnect();
   }, [value, options.length]);
   return (
@@ -171,16 +181,8 @@ export function TabStrip({
   onChange: (next: string) => void;
   options: Segment<string>[];
 }) {
-  const row = useRef<HTMLDivElement>(null);
-  // The open tab may sit past the row's edge, a new one always does: bring it into sight.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new tab moves the others too
-  useEffect(() => {
-    row.current
-      ?.querySelector('button[aria-pressed="true"]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [value, options.length]);
   return (
-    <div ref={row} className="flex min-w-48 flex-1 items-center gap-2">
+    <div className="flex min-w-48 flex-1 items-center gap-2">
       {options.length > 0 ? (
         <Segmented<string>
           value={value}

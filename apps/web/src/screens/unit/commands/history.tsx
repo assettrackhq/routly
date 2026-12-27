@@ -13,7 +13,7 @@ import { dayAt } from '@/format';
 import { cn } from '@/lib/cn';
 import { usePhone } from '@/lib/usePhone';
 import { m } from '@/paraglide/messages.js';
-import { carried, kindOf, nameOf, removalOf, replyOf, STATE_META } from './meta';
+import { carried, fullNameOf, kindOf, nameOf, removalOf, replyOf, STATE_META } from './meta';
 
 const NOTHING = <span className="text-muted-foreground">—</span>;
 
@@ -71,6 +71,8 @@ function Answer({ c }: { c: UnitCommand }) {
 /** Every command this unit was sent, the waiting ones first, with what came of each. */
 export function CommandHistory({
   title,
+  action,
+  empty,
   commands,
   loading,
   waiting,
@@ -82,6 +84,10 @@ export function CommandHistory({
   pager,
 }: {
   title: string;
+  /** Beside the title; on a phone, above everything. */
+  action?: ReactNode;
+  /** In place of the usual words when nothing was sent. */
+  empty?: ReactNode;
   commands: UnitCommand[] | null;
   loading: boolean;
   /** How many wait, of how many that may. */
@@ -99,18 +105,19 @@ export function CommandHistory({
   const count = waiting ? m.commands_text_waiting({ count: waiting, limit }) : undefined;
   const full = maySend && limit > 0 && waiting >= limit ? m.commands_text_full() : null;
   // A failed load has no rows to call none: the line above says why.
-  const none = commands ? (
-    <EmptyState title={m.commands_empty_none()} text={m.commands_empty_none_text()} />
-  ) : null;
-  const remove = (c: UnitCommand, className?: string) => {
-    const values = carried(c);
-    const command = values ? m.commands_text_kind({ kind: nameOf(c), values }) : nameOf(c);
-    return c.state === 'queued' && mayRemove(c) ? (
+  const none = commands
+    ? (empty ?? <EmptyState title={m.commands_empty_none()} text={m.commands_empty_none_text()} />)
+    : null;
+  const remove = (c: UnitCommand, className?: string) =>
+    c.state === 'queued' && mayRemove(c) ? (
       <Button
         size="sm"
         disabled={busy}
         className={className}
-        aria-label={m.commands_button_remove_label({ command, at: dayAt(c.createdAt) })}
+        aria-label={m.commands_button_remove_label({
+          command: fullNameOf(c),
+          at: dayAt(c.createdAt),
+        })}
         onClick={() => {
           onRemove(c.id);
           // The button is disabled and then gone, and focus must not land on another command's
@@ -121,7 +128,6 @@ export function CommandHistory({
         {m.common_button_remove()}
       </Button>
     ) : null;
-  };
 
   if (pane || phone)
     return (
@@ -133,7 +139,8 @@ export function CommandHistory({
         tabIndex={-1}
         className={cn('grid', !pane && 'gap-3')}
       >
-        <CardHead title={title} hint={count} />
+        {pane ? <CardHead title={title} hint={count} /> : action}
+        {!pane && count ? <p className="text-label text-muted-foreground">{count}</p> : null}
         {full ? <Warning className={cn(pane && 'mb-2')}>{full}</Warning> : null}
         {loading ? <Skeletons n={3} className="h-14" /> : null}
         {commands?.length ? (
@@ -202,7 +209,7 @@ export function CommandHistory({
     // biome-ignore lint/a11y/useSemanticElements: the group wraps the card layout, not a form fieldset
     <div ref={list} role="group" aria-label={title} tabIndex={-1}>
       <Card className="overflow-hidden">
-        <CardHead title={title} hint={count} />
+        <CardHead title={title} hint={count} action={action} />
         {full ? <Warning className="rounded-none px-4">{full}</Warning> : null}
         <DataTable
           rows={commands ?? (loading ? undefined : [])}

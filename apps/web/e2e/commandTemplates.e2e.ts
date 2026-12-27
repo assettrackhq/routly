@@ -148,25 +148,24 @@ test('command templates edit, run on one unit and keep a partial group result', 
 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/units/${units[0].id}?tab=commands`);
-    await choose('Choose a command template', `${name} revised · output.set · teltonika`);
-    await expect(
-      page.getByText('This template does not cover this device model.', { exact: true }),
-    ).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Run template', exact: true })).toBeDisabled();
+    await expect(page.getByText('No template fits its model.', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Send command', exact: true })).toBeDisabled();
     await capture('single-unit-profile-refusal', 1280);
     await capture('single-unit-profile-refusal', 375);
 
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/units/${units[1].id}?tab=commands`);
-    await choose('Choose a command template', `${name} revised · output.set · teltonika`);
-    await page.getByRole('button', { name: 'Run template', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Run the saved command?' });
+    await page.getByRole('button', { name: 'Send command', exact: true }).click();
+    await page.getByRole('button', { name: `${name} revised — Queue`, exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: /^Switch output/ });
+    await dialog.getByRole('textbox').fill(units[1].name);
     const single = page.waitForResponse((response) =>
       response.url().endsWith(`/commands/templates/${templateId}/run`),
     );
-    await dialog.getByRole('button', { name: 'Run template', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Queue', exact: true }).click();
     expect(((await (await single).json()) as CommandTemplateRun).targets).toHaveLength(1);
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('1 of 10 waiting', { exact: true })).toBeVisible();
     await capture('single-unit-result', 1280);
     await capture('single-unit-result', 375);
 

@@ -24,6 +24,7 @@ import { m } from '@/paraglide/messages.js';
 import { UnitChronology } from './unit/chronology';
 import { NARROW_PARAMS } from './unit/chronology/find';
 import { UnitCommands } from './unit/commands';
+import { useSavedCommands } from './unit/commands/templates';
 import { UnitGeneral } from './unit/general';
 import { UnitTelemetry } from './unit/telemetry';
 import { UnitSettings } from './unit/UnitSettings';
@@ -75,6 +76,7 @@ export function UnitScreen({ me }: { me: Me }) {
     );
   const when = useSpan();
   const { data: unit, error, reload } = useLoad<Unit>(`/vehicles/${id}`, POLL_MS.near, 'units');
+  const { saved } = useSavedCommands(unit, me);
   const noCamera = unit !== null && !hasCamera(unit);
   const tabs = noCamera ? TABS.filter((t) => t.key !== 'video') : TABS;
   const shown: Tab = noCamera && tab === 'video' ? 'general' : tab;
@@ -105,6 +107,7 @@ export function UnitScreen({ me }: { me: Me }) {
           options={tabs.map((t) => ({
             value: t.key,
             label: t.label,
+            count: t.key === 'commands' ? saved?.length : undefined,
             icon: <t.icon className="size-4 max-sm:hidden" />,
           }))}
           className="no-bar max-w-full overflow-x-auto [&>button]:shrink-0"
