@@ -60,6 +60,14 @@ const ENTRIES: {
     action: 'settings.write',
   },
   {
+    name: 'deletedUnits',
+    title: 'Deleted units',
+    subtitle: 'Restore units removed from the fleet',
+    icon: 'trash',
+    href: to('deletedUnits'),
+    action: 'settings.write',
+  },
+  {
     name: 'drivers',
     title: 'Drivers',
     subtitle: 'People and the vehicles assigned to them',

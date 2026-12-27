@@ -28,6 +28,10 @@ export default function MoreStack() {
         options={{ title: 'Unit group', headerLeft: back }}
       />
       <Stack.Screen name="more/unit-import" options={{ title: 'Import units', headerLeft: back }} />
+      <Stack.Screen
+        name="more/deleted-units"
+        options={{ title: 'Deleted units', headerLeft: back }}
+      />
       <Stack.Screen name="more/drivers" options={{ title: 'Drivers', headerLeft: back }} />
       <Stack.Screen name="more/alert-rules" options={{ title: 'Alert rules', headerLeft: back }} />
       <Stack.Screen

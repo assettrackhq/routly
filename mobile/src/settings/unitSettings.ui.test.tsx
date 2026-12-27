@@ -36,6 +36,8 @@ const probe = vi.hoisted(() => ({
   deferLog: null as Promise<Response> | null,
   logFor: null as ((url: URL, init?: RequestInit) => Response | Promise<Response> | null) | null,
   saveBusy: false,
+  dismissTo: vi.fn(),
+  alert: vi.fn(),
 }));
 type Children = { children?: ReactNode };
 
@@ -66,6 +68,7 @@ vi.mock('expo-router', () => ({
       return null;
     },
   },
+  router: { dismissTo: probe.dismissTo },
   useLocalSearchParams: () => ({ id: 'fixture-1' }),
   usePreventRemove: (blocked: boolean, callback?: (options: { repeat: () => void }) => void) => {
     probe.prevent.push(blocked);
@@ -91,6 +94,7 @@ vi.mock('react-native', () => ({
   },
   Switch: () => null,
   Platform: { OS: 'ios' },
+  Alert: { alert: probe.alert },
 }));
 vi.mock('@/ui', () => ({
   ask: probe.ask,
@@ -301,6 +305,8 @@ beforeEach(() => {
   probe.deferLog = null;
   probe.logFor = null;
   probe.saveBusy = false;
+  probe.dismissTo.mockClear();
+  probe.alert.mockClear();
   vi.stubGlobal('fetch', fetched);
   fetched.mockImplementation(async (url, init) => {
     const path = new URL(String(url)).pathname;
@@ -1223,6 +1229,89 @@ describe('device ID confirmation and refusals', () => {
   );
 });
 
+describe('unit deletion', () => {
+  it('offers Delete with settings.write, names the unit and keeps edits when cancelled', async () => {
+    const widget = await mount();
+    await act(async () => {
+      field('Name')?.onChangeText?.('Draft name');
+    });
+    const control = button('Delete unit');
+    expect(control).toBeDefined();
+    expect(control?.kind).toBe('danger');
+    await act(async () => {
+      control?.onPress?.();
+    });
+    const confirmation = probe.ask.mock.calls.at(-1) as [
+      string,
+      Array<{ label: string; destructive?: boolean }>,
+      (at: number | null) => void,
+      string,
+    ];
+    expect(confirmation[0]).toBe(`Delete ${unit.name}?`);
+    expect(confirmation[1]).toEqual([{ label: 'Delete unit', destructive: true }]);
+    expect(confirmation[3]).toContain('events, clips and positions stay on the install');
+    expect(confirmation[3]).toContain('restored until its retention ends');
+    await act(async () => confirmation[2](null));
+    await settle();
+    expect(probe.send).not.toHaveBeenCalled();
+    expect(probe.dismissTo).not.toHaveBeenCalled();
+    expect(probe.alert).not.toHaveBeenCalled();
+    expect(field('Name')?.value).toBe('Draft name');
+    expect(probe.prevent.at(-1)).toBe(true);
+    await act(async () => widget.unmount());
+  });
+
+  it('sends DELETE /v1/vehicles/{id}, discards edits, alerts and returns to Fleet', async () => {
+    probe.send.mockResolvedValue({ ok: true });
+    const widget = await mount();
+    await act(async () => {
+      field('Name')?.onChangeText?.('Draft name');
+    });
+    expect(probe.prevent.at(-1)).toBe(true);
+    await act(async () => {
+      button('Delete unit')?.onPress?.();
+    });
+    const decide = probe.ask.mock.calls.at(-1)?.[2] as (at: number | null) => void;
+    await act(async () => decide(0));
+    await settle();
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({ params: { id: unit.id } });
+    expect(probe.done).toHaveBeenCalledOnce();
+    expect(probe.repeat).not.toHaveBeenCalled();
+    expect(probe.dismissTo).toHaveBeenCalledExactlyOnceWith({ pathname: '/' });
+    expect(probe.alert).toHaveBeenCalledExactlyOnceWith(
+      'Unit deleted',
+      `${unit.name} was deleted. Its events, clips and positions stay on the install, and it can be restored until its retention ends.`,
+    );
+    await act(async () => widget.unmount());
+  });
+
+  it.each([
+    ['refused', 'The install locked its units, so they cannot be deleted.'],
+    ['offline', 'Cannot reach https://fleet.test. The install did not answer.'],
+  ])('keeps the unit, screen and edits when the delete is %s', async (_, error) => {
+    probe.error = error;
+    probe.send.mockResolvedValue(null);
+    const widget = await mount();
+    await act(async () => {
+      field('Name')?.onChangeText?.('Draft name');
+    });
+    await act(async () => {
+      button('Delete unit')?.onPress?.();
+    });
+    const decide = probe.ask.mock.calls.at(-1)?.[2] as (at: number | null) => void;
+    await act(async () => decide(0));
+    await settle();
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({ params: { id: unit.id } });
+    expect(probe.refused).toHaveBeenCalledOnce();
+    expect(probe.dismissTo).not.toHaveBeenCalled();
+    expect(probe.alert).not.toHaveBeenCalled();
+    expect(JSON.stringify(widget.toJSON())).toContain(error);
+    expect(field('Name')?.value).toBe('Draft name');
+    expect(probe.prevent.at(-1)).toBe(true);
+    await act(async () => widget.unmount());
+  });
+});
+
 describe('dirty leave guard', () => {
   it('blocks leaving while dirty, asks to discard, and lets the navigation through once', async () => {
     probe.send.mockResolvedValue(rowOf(unit));
@@ -1277,6 +1366,17 @@ describe('read-only access and connection', () => {
     expect(row('Connection')?.onPress).toBeUndefined();
     expect(row('Name')?.onPress).toBeUndefined();
     expect(JSON.stringify(widget.toJSON())).toContain('Session opened');
+    await act(async () => widget.unmount());
+  });
+
+  it('explains on a direct link why Delete is absent without settings.write', async () => {
+    probe.canWrite = false;
+    const widget = await mount();
+    const text = JSON.stringify(widget.toJSON());
+    expect(text).toContain('settings.write');
+    expect(text).toContain('which your viewer role does not allow');
+    expect(text).not.toContain('Delete unit');
+    expect(probe.buttons).toEqual([]);
     await act(async () => widget.unmount());
   });
 

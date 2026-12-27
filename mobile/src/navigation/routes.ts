@@ -74,6 +74,11 @@ export const ROUTES = {
     file: '(app)/(more)/more/unit-import.tsx',
     parameters: [],
   },
+  deletedUnits: {
+    pathname: '/more/deleted-units',
+    file: '(app)/(more)/more/deleted-units.tsx',
+    parameters: [],
+  },
   zone: {
     pathname: '/more/zone/[id]',
     file: '(app)/(more)/more/zone/[id].tsx',
@@ -213,6 +218,7 @@ export interface RouteParams {
   unitGroups: None;
   unitGroup: { id: string };
   unitImport: None;
+  deletedUnits: None;
   zone: { id: string; created?: string };
   newZone: None;
   newZoneGroup: None;

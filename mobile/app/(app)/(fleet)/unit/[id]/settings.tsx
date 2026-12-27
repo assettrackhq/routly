@@ -1,11 +1,13 @@
 // A unit's settings: identity and map appearance, trip detection, camera preferences and the
 // read-only connection log. Only changed fields travel; a revoked writer keeps every draft visible.
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
 import { accessDecision, useAccess } from '@/api/access';
 import { useLoad, useSend } from '@/api/hooks';
 import type { TripSettings as TripSettingKey, Unit, UnitPatch } from '@/api/schema';
 import { feel } from '@/lib/feel';
+import { to } from '@/navigation/routes';
 import { useUnsavedChanges } from '@/navigation/unsaved';
 import { CameraSettings } from '@/settings/CameraSettings';
 import { ConnectionSettings } from '@/settings/ConnectionSettings';
@@ -25,13 +27,17 @@ import {
   unitPatchBody,
 } from '@/settings/generalDraft';
 import { TripSettings } from '@/settings/TripSettings';
-import { ask, Busy, Button, Missing, Page, Refusal } from '@/ui';
+import { ask, Busy, Button, Group, Missing, Page, Refusal } from '@/ui';
+
+const DELETE_CAVEAT =
+  'Its events, clips and positions stay on the install, and it can be restored until its retention ends.';
 
 function UnitSettingsForm({
   unit,
   canWrite,
   draftMounted,
   accessError,
+  readOnlyNote,
   retryAccess,
   reloadUnit,
 }: {
@@ -39,16 +45,19 @@ function UnitSettingsForm({
   canWrite: boolean;
   draftMounted: boolean;
   accessError: string | null;
+  readOnlyNote: string | null;
   retryAccess: () => void;
   reloadUnit: () => void;
 }) {
   const save = useSend('patch', '/v1/vehicles/{id}');
+  const remove = useSend('delete', '/v1/vehicles/{id}');
   const [base, setBase] = useState(unit);
   const [general, setGeneral] = useState<GeneralDraft>(() => generalDraft(unit));
   const [trip, setTrip] = useState<TripDraft>(() => tripDraft(unit));
   const [localError, setLocalError] = useState<string | null>(null);
   const writable = useRef(canWrite);
   const sending = useRef(false);
+  const erasing = useRef(false);
   // Detached callbacks must see the failure before any detached event can use the draft.
   writable.current = canWrite;
   const baseRef = useRef(base);
@@ -60,7 +69,7 @@ function UnitSettingsForm({
   const awaiting = useRef(new Set<keyof TripSettingKey>());
   const dirty = settingsDirty(base, general, trip, awaiting.current);
   const seen = useRef(unit);
-  useUnsavedChanges(dirty);
+  const leave = useUnsavedChanges(dirty);
 
   // A fresh server read fills accepted clears and untouched fields without discarding another
   // dirty draft; only still-blank clears resolve, while explicit post-clear values stay pending.
@@ -98,6 +107,34 @@ function UnitSettingsForm({
     } finally {
       sending.current = false;
     }
+  };
+
+  const erase = async (name: string) => {
+    if (!writable.current || erasing.current || sending.current) return;
+    erasing.current = true;
+    try {
+      const answer = await remove.send({ params: { id: baseRef.current.id } });
+      if (answer === null) return feel.refused();
+      feel.done();
+      // The unit is gone: its unsaved edits must not keep a deleted screen behind a discard prompt.
+      leave(() => router.dismissTo(to('fleet')), { discard: true });
+      Alert.alert('Unit deleted', `${name} was deleted. ${DELETE_CAVEAT}`);
+    } finally {
+      erasing.current = false;
+    }
+  };
+
+  const confirmDelete = () => {
+    if (!writable.current || erasing.current || sending.current || remove.busy || save.busy) return;
+    const name = baseRef.current.name || baseRef.current.ident;
+    ask(
+      `Delete ${name}?`,
+      [{ label: 'Delete unit', destructive: true }],
+      (at) => {
+        if (at === 0 && writable.current) void erase(name);
+      },
+      DELETE_CAVEAT,
+    );
   };
 
   const done = async () => {
@@ -156,10 +193,17 @@ function UnitSettingsForm({
         draftMounted={draftMounted}
         busy={save.busy}
       />
-      <Refusal inset>{localError ?? save.error ?? accessError}</Refusal>
+      <Refusal inset>
+        {localError ?? save.error ?? remove.error ?? accessError ?? readOnlyNote}
+      </Refusal>
       {accessError ? <Button label="Try again" kind="plain" onPress={retryAccess} /> : null}
       <CameraSettings unit={base} canWrite={canWrite} draftMounted={draftMounted} />
       <ConnectionSettings unit={base} />
+      {canWrite ? (
+        <Group title="Delete unit" note={DELETE_CAVEAT}>
+          <Button label="Delete unit" kind="danger" busy={remove.busy} onPress={confirmDelete} />
+        </Group>
+      ) : null}
     </Page>
   );
 }
@@ -168,11 +212,13 @@ function SettingsForm({
   canWrite,
   draftMounted,
   accessError,
+  readOnlyNote,
   retryAccess,
 }: {
   canWrite: boolean;
   draftMounted: boolean;
   accessError: string | null;
+  readOnlyNote: string | null;
   retryAccess: () => void;
 }) {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -190,6 +236,7 @@ function SettingsForm({
       canWrite={canWrite}
       draftMounted={draftMounted}
       accessError={accessError}
+      readOnlyNote={readOnlyNote}
       retryAccess={retryAccess}
       reloadUnit={reloadUnit}
     />
@@ -218,6 +265,7 @@ export default function Settings() {
       canWrite={decision.state === 'ready'}
       draftMounted={opened}
       accessError={decision.state === 'unavailable' ? decision.message : null}
+      readOnlyNote={decision.state === 'denied' ? decision.message : null}
       retryAccess={access.reload}
     />
   );
