@@ -87,5 +87,5 @@
   "commands_table_at": "Sent at",
   "commands_text_kind": "{kind}: {values}",
   "commands_tip_group": "Sent to the group {name}",
-  "commands_text_full": "Queue full. Sending another command removes the oldest waiting one."
+  "commands_text_full": "Queue full. Sending another command may remove the oldest waiting one."
 }
