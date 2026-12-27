@@ -2,6 +2,7 @@
 // endpoint is. Three screens in Settings, and nothing they share but the role that opens them.
 import { z } from 'zod';
 import { role } from './access.js';
+import { OPENAI_CHALLENGE_MOST } from './plain/oauth.js';
 import { answer, apiError, bytes, isoDate, okAnswer } from './primitives.js';
 import type { Route } from './route.js';
 
@@ -20,6 +21,11 @@ export const storedSettings = answer({
   timezoneSet: z.boolean().describe('False while the organization has never picked a zone.'),
   retentionDays: z.number().int(),
   sharing: sharingRules,
+  openAiChallenge: z
+    .string()
+    .max(OPENAI_CHALLENGE_MOST)
+    .regex(/^[\x21-\x7e]*$/)
+    .describe("OpenAI's public domain verification token, or empty to keep the endpoint off."),
 }).meta({ id: 'StoredSettings' });
 export type StoredSettings = z.infer<typeof storedSettings>;
 

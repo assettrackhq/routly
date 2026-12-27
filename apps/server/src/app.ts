@@ -42,6 +42,7 @@ import { oauth } from './routes/oauth.js';
 import { oauthGrants } from './routes/oauthGrants.js';
 import { oauthMetadata } from './routes/oauthMetadata.js';
 import { oauthToken } from './routes/oauthToken.js';
+import { openAiChallenge } from './routes/openAiChallenge.js';
 import { sameOrigin } from './routes/origin.js';
 import { ownAccount } from './routes/ownAccount.js';
 import { ownEmail } from './routes/ownEmail.js';
@@ -215,6 +216,8 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   /// Read without a key, by a client deciding how to authenticate at /v1/mcp.
   app.route('/.well-known/oauth-protected-resource', discovery);
   app.route('/.well-known/oauth-authorization-server', oauthMetadata);
+  /// OpenAI reads this before a real person visits, so no session and none of the install settings.
+  app.route('/.well-known/openai-apps-challenge', openAiChallenge);
 
   /// What this install answers, so a client can generate its own types without the repository.
   /// No session: it describes the API and carries nothing from it.

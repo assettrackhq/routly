@@ -1,6 +1,6 @@
 // The handful of values an owner can change. Everything is one row in `setting`, so adding one
 // is a key and not a migration.
-import { type Brand, EVENT_TYPES, isZone } from '@routly/contract';
+import { type Brand, EVENT_TYPES, isZone, storedSettings } from '@routly/contract';
 import { eq, inArray } from 'drizzle-orm';
 import { can, type Role } from '../../access/rbac.js';
 import { env } from '../../config/env.js';
@@ -16,6 +16,7 @@ const DEFAULTS = {
   installName: defaultInstallName,
   retentionDays: env.retentionDays,
   timezone: 'UTC',
+  openAiChallenge: '',
   sharing: { defaultExpiryDays: limits.shares.defaultDays, whoMayShare: ['owner', 'operator'] },
 } as const;
 
@@ -40,6 +41,8 @@ export type Settings = {
   timezone: string;
   timezoneSet: boolean;
   retentionDays: number;
+  /// No token is served until an owner supplies OpenAI's verification value.
+  openAiChallenge: string;
   sharing: Sharing;
   brand: Brand;
   /// Written by whoever provides the install, never through a settings write: see fleet/locked.ts.
@@ -128,6 +131,7 @@ function settingsFrom(rows: { key: string; value: unknown }[]): Settings {
     timezone: String(stored.get('timezone') ?? DEFAULTS.timezone),
     timezoneSet: stored.has('timezone'),
     retentionDays: Number(stored.get('retentionDays') ?? DEFAULTS.retentionDays),
+    openAiChallenge: String(stored.get('openAiChallenge') ?? DEFAULTS.openAiChallenge),
     sharing: stored.has('sharing') ? sharingFrom(stored.get('sharing')) : NO_SHARING,
     brand: brandFrom(stored.get('brand')),
     unitsLocked: stored.get('unitsLocked') === true,
@@ -155,6 +159,11 @@ function sharingIn(asked: Settings['sharing']): Settings['sharing'] | { error: s
   const wrong = who.find((role) => !can(role, 'media.share'));
   if (wrong) return { error: `a ${wrong} never shares a clip` };
   return { defaultExpiryDays: days, whoMayShare: [...new Set(who)] };
+}
+
+/** The one value a public caller may read; the rest of Settings stays behind the session. */
+export async function readOpenAiChallenge(): Promise<string> {
+  return (await readSettings()).openAiChallenge;
 }
 
 export async function updateSettings(body: SettingsChange): Promise<Settings | { error: string }> {
@@ -186,6 +195,12 @@ export async function changeSettings(
     const sharing = sharingIn(body.sharing);
     if ('error' in sharing) return sharing;
     writes.push(['sharing', sharing]);
+  }
+  if (body.openAiChallenge !== undefined) {
+    const checked = storedSettings.shape.openAiChallenge.safeParse(body.openAiChallenge);
+    if (!checked.success)
+      return { error: 'a verification token is printable ASCII, at most 512 characters' };
+    writes.push(['openAiChallenge', checked.data]);
   }
   if (typeof body.retentionDays === 'number') {
     if (body.retentionDays < 1 || body.retentionDays > limits.retention.mostDays) {

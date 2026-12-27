@@ -61,6 +61,7 @@ async function withKey(route: Route) {
  */
 const PUBLIC = [
   'get /health',
+  'get /.well-known/openai-apps-challenge',
   'get /.well-known/oauth-authorization-server',
   'get /.well-known/oauth-protected-resource',
   'get /.well-known/oauth-protected-resource/v1/mcp',
@@ -93,7 +94,10 @@ it('keeps no stale name in the public list', async () => {
       continue;
     }
     const res = await withKey(route);
-    if (res.status >= 300) guarded.push(`${listed} -> ${res.status}`);
+    /// An install without a configured challenge serves 404 instead of the installer.
+    if (route.path === '/.well-known/openai-apps-challenge') {
+      if (res.status !== 404) guarded.push(`${listed} -> ${res.status}`);
+    } else if (res.status >= 300) guarded.push(`${listed} -> ${res.status}`);
   }
   expect(guarded).toEqual([]);
 });

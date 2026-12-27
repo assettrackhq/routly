@@ -150,6 +150,7 @@
   "settings_field_letter_subject": "Subject",
   "settings_field_mailed": "Mailed",
   "settings_field_motion": "Motion",
+  "settings_field_openai_verification": "Verification token",
   "settings_field_only_from": "Only from",
   "settings_field_palette": "Palette",
   "settings_field_plate_placeholder": "ABC 123",
@@ -189,6 +190,7 @@
     }
   ],
   "settings_panel_charts": "Charts",
+  "settings_panel_chatgpt_verification": "ChatGPT verification",
   "settings_panel_commissioning": "Commissioning: {ready} of {total} ready",
   "settings_panel_invitation": "Invitation",
   "settings_panel_invitations": "Invitations",
@@ -315,6 +317,7 @@
   "settings_term_vehicle_taxi": "Taxi",
   "settings_term_vehicle_tractor": "Tractor",
   "settings_term_vehicle_tractor_police": "Police tractor",
+  "settings_text_openai_verification": "Paste the token OpenAI gives you when you submit an app to the directory. The server publishes it as plain text at /.well-known/openai-apps-challenge. Leave it empty when verification is finished; an empty setting answers 404.",
   "settings_text_audit_about": "About {ids}",
   "settings_text_audit_agent_read": "Asked {tool}",
   "settings_text_audit_agent_reads": "Agent reads",

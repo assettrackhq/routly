@@ -9,3 +9,7 @@ export type OAuthAccess = (typeof OAUTH_ACCESS)[number];
 /// Access tokens open the MCP server for an hour; refresh tokens get a new pair and are rotated.
 export const OAUTH_TOKEN_KINDS = ['access', 'refresh'] as const;
 export type OAuthTokenKind = (typeof OAUTH_TOKEN_KINDS)[number];
+
+/// An OpenAI verification token is public printable text, not a credential. Its format and size
+/// bound the well-known response and the Settings editor alike; neither carries markup or a line.
+export const OPENAI_CHALLENGE_MOST = 512;
