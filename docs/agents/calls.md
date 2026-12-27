@@ -98,7 +98,9 @@ A refusal is an ordinary tool result with `isError: true`, built by `fail(code, 
   with its path), `too_many` (the answer would be over the limit: ask for less), `not_found`,
   `conflict` (the record changed since it was read, or something else already holds what was asked
   for: read it again before another try), `not_allowed`, `units_locked` (units are added by the
-  provider of this install), `no_key`, `unknown_key`, `expired`, `key_reused`, `internal`.
+  provider of this install), `no_key`, `unknown_key`, `expired`, `key_reused`, `internal`,
+  `insufficient_scope` (a connected app was approved read-only and the tool writes: the result
+  carries the `mcp/www_authenticate` challenge that asks for the write scope).
 - `hint` says what to do instead, never "try again" when trying again will not work.
 - A throw inside a handler is the server's fault: the cause goes to the log, and the caller gets
   `internal` with no message and no stack, which would name hosts, tables and paths, and the

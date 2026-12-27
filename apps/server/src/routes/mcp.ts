@@ -13,7 +13,13 @@ import { limits } from '../config/limits.js';
 import { callerAddress } from '../infra/audit.js';
 import { countryOf } from '../infra/geoip.js';
 import { HOST, publicOrigin } from '../infra/publicOrigin.js';
-import { bearerChallenge, clientName, type GrantCaller, WWW_AUTHENTICATE } from '../mcp/caller.js';
+import {
+  bearerChallenge,
+  challengeError,
+  clientName,
+  type GrantCaller,
+  WWW_AUTHENTICATE,
+} from '../mcp/caller.js';
 import { SERVED } from '../mcp/handlers.js';
 import { createFleetMcpServer } from '../mcp/server.js';
 import { logRequest, outcomesOf, refusal, whole } from './apiLog.js';
@@ -86,8 +92,9 @@ mcp.use('/', async (c, next) => {
 mcp.use('/', async (c, next) => {
   const unresolved = c.get('oauthUnresolved');
   const oauth = c.get('oauth');
-  if (!unresolved && !oauth) return await next();
   const where = addresses(c);
+  if (where) c.set('oauthMetadata', where.metadata);
+  if (!unresolved && !oauth) return await next();
   if (!where) {
     return c.json({ error: 'this install cannot name its public address: set FS_PUBLIC_URL' }, 400);
   }
@@ -102,7 +109,6 @@ mcp.use('/', async (c, next) => {
   if (oauth!.grant.resource !== `${where.origin}/v1/mcp`) {
     return refuseToken('this access token was issued for another resource');
   }
-  c.set('oauthMetadata', where.metadata);
   await next();
 });
 
@@ -143,13 +149,12 @@ function cardFor(c: Context<Vars>) {
  */
 /// An OAuth grant as a caller: the person behind it, their role at this call, and the access the
 /// person approved at consent.
-const grantOf = (oauth: ResolvedOAuth, metadata: string): GrantCaller => ({
+const grantOf = (oauth: ResolvedOAuth): GrantCaller => ({
   id: oauth.grant.id,
   userId: oauth.user.id,
   access: oauth.grant.access,
   role: oauth.user.role,
   clientName: oauth.grant.clientName,
-  metadata,
 });
 
 /// The Bearer challenge a refused tool result carried in `_meta["mcp/www_authenticate"]`, if any.
@@ -183,9 +188,10 @@ async function speakMcp(c: Context<Vars>): Promise<Response> {
   /// client is known by its user agent.
   const server = createFleetMcpServer({
     key,
-    grant: oauth ? grantOf(oauth, c.get('oauthMetadata') ?? '') : null,
+    grant: oauth ? grantOf(oauth) : null,
     unresolved: key || oauth ? null : (c.get('unresolved') ?? null),
     client: clientName(c.req.header('x-routly-client') ?? c.req.header('user-agent')),
+    metadata: c.get('oauthMetadata') ?? null,
   });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
@@ -203,12 +209,13 @@ async function speakMcp(c: Context<Vars>): Promise<Response> {
     } else if (sent !== undefined && response.status === 200) {
       const body: unknown = await response.clone().json();
       await logRequest(c, started, outcomesOf(sent, body));
-      /// RFC 6750: a token too narrow for the call is refused with 403 and the challenge in the
-      /// header. The tool result keeps the same challenge in `_meta` for clients that read the body.
+      /// RFC 6750: a token too narrow for the call is refused with 403 `insufficient_scope`; a
+      /// call with no credential, or an unusable token, is a 401. The tool result keeps the same
+      /// challenge in `_meta` for clients that read the body rather than the header.
       const challenge = challengeIn(body);
       if (challenge !== null) {
         return new Response(JSON.stringify(body), {
-          status: 403,
+          status: challengeError(challenge) === 'insufficient_scope' ? 403 : 401,
           headers: { 'content-type': 'application/json', 'WWW-Authenticate': challenge },
         });
       }

@@ -23,8 +23,6 @@ export interface GrantCaller {
   role: Role;
   /// The app's own name from its metadata document, as the audit log names it.
   clientName: string;
-  /// This endpoint's protected resource metadata address, the one every challenge names.
-  metadata: string;
 }
 
 /// Whoever is calling. A key, a connected app's grant, or a person at a terminal through
@@ -39,6 +37,9 @@ export interface Caller {
   /// (codex)`. Said by the caller and not proven, so it goes in the audit beside the key, never
   /// instead of it.
   client?: string;
+  /// This endpoint's protected resource metadata address as the request reached it, named by
+  /// every Bearer challenge a refusal carries. Absent on stdio, which is no HTTP endpoint.
+  metadata?: string | null;
 }
 
 /// A client's own words arrive in a header or a handshake: one printable line, cut to a length an
@@ -61,17 +62,22 @@ export const WWW_AUTHENTICATE = 'mcp/www_authenticate';
 /// RFC 6750's Bearer challenge naming this resource's metadata document (RFC 9728): what failed,
 /// what it means, the scope a too-narrow token lacks, and where to authorize again.
 export function bearerChallenge(
-  metadata: string,
+  metadata: string | null | undefined,
   fields: { error: string; error_description: string; scope?: string },
 ): string {
   const parts = [
     `error="${fields.error}"`,
     ...(fields.scope ? [`scope="${fields.scope}"`] : []),
     `error_description="${fields.error_description}"`,
-    `resource_metadata="${metadata}"`,
+    ...(metadata ? [`resource_metadata="${metadata}"`] : []),
   ];
   return `Bearer ${parts.join(', ')}`;
 }
+
+/// The RFC 6750 error a challenge names. `insufficient_scope` is the refusal a step-up fixes and
+/// the one answered 403; every other error is a 401.
+export const challengeError = (challenge: string): string | undefined =>
+  /^Bearer error="([a-z_]+)"/.exec(challenge)?.[1];
 
 /// Whether the caller is an automated agent — a key or a connected app — rather than a person at a
 /// terminal. An agent acts with its owner's role, holds no private screens and reads no drivers.
@@ -151,7 +157,7 @@ export async function audited(
  */
 export function guard(action: Action | null, caller: Caller, writes = false): Answer | null {
   if (caller.key) return guardKey(action, caller.key);
-  if (caller.grant) return guardGrant(action, writes, caller.grant);
+  if (caller.grant) return guardGrant(action, writes, caller.grant, caller.metadata ?? null);
   if (caller.unresolved === 'revoked') return revoked();
   if (caller.unresolved === 'unknown') {
     return fail(
@@ -160,11 +166,26 @@ export function guard(action: Action | null, caller: Caller, writes = false): An
       'Check the token was copied whole, and that it was minted on this install. Make one in the console under Account → API keys.',
     );
   }
-  return fail(
+  return signIn(writes, caller.metadata ?? null);
+}
+
+/// The refusal a client without a credential gets: an answer a model can act on, and — where an
+/// HTTP endpoint can name its metadata — the challenge in `_meta["mcp/www_authenticate"]` that
+/// makes a chat app offer to connect. The route lifts the same challenge to HTTP 401 with the
+/// `WWW-Authenticate` header the MCP authorization rules ask for. stdio has no such address.
+function signIn(writes: boolean, metadata: string | null): Answer {
+  const answer = fail(
     'no_key',
     'this endpoint needs an API key',
     'Send it as `Authorization: Bearer fsk_…`. Make one in the console under Account → API keys.',
   );
+  if (!metadata) return answer;
+  const challenge = bearerChallenge(metadata, {
+    error: 'invalid_token',
+    scope: writes ? 'write' : 'read',
+    error_description: 'this endpoint needs an API key or a connected app',
+  });
+  return { ...answer, _meta: { [WWW_AUTHENTICATE]: [challenge] } };
 }
 
 /// A key's own state and set, checked before its role: a dead key is told so, not "not allowed".
@@ -188,11 +209,16 @@ function guardKey(action: Action | null, key: ApiKey): Answer | null {
 /// the access approved at consent. The role is a wall no new token moves, so it is checked first;
 /// a read-only app calling a write is the one refusal a step-up can fix, and it carries the
 /// challenge that says so.
-function guardGrant(action: Action | null, writes: boolean, grant: GrantCaller): Answer | null {
+function guardGrant(
+  action: Action | null,
+  writes: boolean,
+  grant: GrantCaller,
+  metadata: string | null,
+): Answer | null {
   if (action && !appMay(grant, action)) {
     return fail('not_allowed', `this app may not ${action}`, whyNotApp(grant, action));
   }
-  if (writes && grant.access !== 'write') return readOnly(grant);
+  if (writes && grant.access !== 'write') return readOnly(metadata);
   return null;
 }
 
@@ -203,10 +229,10 @@ const revoked = () =>
 /// behind it, and only the access approved at consent is too narrow. Carries
 /// `_meta["mcp/www_authenticate"]` so a chat app offers to reconnect the app with the write scope,
 /// and the route lifts the same challenge to the HTTP 403 the MCP authorization rules ask for.
-function readOnly(grant: GrantCaller): Answer {
+function readOnly(metadata: string | null): Answer {
   const description =
     'this app was connected with read-only access; writing needs the write scope. Reconnect the app and allow change.';
-  const challenge = bearerChallenge(grant.metadata, {
+  const challenge = bearerChallenge(metadata, {
     error: 'insufficient_scope',
     scope: 'write',
     error_description: description,

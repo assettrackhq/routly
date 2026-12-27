@@ -127,7 +127,7 @@ type Json = {
 };
 
 const call = (
-  token: string,
+  token: string | null,
   name: string,
   args: Record<string, unknown> = {},
   headers: Record<string, string> = {},
@@ -177,6 +177,21 @@ it('lets a connected app read and refuses a read-only app writing with the scope
   const refused = (await write.json()) as Json;
   expect(refused.result?.isError).toBe(true);
   expect(refused.result?.structuredContent).toMatchObject({ code: 'insufficient_scope' });
+  expect(refused.result?._meta?.['mcp/www_authenticate']).toEqual([header]);
+});
+
+it('answers a call with no credential with the sign-in challenge, in the header and the result', async () => {
+  const res = await call(null, 'update_settings', { fleetName: 'OAuth Fleet' });
+  expect(res.status).toBe(401);
+  const header = res.headers.get('www-authenticate') ?? '';
+  expect(header).toContain('Bearer');
+  expect(header).toContain('error="invalid_token"');
+  expect(header).toContain('scope="write"');
+  expect(header).toContain('error_description="this endpoint needs an API key or a connected app"');
+  expect(header).toContain(`resource_metadata="${METADATA}"`);
+  const refused = (await res.json()) as Json;
+  expect(refused.result?.isError).toBe(true);
+  expect(refused.result?.structuredContent).toMatchObject({ code: 'no_key' });
   expect(refused.result?._meta?.['mcp/www_authenticate']).toEqual([header]);
 });
 

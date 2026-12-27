@@ -31,7 +31,8 @@ export type Vars = {
     oauth?: ResolvedOAuth | null;
     /// Why an OAuth bearer sent at /v1/mcp resolved to nothing.
     oauthUnresolved?: 'revoked' | 'unknown' | 'expired' | null;
-    /// This endpoint's protected resource metadata address, which every OAuth challenge names.
+    /// This endpoint's protected resource metadata address, named by every Bearer challenge a
+    /// refusal carries.
     oauthMetadata?: string;
     requestId: string;
     /// The name of the person a resolved key acts for, for the request log.
