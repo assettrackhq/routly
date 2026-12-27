@@ -3882,7 +3882,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "McpInfo to a signed-in person, a JSON-RPC answer to a key"
+            "description": "McpInfo to a signed-in person, a JSON-RPC answer to a key or a connected app"
           },
           "400": {
             "description": "A refusal.",
@@ -3926,12 +3926,96 @@
           "400": {
             "description": "JSON-RPC 2.0"
           },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jsonrpc": {
+                          "type": "string",
+                          "const": "2.0"
+                        },
+                        "id": {},
+                        "result": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "number"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["code", "message"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["jsonrpc"],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "403": {
             "description": "A refusal.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jsonrpc": {
+                          "type": "string",
+                          "const": "2.0"
+                        },
+                        "id": {},
+                        "result": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "number"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["code", "message"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["jsonrpc"],
+                      "additionalProperties": false
+                    }
+                  ]
                 }
               }
             }
@@ -3947,6 +4031,26 @@
         "responses": {
           "200": {
             "description": "JSON-RPC 2.0"
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
             "description": "A refusal.",
@@ -25137,6 +25241,13 @@
         "properties": {
           "error": {
             "type": "string",
+            "enum": [
+              "invalid_request",
+              "invalid_client",
+              "invalid_grant",
+              "unsupported_grant_type",
+              "invalid_scope"
+            ],
             "description": "One of: invalid_request, invalid_client, invalid_grant, unsupported_grant_type, invalid_scope."
           },
           "error_description": {
@@ -25207,7 +25318,7 @@
           },
           "scope": {
             "type": "string",
-            "description": "Space-separated scopes granted: `read` or `write`, and `offline_access`."
+            "description": "Space-separated scopes granted: `read`, `write` (which includes `read`), and `offline_access`."
           }
         },
         "required": ["access_token", "token_type", "expires_in", "refresh_token", "scope"],

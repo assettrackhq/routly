@@ -11,8 +11,9 @@ import { type RequestRow, writeRequests } from '../domain/settings/index.js';
 import { callerAddress } from '../infra/audit.js';
 import { countryOf } from '../infra/geoip.js';
 import { failed } from '../infra/log.js';
+import { redact } from '../infra/redact.js';
 import { SERVED } from '../mcp/handlers.js';
-import { REFUSED_MARK, redact } from '../mcp/wire.js';
+import { REFUSED_MARK } from '../mcp/wire.js';
 import { state } from '../ports/index.js';
 import type { Vars } from './kit.js';
 
@@ -27,6 +28,10 @@ const TEXT_MOST = 120;
 /// Redacted after the deletion, so a key split by an invisible character is still found.
 const clientText = (raw: string): string =>
   redact(raw.replace(/[^\x20-\x7e]/g, '')).slice(0, TEXT_MOST);
+
+/// An owner name is a person's name, which may be in any script, and for an app's call the app's
+/// own client metadata; only characters no screen can show are dropped and a credential is hidden.
+const ownerText = (raw: string): string => redact(raw.replace(/[\p{Cc}\p{Cf}]/gu, ''));
 
 const CAPPED = new Set([
   'revoked',
@@ -45,7 +50,14 @@ function whose(c: Context<Vars>) {
     return { keyId, ownerId, ownerName: c.get('keyOwner') ?? '', org: currentOrg(), dead };
   }
   const gone = c.get('deadKey');
-  if (!gone) return null;
+  if (!gone) {
+    /// An OAuth call names the person and the app as the key column names a key.
+    const oauth = c.get('oauth');
+    if (!oauth) return null;
+    const { grant, user, org } = oauth;
+    const ownerName = grant.clientName ? `${user.name} · ${grant.clientName}` : user.name;
+    return { keyId: grant.id, ownerId: user.id, ownerName, org, dead: null };
+  }
   const { id: keyId, ownerId, ownerName, org } = gone;
   return { keyId, ownerId, ownerName, org, dead: 'revoked' as const };
 }
@@ -69,6 +81,7 @@ export async function logRequest(
     const ip = callerAddress(c);
     const shared = {
       ...key,
+      ownerName: ownerText(key.ownerName),
       ms: Math.round(performance.now() - started),
       ip,
       country: countryOf(ip),

@@ -8,14 +8,16 @@ import {
 } from '@routly/contract';
 import { personMeasurement } from '../domain/people/index.js';
 import { FLEET_CATALOG } from '../reports/fleet/catalog.js';
-import type { Caller } from './caller.js';
+import { type Caller, ownerOf } from './caller.js';
 
 export type Quantity = keyof Measurement;
 export type Seen = Set<Quantity>;
 
 /// Read the owner's units once for this call. A key with no owner reads the plain metric set.
-export const measurementFor = async (caller: Caller): Promise<Measurement> =>
-  caller.key?.ownerUserId ? await personMeasurement(caller.key.ownerUserId) : PLAIN_MEASUREMENT;
+export const measurementFor = async (caller: Caller): Promise<Measurement> => {
+  const owner = ownerOf(caller);
+  return owner ? await personMeasurement(owner) : PLAIN_MEASUREMENT;
+};
 
 export const note = (seen: Seen, quantity: Quantity) => {
   seen.add(quantity);

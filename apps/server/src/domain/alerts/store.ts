@@ -3,7 +3,7 @@
 
 import './trash.js';
 import { isDeepStrictEqual } from 'node:util';
-import type { Alert, AlertFiring, Role } from '@routly/contract';
+import type { Alert, AlertAction, AlertFiring, Role } from '@routly/contract';
 import { asc, count, desc, eq, inArray, max } from 'drizzle-orm';
 import { ALL, serially } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
@@ -16,6 +16,20 @@ import { requireDriverPermission } from './drivers.js';
 import { endpointOf } from './endpoints.js';
 import { dropEngine, firingIdsOf } from './engine.js';
 import { draftOf, type Refusal } from './validate.js';
+
+/// Every outside email address and webhook URL an action list names, normalised so the same
+/// destination written twice compares equal. A person may aim alerts outside the fleet; an agent
+/// may only keep what the alert already held when it saves.
+const outsideOf = (actions: unknown): string[] =>
+  (Array.isArray(actions) ? (actions as AlertAction[]) : []).flatMap((one) => {
+    if (one?.kind === 'email') return (one.addresses ?? []).map((a) => a.toLowerCase());
+    if (one?.kind !== 'webhook' || !one.url) return [];
+    try {
+      return [new URL(one.url).href];
+    } catch {
+      return [one.url];
+    }
+  });
 
 const iso = (at: Date | null) => at?.toISOString() ?? null;
 
@@ -100,13 +114,17 @@ export async function getAlert(id: string): Promise<Alert | undefined> {
 
 /**
  * A new alert when `id` is absent, else the alert in place of the old one; undefined when there is
- * no alert under `id`.
+ * no alert under `id`. An agent — an API key or a connected app — may not aim a letter or a post
+ * outside the fleet: an address or webhook URL the alert does not already hold is refused. That
+ * check runs inside the serialized update under a row lock, so a destination a person removed
+ * from the console between the agent's read and its save cannot be put back by its replacement.
  */
 export async function saveAlert(
   body: unknown,
   by: Actor,
   id?: string,
   role?: Role,
+  options?: { agent?: boolean },
 ): Promise<Alert | Refusal | undefined> {
   const permission = requireDriverPermission(body, role);
   if (permission) return permission;
@@ -114,21 +132,51 @@ export async function saveAlert(
   if (id && !before) return undefined;
   const draft = await draftOf(body);
   if ('error' in draft) return draft;
-  // A key cannot strip a person's driver selection by replacing an alert it cannot read it from.
+  /// A key cannot strip a person's driver selection by replacing an alert it cannot read it from.
   const storedPermission = before && requireDriverPermission(before, role);
   if (storedPermission) return storedPermission;
   for (const one of draft.actions) if (one.kind === 'webhook' && one.url) await endpointOf(one.url);
+  const outsideRefusal = (held: unknown, asked: unknown): Refusal | null => {
+    if (!options?.agent) return null;
+    const already = new Set(outsideOf(held));
+    const unheld = outsideOf(asked).filter((one) => !already.has(one));
+    if (unheld.length === 0) return null;
+    return {
+      error: `a key may not send to ${unheld.join(', ')}`,
+      forbidden: true,
+      outside: true,
+    };
+  };
   if (id && before) {
-    const now = new Date();
-    /// Switched on again, an alert listens from now: what came while it was off is not news to it.
-    const held =
-      (before.enabled || !draft.enabled) &&
-      (['trigger', 'timing', 'units', 'filters'] as const).every((k) =>
-        isDeepStrictEqual(before[k], draft[k]),
-      );
+    let refusal: Refusal | undefined;
+    let missing = false;
     /// In the engine's line: a turn under way would write back the state this drops.
     await serially(ALL, () =>
       db.transaction(async () => {
+        const locked = (
+          await db.select(columns(alert)).from(alert).where(eq(alert.id, id)).for('update')
+        )[0];
+        if (!locked) {
+          missing = true;
+          return;
+        }
+        const lockedPermission = requireDriverPermission(locked, role);
+        if (lockedPermission) {
+          refusal = lockedPermission;
+          return;
+        }
+        const outside = outsideRefusal(locked.actions, draft.actions);
+        if (outside) {
+          refusal = outside;
+          return;
+        }
+        const now = new Date();
+        /// Switched on again, an alert listens from now: what came while it was off is not news.
+        const held =
+          (locked.enabled || !draft.enabled) &&
+          (['trigger', 'timing', 'units', 'filters'] as const).every((k) =>
+            isDeepStrictEqual(locked[k], draft[k]),
+          );
         await db
           .update(alert)
           .set({ ...draft, updatedAt: now, ...(held ? {} : { triggerEditedAt: now }) })
@@ -139,8 +187,12 @@ export async function saveAlert(
         if (!draft.enabled) await cancelOwed(firingIdsOf(id));
       }),
     );
+    if (refusal) return refusal;
+    if (missing) return undefined;
     return (await getAlert(id)) as Alert;
   }
+  const outside = outsideRefusal([], draft.actions);
+  if (outside) return outside;
   /// The engine names the alert's calculator `alert-<id>` and takes no capitals.
   const made = newLowerId();
   await db.insert(alert).values({ id: made, ...draft, createdBy: by.id, createdByName: by.name });

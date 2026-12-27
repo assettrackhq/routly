@@ -5,11 +5,11 @@
 `createFleetMcpServer` in `apps/server/src/mcp/server.ts` builds the whole tool list; the caller
 supplies the transport.
 
-| Way in         | Transport                  | Who the caller is                        |
-| -------------- | -------------------------- | ---------------------------------------- |
-| `POST /v1/mcp` | Streamable HTTP, stateless | the key in `Authorization: Bearer fsk_…` |
-| `routly call`  | the same HTTP endpoint     | the key in `$ROUTLY_KEY`                 |
-| `routly mcp`   | stdio, on the box itself   | `--key fsk_…`, or `$ROUTLY_KEY`          |
+| Way in         | Transport                  | Who the caller is                                                                            |
+| -------------- | -------------------------- | -------------------------------------------------------------------------------------------- |
+| `POST /v1/mcp` | Streamable HTTP, stateless | the key in `Authorization: Bearer fsk_…`, or a connected app's OAuth access token (`fsoa_…`) |
+| `routly call`  | the same HTTP endpoint     | the key in `$ROUTLY_KEY`                                                                     |
+| `routly mcp`   | stdio, on the box itself   | `--key fsk_…`, or `$ROUTLY_KEY`                                                              |
 
 HTTP is stateless: each request builds a server, answers and is thrown away. Nothing an agent sent
 on `initialize` survives to its `tools/call`, which is why the client name travels in a header
@@ -57,7 +57,9 @@ under `mcp/`, so every query lives in `domain/` where the console's routes call 
 
 ## The key check
 
-`guard(action, caller)` in `mcp/caller.ts` runs before every handler.
+`guard(action, caller)` in `mcp/caller.ts` runs before every handler. A key is checked against its
+state, its owner's role and its own actions; a connected app's grant acts with the person's current
+role inside the key ceiling and the access the person approved at consent.
 
 ```mermaid
 flowchart TD
@@ -98,7 +100,9 @@ A refusal is an ordinary tool result with `isError: true`, built by `fail(code, 
   with its path), `too_many` (the answer would be over the limit: ask for less), `not_found`,
   `conflict` (the record changed since it was read, or something else already holds what was asked
   for: read it again before another try), `not_allowed`, `units_locked` (units are added by the
-  provider of this install), `no_key`, `unknown_key`, `expired`, `key_reused`, `internal`.
+  provider of this install), `no_key`, `unknown_key`, `expired`, `key_reused`, `internal`,
+  `insufficient_scope` (a connected app was approved read-only and the tool writes: the result
+  carries the `mcp/www_authenticate` challenge that asks for the write scope).
 - `hint` says what to do instead, never "try again" when trying again will not work.
 - A throw inside a handler is the server's fault: the cause goes to the log, and the caller gets
   `internal` with no message and no stack, which would name hosts, tables and paths, and the

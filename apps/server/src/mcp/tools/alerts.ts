@@ -11,6 +11,7 @@ import {
   testAlert,
   withoutAddresses,
 } from '../../domain/alerts/index.js';
+import { isAgent } from '../caller.js';
 import { noAlert } from '../common.js';
 import { pick, READ, type ToolShape } from '../shapes.js';
 import { fail, ok, page, window } from '../wire.js';
@@ -27,7 +28,7 @@ export const ALERT_READS: Record<string, ToolShape> = {
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
       const all = await listAlerts();
       const rows = all.slice(offset, offset + limit).map((one) => {
-        const privateOne = caller.key ? privateDrivers(one) : one;
+        const privateOne = isAgent(caller) ? privateDrivers(one) : one;
         return pick(
           addressed(caller) ? privateOne : withoutAddresses(privateOne),
           input.fields as string[],
@@ -77,7 +78,7 @@ export const ALERT_READS: Record<string, ToolShape> = {
           'give alertId or alert, not both or neither',
           'Send alertId for a saved alert, from `list_alerts`, or alert for one not saved.',
         );
-      if (caller.key) {
+      if (isAgent(caller)) {
         if (requireDriverPermission(input.alert))
           return fail(
             'not_allowed',

@@ -8,7 +8,8 @@ import type { Route } from './route.js';
 
 /// The scopes a client may ask for. `read` and `write` are what a grant may do — the console's
 /// "Read only" and "Read and change"; `offline_access` asks for a refresh token, so the connection
-/// outlives the hour an access token lives.
+/// outlives the hour an access token lives. A `write` grant also carries `read`, because every
+/// changing tool can read and read tools declare the `read` scope.
 export const OAUTH_SCOPES = ['read', 'write', 'offline_access'] as const;
 export type OAuthScope = (typeof OAUTH_SCOPES)[number];
 
@@ -172,7 +173,9 @@ export const oauthTokens = answer({
   refresh_token: z.string(),
   scope: z
     .string()
-    .describe('Space-separated scopes granted: `read` or `write`, and `offline_access`.'),
+    .describe(
+      'Space-separated scopes granted: `read`, `write` (which includes `read`), and `offline_access`.',
+    ),
 }).meta({ id: 'OAuthTokens' });
 
 /// The refusals RFC 6749 §5.2 names. `invalid_grant` is deliberately one opaque answer: which of the
@@ -189,7 +192,7 @@ export type OAuthTokenErrorCode = (typeof OAUTH_TOKEN_ERRORS)[number];
 /// A token or revocation endpoint refusal: `error` is one of `OAUTH_TOKEN_ERRORS`, and the optional
 /// `error_description` is a sentence an app's author can act on, as RFC 6749 §5.2 defines it.
 export const oauthTokenError = answer({
-  error: z.string().describe(`One of: ${OAUTH_TOKEN_ERRORS.join(', ')}.`),
+  error: z.enum(OAUTH_TOKEN_ERRORS).describe(`One of: ${OAUTH_TOKEN_ERRORS.join(', ')}.`),
   error_description: z.string().optional(),
 }).meta({ id: 'OAuthTokenError' });
 
