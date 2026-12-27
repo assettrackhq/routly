@@ -480,6 +480,102 @@
         }
       }
     },
+    "/v1/oauth/token": {
+      "post": {
+        "summary": "Exchange an authorization code, or rotate a refresh token, for an access token and a fresh refresh token. Form-encoded, as RFC 6749 defines it; the grant is never widened.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthTokens"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthTokenError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthTokenRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/oauth/revoke": {
+      "post": {
+        "summary": "End the grant behind an access or refresh token (RFC 7009). A token this install does not know, or one another app holds, still answers 200: the endpoint says nothing about tokens.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthTokenError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthRevokeRequest"
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/sign-in": {
       "post": {
         "summary": "Open a session. On success the answer carries a cookie, not a token.",
@@ -25014,6 +25110,107 @@
           }
         },
         "required": ["redirect"],
+        "additionalProperties": false
+      },
+      "OAuthRevokeRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The access or refresh token to end the grant behind."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The app’s Client ID Metadata Document URL."
+          },
+          "token_type_hint": {
+            "description": "A hint this install honours only to order a search it does across both kinds.",
+            "type": "string",
+            "enum": ["access_token", "refresh_token"]
+          }
+        },
+        "required": ["token", "client_id"],
+        "additionalProperties": false
+      },
+      "OAuthTokenError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "One of: invalid_request, invalid_client, invalid_grant, unsupported_grant_type, invalid_scope."
+          },
+          "error_description": {
+            "type": "string"
+          }
+        },
+        "required": ["error"],
+        "additionalProperties": false
+      },
+      "OAuthTokenRequest": {
+        "type": "object",
+        "properties": {
+          "grant_type": {
+            "type": "string",
+            "enum": ["authorization_code", "refresh_token"],
+            "description": "The only two grants this install supports."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The app’s Client ID Metadata Document URL."
+          },
+          "code": {
+            "description": "authorization_code: the code the redirect carried.",
+            "type": "string"
+          },
+          "redirect_uri": {
+            "description": "authorization_code: exactly the redirect URI the code was sent to.",
+            "type": "string"
+          },
+          "code_verifier": {
+            "description": "authorization_code: the PKCE verifier the challenge was made from.",
+            "type": "string"
+          },
+          "refresh_token": {
+            "description": "refresh_token: a refresh token from an earlier exchange, rotated on use.",
+            "type": "string"
+          },
+          "resource": {
+            "description": "The resource the grant is for; this install’s `/v1/mcp` when left out.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Space-separated; never widens what the person approved at consent.",
+            "type": "string"
+          }
+        },
+        "required": ["grant_type", "client_id"],
+        "additionalProperties": false
+      },
+      "OAuthTokens": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string",
+            "const": "Bearer"
+          },
+          "expires_in": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Seconds the access token opens `/v1/mcp` for."
+          },
+          "refresh_token": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "description": "Space-separated scopes granted: `read` or `write`, and `offline_access`."
+          }
+        },
+        "required": ["access_token", "token_type", "expires_in", "refresh_token", "scope"],
         "additionalProperties": false
       },
       "Ok": {

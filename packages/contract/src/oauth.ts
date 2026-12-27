@@ -3,7 +3,7 @@
 // connection and where the app exchanges its code, so a client never guesses a path.
 import { z } from 'zod';
 import { OAUTH_ACCESS } from './plain/oauth.js';
-import { answer, apiError } from './primitives.js';
+import { answer, apiError, okAnswer } from './primitives.js';
 import type { Route } from './route.js';
 
 /// The scopes a client may ask for. `read` and `write` are what a grant may do — the console's
@@ -129,6 +129,82 @@ export const oauthRedirect = answer({
 }).meta({ id: 'OAuthRedirect' });
 export type OAuthRedirect = z.infer<typeof oauthRedirect>;
 
+/// The token endpoint's form body (RFC 6749 §4.1.3 and §6). Every client here is public — its
+/// `client_id` is the URL of its own metadata document and it holds no secret — so there is no
+/// client authentication, only the `client_id` the authorization request was made with.
+export const oauthTokenRequest = z
+  .object({
+    grant_type: z
+      .enum(['authorization_code', 'refresh_token'])
+      .describe('The only two grants this install supports.'),
+    client_id: z.string().describe('The app’s Client ID Metadata Document URL.'),
+    code: z.string().optional().describe('authorization_code: the code the redirect carried.'),
+    redirect_uri: z
+      .string()
+      .optional()
+      .describe('authorization_code: exactly the redirect URI the code was sent to.'),
+    code_verifier: z
+      .string()
+      .optional()
+      .describe('authorization_code: the PKCE verifier the challenge was made from.'),
+    refresh_token: z
+      .string()
+      .optional()
+      .describe('refresh_token: a refresh token from an earlier exchange, rotated on use.'),
+    resource: z
+      .string()
+      .optional()
+      .describe('The resource the grant is for; this install’s `/v1/mcp` when left out.'),
+    scope: z
+      .string()
+      .optional()
+      .describe('Space-separated; never widens what the person approved at consent.'),
+  })
+  .meta({ id: 'OAuthTokenRequest' });
+
+/// A fresh pair under the grant: the access token opens `/v1/mcp` for `expires_in` seconds, and
+/// the refresh token is rotated on every exchange and lives `FS_OAUTH_REFRESH_DAYS`.
+export const oauthTokens = answer({
+  access_token: z.string(),
+  token_type: z.literal('Bearer'),
+  expires_in: z.number().int().describe('Seconds the access token opens `/v1/mcp` for.'),
+  refresh_token: z.string(),
+  scope: z
+    .string()
+    .describe('Space-separated scopes granted: `read` or `write`, and `offline_access`.'),
+}).meta({ id: 'OAuthTokens' });
+
+/// The refusals RFC 6749 §5.2 names. `invalid_grant` is deliberately one opaque answer: which of the
+/// checks refused a code or refresh token is not something a caller gets to tell apart.
+export const OAUTH_TOKEN_ERRORS = [
+  'invalid_request',
+  'invalid_client',
+  'invalid_grant',
+  'unsupported_grant_type',
+  'invalid_scope',
+] as const;
+export type OAuthTokenErrorCode = (typeof OAUTH_TOKEN_ERRORS)[number];
+
+/// A token or revocation endpoint refusal: `error` is one of `OAUTH_TOKEN_ERRORS`, and the optional
+/// `error_description` is a sentence an app's author can act on, as RFC 6749 §5.2 defines it.
+export const oauthTokenError = answer({
+  error: z.string().describe(`One of: ${OAUTH_TOKEN_ERRORS.join(', ')}.`),
+  error_description: z.string().optional(),
+}).meta({ id: 'OAuthTokenError' });
+
+/// The revocation endpoint's form body (RFC 7009 §2.1). A public client names itself with the
+/// `client_id` it was issued tokens for; only that app can end the grant behind its own token.
+export const oauthRevokeRequest = z
+  .object({
+    token: z.string().describe('The access or refresh token to end the grant behind.'),
+    client_id: z.string().describe('The app’s Client ID Metadata Document URL.'),
+    token_type_hint: z
+      .enum(['access_token', 'refresh_token'])
+      .optional()
+      .describe('A hint this install honours only to order a search it does across both kinds.'),
+  })
+  .meta({ id: 'OAuthRevokeRequest' });
+
 export const OAUTH_ROUTES: Route[] = [
   {
     method: 'get',
@@ -166,5 +242,27 @@ export const OAUTH_ROUTES: Route[] = [
       409: apiError,
       413: apiError,
     },
+  },
+  {
+    method: 'post',
+    path: '/v1/oauth/token',
+    summary:
+      'Exchange an authorization code, or rotate a refresh token, for an access token and a fresh ' +
+      'refresh token. Form-encoded, as RFC 6749 defines it; the grant is never widened.',
+    action: null,
+    form: true,
+    body: oauthTokenRequest,
+    answers: { 200: oauthTokens, 400: oauthTokenError, 413: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/oauth/revoke',
+    summary:
+      'End the grant behind an access or refresh token (RFC 7009). A token this install does not ' +
+      'know, or one another app holds, still answers 200: the endpoint says nothing about tokens.',
+    action: null,
+    form: true,
+    body: oauthRevokeRequest,
+    answers: { 200: okAnswer, 400: oauthTokenError, 413: apiError },
   },
 ];
