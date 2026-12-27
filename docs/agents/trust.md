@@ -117,8 +117,15 @@ owner configures or can switch off, each with its `FS_*` variable:
 | MET Norway                | the weather of an event up to an hour old: its position to two decimals and the owner's contact | `FS_WEATHER_CONTACT` empty (default) |
 | NHTSA vPIC                | reading a VIN into make, model and year                                                         | `FS_VIN_DECODER_URL=`                |
 | the mail relay            | invitations and alert letters                                                                   | `FS_SMTP_URL` empty (default)        |
+| OpenAI's API              | the owner's switch and a person's consent for a reviewed question                               | switch off (the default)             |
 | a browser's push service  | a notification someone subscribed to                                                            | not subscribing                      |
 | Sentry or GlitchTip       | a server failure, to the owner's own DSN                                                        | `FS_SENTRY_DSN` empty (default)      |
+
+The present Routly Answers slice leaves its provider boundary unconnected: it has no account sign-in
+or stored credential and makes no request to OpenAI. Only a reviewed question and read-only results
+permitted by that person's role may cross that boundary — no credentials, personal identities, footage,
+write access or another person's session. Enabling the switch alone sends nothing. Provider tests use
+mocked HTTP; the demo issues a clearly marked synthetic response without making a network request.
 
 The CLI talks to `ROUTLY_URL` and nothing else. One fetch goes out for another reason: when a person
 connects a chat app, the server reads the app's Client ID Metadata Document from the `https`
