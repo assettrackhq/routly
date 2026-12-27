@@ -2,7 +2,7 @@
 // are firings: once per episode, live and in a recompute alike, late when the fixes come late.
 import { randomUUID } from 'node:crypto';
 import type { AlertAction, AlertBody, IngestPosition } from '@routly/contract';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const camera = vi.hoisted(() => ({ requestFootage: vi.fn(), frameAt: vi.fn() }));
 vi.mock('../media/index.js', async (real) => ({ ...(await real<object>()), ...camera }));
@@ -143,6 +143,22 @@ beforeEach(() => {
   camera.requestFootage.mockReset();
   camera.frameAt.mockReset();
 });
+// A later test may reuse a unit name. Check the surviving rows once per suite so this
+// remains cheap even when a test creates thousands of messages.
+afterAll(async () => {
+  for (const table of [
+    telemetry,
+    calcState,
+    sensorChange,
+    paramKeys,
+    alert,
+    alertFiring,
+    alertAction,
+  ]) {
+    expect(await db.select().from(table).limit(1)).toEqual([]);
+  }
+});
+
 afterEach(async () => {
   vi.useRealTimers();
   // A sweep reads every unit, so one left behind makes each later test slower. The other rows

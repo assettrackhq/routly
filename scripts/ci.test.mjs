@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { after, test } from 'node:test';
 import { load, loadAll } from 'js-yaml';
+import { remaining } from './postgres-tests.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const yaml = (path) => load(readFileSync(join(root, path), 'utf8'));
@@ -421,4 +422,23 @@ test('max-lines counts the mobile client', () => {
   assert.notEqual(done.status, 0);
   assert.match(done.stdout, /mobile\/app\/\(app\)\/\[id\]\.tsx: 351 lines/);
   assert.doesNotMatch(done.stdout, /fits\.ts/);
+});
+
+test('every skipped server case must pass in the same file on PostgreSQL', () => {
+  const report = (name, file, statuses) => {
+    const path = join(temp, name);
+    const assertionResults = statuses.map((status) => ({ fullName: 'race', status }));
+    writeFileSync(path, JSON.stringify({ testResults: [{ name: file, assertionResults }] }));
+    return path;
+  };
+  const first = report('first', 'a', ['passed', 'skipped']);
+  const missed = [['a', 'race']];
+  assert.deepEqual(remaining(first, report('other', 'b', ['passed', 'passed'])), missed);
+  assert.deepEqual(remaining(first, report('partial', 'a', ['passed', 'pending'])), missed);
+  assert.deepEqual(remaining(first, report('missing', 'a', ['passed'])), missed);
+  assert.deepEqual(remaining(first, report('both', 'a', ['passed', 'passed'])), []);
+  assert.match(
+    jobs.server.steps.map((step) => step.run).join('\n'),
+    /node scripts\/postgres-tests\.mjs/,
+  );
 });
