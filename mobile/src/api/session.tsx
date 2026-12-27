@@ -110,9 +110,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setCleanupPending(true);
           throw reason;
         });
-        const saved = await lastInstall().catch(async (reason: unknown) => {
-          if (!alive || started !== bootEpoch.current) return null;
-          await retryRevocations();
+        const saved = await lastInstall().catch((reason: unknown) => {
+          if (alive && started === bootEpoch.current) void retryRevocations();
           throw reason;
         });
         if (!alive || started !== bootEpoch.current) return;
@@ -161,7 +160,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [keep]);
   const forget = useCallback(async () => {
     invalidate();
-    await commitStore(() => Store.deleteItemAsync(COOKIE).catch(() => {}));
+    await commitStore(() => savedCookie().catch(() => {}));
   }, [invalidate]);
 
   const deletionOwner = useRef({ base, cookie, id: me?.id });

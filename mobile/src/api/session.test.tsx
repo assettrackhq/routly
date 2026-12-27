@@ -158,7 +158,8 @@ describe('native session transport', () => {
   it.each([
     ['records the credential before removal', 'recorded', 'session-secret'],
     ['retains its non-adoptable marker', 'retained', 'old-secret'],
-    ['keeps its credential when both marker writes fail', 'unavailable', 'session-secret'],
+    ['recovers through its independent protected marker', 'independent', 'session-secret'],
+    ['keeps its credential when every protected write fails', 'unwritable', 'session-secret'],
   ])('%s', async (_name, storage, cookie) => {
     vi.useFakeTimers();
     const disk = memoryStore();
@@ -166,12 +167,14 @@ describe('native session transport', () => {
     disk.set('routly.cookie', cookie);
     if (storage !== 'recorded') {
       store.set.mockImplementation(async (key: string, value: string) => {
-        if (key === 'routly.signout' || storage === 'unavailable') throw new Error('locked store');
+        if (
+          key === 'routly.signout' ||
+          (key === 'routly.cookie' && storage !== 'retained') ||
+          storage === 'unwritable'
+        ) {
+          throw new Error('locked store');
+        }
         disk.set(key, value);
-      });
-      store.remove.mockImplementation(async (key: string) => {
-        if (key === 'routly.cookie' && storage === 'retained') throw new Error('locked store');
-        disk.delete(key);
       });
     }
     const stopped = Promise.withResolvers<void>();
@@ -198,9 +201,11 @@ describe('native session transport', () => {
     const closing = closeSession(BASE, cookie, forget);
     void release();
     await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
-    if (storage === 'retained') {
+    const marker = storage === 'retained' || storage === 'independent';
+    const markerKey = storage === 'retained' ? 'routly.cookie' : 'routly.recovery';
+    if (marker) {
       await vi.waitFor(() =>
-        expect(disk.get('routly.cookie')).toBe(
+        expect(disk.get(markerKey)).toBe(
           `revoked-pending:${JSON.stringify({ base: BASE, cookie })}`,
         ),
       );
@@ -208,19 +213,19 @@ describe('native session transport', () => {
       if (storage === 'recorded')
         await vi.waitFor(() => expect(disk.has('routly.signout')).toBe(true));
       await vi.waitFor(() => expect(requests).toEqual(['/v1/live/unit-1']));
-      expect(disk.get('routly.cookie')).toBe(storage === 'unavailable' ? cookie : undefined);
+      expect(disk.get('routly.cookie')).toBe(storage === 'unwritable' ? cookie : undefined);
     }
     expect(requests).toEqual(['/v1/live/unit-1']);
     expect(fetched.mock.calls[0]?.[1]?.headers).toMatchObject({ Cookie: `fs_session=${cookie}` });
     stopped.resolve();
-    if (storage === 'unavailable') await expect(closing).rejects.toThrow('locked store');
+    if (storage === 'unwritable') await expect(closing).rejects.toThrow('locked store');
     else await expect(closing).resolves.toBeUndefined();
     await vi.waitFor(() => expect(requests).toEqual(['/v1/live/unit-1', '/v1/auth/sign-out']));
     expect(fetched.mock.calls[1]?.[1]?.headers).toMatchObject({ Cookie: `fs_session=${cookie}` });
-    if (storage === 'unavailable') expect(forget).not.toHaveBeenCalled();
+    if (storage === 'unwritable' || storage === 'retained') expect(forget).not.toHaveBeenCalled();
     else expect(forget).toHaveBeenCalledOnce();
     vi.useRealTimers();
-    if (storage !== 'retained') return;
+    if (!marker) return;
 
     store.set.mockImplementation(async (key: string, value: string) => disk.set(key, value));
     store.remove.mockImplementation(async (key: string) => void disk.delete(key));

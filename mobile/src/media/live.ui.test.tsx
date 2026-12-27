@@ -41,7 +41,7 @@ vi.mock('expo', () => ({
 }));
 vi.mock('expo-video', () => ({
   useVideoPlayer: (
-    source: { uri: string; headers: Record<string, string> },
+    source: NonNullable<typeof native.source>,
     setup: (player: typeof native.player) => void,
   ) => {
     native.source = source;
@@ -53,10 +53,7 @@ vi.mock('expo-video', () => ({
     return createElement('video');
   },
 }));
-vi.mock('react-native', () => ({
-  ActivityIndicator: () => createElement('spinner'),
-  View: ({ children }: { children?: ReactNode }) => createElement('view', null, children),
-}));
+vi.mock('react-native', () => ({ ActivityIndicator: 'spinner', View: 'view' }));
 vi.mock('@/theme', () => ({
   FIXED: { ink: '#fff', inkDim: '#aaa', ground: '#000', still: '#222' },
   SPACE: { xs: 4, sm: 8, md: 12 },
@@ -65,7 +62,7 @@ vi.mock('@/ui', () => ({
   Icon: () => null,
   Tap: ({ children, onPress }: { children?: ReactNode; onPress: () => void }) =>
     createElement('tap', { onPress }, children),
-  Txt: ({ children }: { children?: ReactNode }) => createElement('text', null, children),
+  Txt: 'text',
 }));
 
 const answer = { ok: true, status: 200 } as Response;
@@ -89,8 +86,6 @@ const stopRequest = (cookie = 'routly.session=secret') =>
     '/v1/live/{vehicleId}',
     expect.objectContaining({ body: { channel: 1, stop: true }, cookie, independent: true }),
   ] as const;
-const settleStop = () =>
-  act(() => vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs).then(() => undefined));
 const delayedResponse = () => {
   const answer = Promise.withResolvers<Response>();
   native.send.mockImplementationOnce(() => answer.promise);
@@ -130,18 +125,9 @@ beforeEach(() => {
   native.video = undefined;
   native.listeners = {};
   native.send.mockResolvedValue(answer);
-  native.receive.mockImplementation(
-    async (
-      _base: string,
-      _method: string,
-      _path: string,
-      options,
-      consume: (answer: Response) => Promise<void>,
-      _timed: boolean,
-    ) => {
-      await consume(await native.send(_base, _method, _path, options));
-    },
-  );
+  native.receive.mockImplementation(async (base, method, path, options, consume) => {
+    await consume(await native.send(base, method, path, options));
+  });
 });
 
 afterEach(async () => {
@@ -216,7 +202,7 @@ describe('native live status', () => {
       start.resolve(answer);
       await Promise.resolve();
     });
-    expect(native.send).not.toHaveBeenCalledWith(...stopRequest());
+    expect(stopCookies()).toEqual([]);
   });
 
   it('starts SD and HD and card playback with their existing live bodies', async () => {
@@ -237,35 +223,42 @@ describe('native live status', () => {
     await update(screen);
     await useCookie(screen, null);
     const drained = stopLiveFor(native.base, 'replacement');
-    await settleStop();
+    await advance(LIMITS.stopGraceMs);
     await drained;
     expect(native.send).toHaveBeenCalledWith(...stopRequest('fs_session=replacement'));
   });
 
   it.each([
-    ['a replacement cookie', 'replacement'],
-    ['a detached generation with the same cookie', 'shared'],
-  ])('drains both stops for %s', async (_name, cookie) => {
-    native.headers = { Cookie: `fs_session=${cookie}` };
+    ['a replacement cookie', 'old', 'replacement'],
+    ['a detached generation with the same cookie', 'shared', 'shared'],
+  ])('drains stopped generations for %s', async (_name, old, current) => {
+    native.headers = { Cookie: `fs_session=${old}` };
     const screen = await mount();
     const oldStop = delayedResponse();
     await useCookie(screen, null);
-    await settleStop();
-    await useCookie(screen, `fs_session=${cookie}`);
+    await advance(LIMITS.stopGraceMs);
+    await useCookie(screen, `fs_session=${current}`);
     await useCookie(screen, null);
     const newStop = delayedResponse();
     let settled = false;
-    const drained = stopLiveFor(native.base, cookie).then(() => {
+    const drained = stopLiveFor(native.base, current).then(() => {
       settled = true;
     });
-    await settleStop();
+    await advance(LIMITS.stopGraceMs);
     expect(settled).toBe(false);
-    expect(stopCookies()).toEqual([`fs_session=${cookie}`, `fs_session=${cookie}`]);
+    expect(stopCookies()).toEqual([`fs_session=${old}`, `fs_session=${current}`]);
+    if (old !== current) {
+      newStop.resolve(answer);
+      await drained;
+      expect(settled).toBe(true);
+    }
     oldStop.resolve(answer);
     await act(async () => {});
-    expect(settled).toBe(false);
-    newStop.resolve(answer);
-    await drained;
+    expect(settled).toBe(old !== current);
+    if (old === current) {
+      newStop.resolve(answer);
+      await drained;
+    }
     expect(settled).toBe(true);
   });
 
@@ -277,7 +270,7 @@ describe('native live status', () => {
     await mount();
     await drained;
     await unmount(old);
-    await settleStop();
+    await advance(LIMITS.stopGraceMs);
     expect(stopCookies()).toEqual([]);
   });
 
@@ -291,7 +284,7 @@ describe('native live status', () => {
     await unmount(screen);
     if (replacement) {
       const drained = stopLiveFor(native.base, replacement);
-      await settleStop();
+      await advance(LIMITS.stopGraceMs);
       await drained;
       expect(stopCookies()).toEqual(['fs_session=replacement']);
     }
@@ -300,7 +293,7 @@ describe('native live status', () => {
       await Promise.resolve();
     });
     if (!replacement) expect(stopCookies()).toEqual([]);
-    await settleStop();
+    await advance(LIMITS.stopGraceMs);
     expect(stopCookies()).toEqual([
       replacement ? 'fs_session=replacement' : 'routly.session=secret',
     ]);
@@ -327,7 +320,7 @@ describe('native live status', () => {
       }
       expect(native.send).not.toHaveBeenCalled();
       if (why !== 'leave') expect(markup(screen)).toContain('Stopped');
-      await settleStop();
+      await advance(LIMITS.stopGraceMs);
       expect(native.send).toHaveBeenCalledWith(...stopRequest());
     },
   );
