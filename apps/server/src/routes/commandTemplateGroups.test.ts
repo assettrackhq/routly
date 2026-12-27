@@ -129,7 +129,7 @@ it('batches queue and history reads for a large group', async () => {
 
 it('previews every compatibility and displacement without creating a run, command or run audit', async () => {
   const template = await saved('position.request');
-  const stale = Array.from({ length: limits.commands.waiting }, (_, index) => ({
+  const stale = Array.from({ length: limits.commands.waiting + 2 }, (_, index) => ({
     id: `preview-${index}`,
     vehicleId: 'second',
     name: 'reboot' as const,
@@ -152,8 +152,8 @@ it('previews every compatibility and displacement without creating a run, comman
   expect(response.status).toBe(200);
   const answer = commandTemplateGroupPreview.parse(await response.json());
   expect(answer.units.slice(0, 3).map((one) => one.compatible)).toEqual([true, true, false]);
-  expect(answer.units[1]?.queue.waiting).toHaveLength(limits.commands.waiting);
-  expect(answer.units[1]?.removalIds).toEqual([stale[0]?.id]);
+  expect(answer.units[1]?.queue.waiting).toHaveLength(limits.commands.waiting + 2);
+  expect(answer.units[1]?.removalIds).toEqual(stale.slice(0, 3).map((one) => one.id));
   expect(answer.units[2]?.queue.commands.map((one) => one.id)).toEqual(['excluded']);
   expect(answer.units[2]?.queue.total).toBe(1);
   expect(answer.units[2]?.removalIds).toEqual([]);
@@ -177,7 +177,7 @@ it('previews every compatibility and displacement without creating a run, comman
   const sent = await previewNow();
   expect(sent.units[0]?.removalIds).toEqual([]);
   expect(sent.units[0]?.delivery).toBe('now');
-  expect(sent.units[1]?.removalIds).toEqual([]);
+  expect(sent.units[1]?.removalIds).toEqual(['preview-1', 'preview-2']);
   await db.delete(unitCommand).where(eq(unitCommand.vehicleId, 'second'));
   await db
     .update(unitCommand)

@@ -48,9 +48,8 @@ export async function previewCommandQueues(
   const found = await db
     .select()
     .from(ranked)
-    .where(
-      sql`(${ranked.first} = 1 or ${ranked.queuedAt} <= ${limits.commands.waiting} or ${ranked.state} in ('queued', 'sent'))`,
-    );
+    .where(sql`(${ranked.first} = 1 or ${ranked.state} in ('queued', 'sent'))`)
+    .orderBy(ranked.vehicleId, ranked.queuedAt);
   const decorated = await withTemplates(found.map(({ first, queuedAt, total, ...row }) => row));
   const templates = new Map(decorated.map((row) => [row.id, row]));
   const answer = (row: UnitCommandRow) => commandAnswer(templates.get(row.id)!, role);
@@ -70,8 +69,8 @@ export async function previewCommandQueues(
       entry.rows.commands.push(answer(row));
       entry.rows.total = row.total;
     }
-    if (row.state === 'queued' && row.queuedAt <= limits.commands.waiting)
-      entry.rows.waiting.push(answer(row));
+    // An old queue may exceed its new configured limit; it is never truncated from an answer.
+    if (row.state === 'queued') entry.rows.waiting.push(answer(row));
   }
   for (const id of ids) {
     const entry = out.get(id)!;
