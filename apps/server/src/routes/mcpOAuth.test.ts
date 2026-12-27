@@ -462,30 +462,51 @@ it('ends a removed person’s connection and audits it under the app', async () 
   });
 });
 
-it('ends every connection when the organization is deleted, and a restore does not revive it', async () => {
+it('ends every connection when the organization is deleted, naming each person, and a restore does not revive it', async () => {
+  const deleter = await signedIn('owner');
   const owner = await signedIn('owner');
-  const pair = await connectApp(owner, 'read');
-  const opened = await resolveOAuthAccess(pair.access_token);
-  const grantId = opened && 'resolved' in opened ? opened.resolved.grant.id : '';
-  expect((await call(pair.access_token, 'list_alerts')).status).toBe(200);
+  const viewer = await signedIn('viewer');
+  const ownerPair = await connectApp(owner, 'read');
+  const viewerPair = await connectApp(viewer, 'read');
+  const openedOwner = await resolveOAuthAccess(ownerPair.access_token);
+  const openedViewer = await resolveOAuthAccess(viewerPair.access_token);
+  const ownerGrantId =
+    openedOwner && 'resolved' in openedOwner ? openedOwner.resolved.grant.id : '';
+  const viewerGrantId =
+    openedViewer && 'resolved' in openedViewer ? openedViewer.resolved.grant.id : '';
+  expect((await call(ownerPair.access_token, 'list_alerts')).status).toBe(200);
+  expect((await call(viewerPair.access_token, 'list_alerts')).status).toBe(200);
 
   const deleted = await app.request('/v1/settings/organization', {
     method: 'DELETE',
-    headers: { ...LOCAL, 'content-type': 'application/json', cookie: owner.cookie },
+    headers: { ...LOCAL, 'content-type': 'application/json', cookie: deleter.cookie },
     body: JSON.stringify({ name: 'Routly Core' }),
   });
   expect(deleted.status).toBe(200);
   expect(await deleted.json()).toEqual({ ok: true });
-  expect((await call(pair.access_token, 'list_alerts')).status).toBe(401);
-  const [grant] = await db.select().from(oauthGrant).where(eq(oauthGrant.id, grantId));
-  expect(grant?.revokedAt).toBeInstanceOf(Date);
+  expect((await call(ownerPair.access_token, 'list_alerts')).status).toBe(401);
+  expect((await call(viewerPair.access_token, 'list_alerts')).status).toBe(401);
+  const [ownerGrant] = await db.select().from(oauthGrant).where(eq(oauthGrant.id, ownerGrantId));
+  const [viewerGrant] = await db.select().from(oauthGrant).where(eq(oauthGrant.id, viewerGrantId));
+  expect(ownerGrant?.revokedAt).toBeInstanceOf(Date);
+  expect(viewerGrant?.revokedAt).toBeInstanceOf(Date);
   const rows = await db.select().from(audit).where(eq(audit.action, 'oauth.revoke'));
-  const deed = rows.find((row) => row.target === grantId);
-  expect(deed).toMatchObject({ actorId: owner.id, target: grantId });
-  expect(deed?.detail).toMatchObject({ app: 'Example Chat', organizationDeleted: true });
+  for (const [grantId, grant, personId] of [
+    [ownerGrantId, ownerGrant, owner.id],
+    [viewerGrantId, viewerGrant, viewer.id],
+  ] as const) {
+    const deed = rows.find((row) => row.target === grantId);
+    expect(deed).toMatchObject({ actorId: deleter.id, target: grantId });
+    expect(deed?.detail).toMatchObject({
+      app: 'Example Chat',
+      organizationDeleted: true,
+      owner: personId,
+      revokedAt: grant?.revokedAt?.toISOString(),
+    });
+  }
 
   expect(await restoreOrganization(ORG)).toEqual({ name: expect.any(String) });
-  const revived = await call(pair.access_token, 'list_alerts');
+  const revived = await call(ownerPair.access_token, 'list_alerts');
   expect(revived.status).toBe(401);
   expect(revived.headers.get('www-authenticate')).toContain('error="invalid_token"');
   expect(await revived.json()).toMatchObject({

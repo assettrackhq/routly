@@ -330,6 +330,33 @@ it('resolves an access token with the person’s role at the call, and stops wit
   expect(await resolveOAuthAccess(theirs.accessToken)).toEqual({ unresolved: 'unknown' });
 });
 
+it('refuses code exchange and refresh for a live grant once the organization is deleted', async () => {
+  const org = await newOrg();
+  const there = await person('owner', org);
+  const coded = await granted(there.id, { org });
+  const code = await withOrg(org, () => codeFor(coded));
+  const pair = await tokensFor(there.id, { org });
+  await acrossOrgs(() =>
+    db.update(organization).set({ deletedAt: new Date() }).where(eq(organization.id, org)),
+  );
+  expect(
+    await redeemAuthorizationCode({
+      code,
+      redirectUri: REDIRECT,
+      codeVerifier: VERIFIER,
+      clientId: coded.clientId,
+      resource: coded.resource,
+    }),
+  ).toEqual({ error: 'invalid_grant' });
+  expect(
+    await rotateRefreshToken({
+      refreshToken: pair.refreshToken,
+      clientId: pair.grant.clientId,
+      resource: pair.grant.resource,
+    }),
+  ).toEqual({ error: 'invalid_grant' });
+});
+
 it('refuses an access token past its life', async () => {
   const me = await person();
   const pair = await tokensFor(me.id);

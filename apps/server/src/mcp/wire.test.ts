@@ -60,6 +60,10 @@ it('takes a credential split inside its prefix or around its underscore out too'
   expect(redact('key fsk_abcd\u200befgh revoked')).toBe('key fsk_abcd\u200befgh revoked');
   expect(redact('key fs\u200bk_abcdefgh revoked')).toBe('key fs\u200bk_abcdefgh revoked');
   expect(redact('key fsk\u200b_abcdefgh revoked')).toBe('key fsk\u200b_abcdefgh revoked');
+  /// Fillers, variation selectors and tag characters are default-ignorable too.
+  expect(redact('use fsk_abcd\u3164efghi now')).toBe('use fsk_… now');
+  expect(redact('use fsk_abcd\ufe0fefghi now')).toBe('use fsk_… now');
+  expect(redact('use fsk_abcd\u{E0041}efghi now')).toBe('use fsk_… now');
 });
 
 it('handles a long run of invisible characters in linear time', () => {

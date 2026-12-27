@@ -146,6 +146,10 @@ export async function saveAlert(
       outside: true,
     };
   };
+  const holdEndpoints = async () => {
+    for (const one of draft.actions)
+      if (one.kind === 'webhook' && one.url) await endpointOf(one.url);
+  };
   if (id && before) {
     let refusal: Refusal | undefined;
     let missing = false;
@@ -169,6 +173,7 @@ export async function saveAlert(
           refusal = outside;
           return;
         }
+        await holdEndpoints();
         const now = new Date();
         /// Switched on again, an alert listens from now: what came while it was off is not news.
         const held =
@@ -188,13 +193,11 @@ export async function saveAlert(
     );
     if (refusal) return refusal;
     if (missing) return undefined;
-    for (const one of draft.actions)
-      if (one.kind === 'webhook' && one.url) await endpointOf(one.url);
     return (await getAlert(id)) as Alert;
   }
   const outside = outsideRefusal([], draft.actions);
   if (outside) return outside;
-  for (const one of draft.actions) if (one.kind === 'webhook' && one.url) await endpointOf(one.url);
+  await holdEndpoints();
   /// The engine names the alert's calculator `alert-<id>` and takes no capitals.
   const made = newLowerId();
   await db.insert(alert).values({ id: made, ...draft, createdBy: by.id, createdByName: by.name });

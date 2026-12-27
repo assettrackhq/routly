@@ -78,9 +78,10 @@ export async function softDeleteOrganization(
         .set({ deletedAt: new Date() })
         .where(eq(organization.id, currentOrg())),
     );
+    const revokedAt = new Date();
     const ended = await tx
       .update(oauthGrant)
-      .set({ revokedAt: new Date() })
+      .set({ revokedAt })
       .where(isNull(oauthGrant.revokedAt))
       .returning(columns(oauthGrant));
     for (const grant of ended)
@@ -93,6 +94,8 @@ export async function softDeleteOrganization(
           detail: {
             app: grant.clientName,
             clientId: grant.clientId,
+            owner: grant.userId,
+            revokedAt: grant.revokedAt,
             organizationDeleted: true,
           },
         },

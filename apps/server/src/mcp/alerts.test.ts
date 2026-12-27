@@ -393,6 +393,15 @@ it('refuses a key a webhook url the alert does not hold, and footage without sd.
 
   const made = await run('save_alert', { ...fatigue, name: 'Hooked' });
   const id = String(made.data.id);
+  const refusedUpdate = await run('save_alert', {
+    ...hook('https://hooks.example.com/b'),
+    alertId: id,
+  });
+  expect(refusedUpdate.err).toMatchObject({
+    code: 'not_allowed',
+    error: 'a key may not send to https://hooks.example.com/b',
+  });
+  expect(await endpointRows('https://hooks.example.com/b')).toEqual([]);
   await db
     .update(alert)
     .set({ actions: [{ kind: 'webhook', url: 'https://hooks.example.com/a' }] as never })
