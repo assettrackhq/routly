@@ -11,6 +11,7 @@ import type {
   EventCard,
   EventDetails,
   MediaRow,
+  Notifying,
   Readable,
   User,
 } from '@/api/schema';
@@ -33,6 +34,8 @@ const probe = vi.hoisted(() => ({
   send: vi.fn(),
   push: vi.fn(),
   ask: vi.fn(),
+  amend: vi.fn(),
+  notifying: null as Notifying | null,
   buttons: [] as { label?: string; onPress?: () => void }[],
   rows: [] as {
     title?: string;
@@ -113,7 +116,8 @@ vi.mock('@/api/session', () => ({
     base: 'https://example.invalid',
     lost: probe.lost,
     readerTimezone: probe.zone,
-    me: { id: 'u-self', name: 'Reviewer' },
+    me: { id: 'u-self', name: 'Reviewer', notifying: probe.notifying },
+    amend: probe.amend,
   }),
 }));
 vi.mock('@/map', () => ({ TrackMap: () => null }));
@@ -333,6 +337,12 @@ const sent = () => {
   return (call[2] as { body: unknown }).body;
 };
 
+function asked(title: string) {
+  const call = probe.ask.mock.calls.find(([one]) => one === title);
+  if (!call) throw new Error(`Missing ask ${title}`);
+  return call as [string, { label: string }[], (at: number | null) => void];
+}
+
 beforeEach(() => {
   for (const list of [
     probe.buttons,
@@ -349,6 +359,7 @@ beforeEach(() => {
   probe.realCardRead = false;
   probe.zone = 'UTC';
   probe.refresh = undefined;
+  probe.notifying = null;
   reload.mockReset();
   for (const mock of [
     probe.read,
@@ -358,8 +369,12 @@ beforeEach(() => {
     probe.push,
     probe.ask,
     probe.lost,
+    probe.amend,
   ])
     mock.mockReset();
+  probe.amend.mockImplementation((change: { notifying?: Notifying | null }) => {
+    if (change.notifying !== undefined) probe.notifying = change.notifying;
+  });
   probe.prepareFile.mockResolvedValue(media.sizeBytes);
   probe.read.mockImplementation((path: string) =>
     path === '/v1/users' ? { ...read(), data: { users: [user] } } : read(),
@@ -713,6 +728,111 @@ describe('event workflow', () => {
     expect(chooseState()).toBe('');
     expect(probe.thread.at(-1)?.canWrite).toBe(false);
     expect(probe.prepareFile).not.toHaveBeenCalled();
+  });
+
+  it('starts a mute from the event without changing the draft or review', async () => {
+    const held: Notifying = {
+      desktop: true,
+      atLeast: 3,
+      types: ['overspeed'],
+      groups: [],
+      quiet: null,
+      mutes: [{ unitId: 'u2', type: null, until: null }],
+    };
+    const fresh: Notifying = { ...held, desktop: false, groups: ['g-vans'] };
+    probe.notifying = held;
+    probe.fetch.mockImplementation(
+      async (_base: string, method: string, path: string, options?: { body?: Notifying }) => {
+        if (method === 'get' && path === '/v1/auth/me') {
+          return { id: 'u-self', name: 'Reviewer', notifying: fresh };
+        }
+        if (method === 'put' && path === '/v1/auth/notifying') {
+          probe.notifying = options?.body ?? null;
+          return { ok: true };
+        }
+        throw new Error(`Unexpected ${method} ${path}`);
+      },
+    );
+    await show();
+    await act(async () => {
+      probe.thread.at(-1)?.onDraft?.('Keep my review draft');
+    });
+    await act(async () => {
+      probe.rows.findLast((row) => row.title === 'Mute alarms from this event')?.onPress?.();
+    });
+    const scopes = asked('Mute which alarms?');
+    expect(scopes[1].map((pick) => pick.label)).toEqual([
+      'This event type: Speed',
+      'This type on this unit: Speed on Van',
+      'This unit: everything on Van',
+      'Everything',
+    ]);
+    await act(async () => {
+      scopes[2](1);
+    });
+    const spans = asked('Mute until when?');
+    expect(spans[1].map((pick) => pick.label)).toEqual([
+      'For 1 hour',
+      'For 8 hours',
+      'For 24 hours',
+      'Until removed',
+    ]);
+    await act(async () => {
+      spans[2](1);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const calls = probe.fetch.mock.calls.map(
+      ([, method, path]) => `${String(method)} ${String(path)}`,
+    );
+    expect(calls).toEqual(['get /v1/auth/me', 'put /v1/auth/notifying']);
+    const body = (probe.fetch.mock.calls[1]?.[3] as { body?: Notifying } | undefined)?.body;
+    expect(body).toMatchObject({
+      desktop: false,
+      atLeast: 3,
+      types: ['overspeed'],
+      groups: ['g-vans'],
+      quiet: null,
+    });
+    expect(body?.mutes[0]).toEqual({ unitId: 'u2', type: null, until: null });
+    const added = body?.mutes.find((mute) => mute.unitId === 'u1' && mute.type === 'speed');
+    const until = Date.parse(added?.until ?? '');
+    const now = Date.now();
+    expect(until).toBeGreaterThan(now + 8 * 60 * 60 * 1000 - 5000);
+    expect(until).toBeLessThanOrEqual(now + 8 * 60 * 60 * 1000 + 100);
+    expect(probe.amend).toHaveBeenCalledWith({ notifying: body });
+    expect(probe.thread.at(-1)?.draft).toBe('Keep my review draft');
+    expect(chooseState()).toContain('New');
+    expect(probe.send).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('keeps the review and draft when an event mute fails offline', async () => {
+    await show();
+    await act(async () => {
+      probe.thread.at(-1)?.onDraft?.('Unsent review note');
+    });
+    probe.fetch.mockRejectedValue(new Error('Offline'));
+    await act(async () => {
+      probe.rows.findLast((row) => row.title === 'Mute alarms from this event')?.onPress?.();
+    });
+    const scopes = asked('Mute which alarms?');
+    await act(async () => {
+      scopes[2](3);
+    });
+    const spans = asked('Mute until when?');
+    await act(async () => {
+      spans[2](3);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(probe.amend).not.toHaveBeenCalled();
+    expect(probe.send).not.toHaveBeenCalled();
+    expect(probe.thread.at(-1)?.draft).toBe('Unsent review note');
+    expect(chooseState()).toContain('New');
+    expect(rendered()).toContain('Offline');
   });
 
   it('links unit, related event and ready clip using the local trip day', async () => {
