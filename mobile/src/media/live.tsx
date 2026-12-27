@@ -12,7 +12,7 @@ import { FIXED, SPACE } from '@/theme';
 import { Icon, Tap, Txt } from '@/ui';
 import { Player } from './livePlayer';
 import { openLive } from './liveRequest';
-import { holdLive, liveHeld } from './liveStop';
+import { holdLive } from './liveStop';
 import { playerFailure } from './liveText';
 
 export { openLive } from './liveRequest';
@@ -67,13 +67,9 @@ function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = t
         () => undefined,
       );
     const release = holdLive(base, cookie, vehicleId, channel, stop);
-    // A late open takes the same graceful path; a viewer that reclaimed it prevents the stop.
+    // A late open uses only the shared graceful path; cleanup already covers a departed channel.
     const stray = () => {
-      if (gone.signal.aborted) {
-        void release().then(() => {
-          if (!liveHeld(base, vehicleId, channel)) return stop();
-        });
-      }
+      if (gone.signal.aborted) void release();
     };
     const body: LiveBody = from ? { channel, sub: !hd, from } : { channel, sub: !hd };
     const uri = endpoint(

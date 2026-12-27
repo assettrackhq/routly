@@ -73,6 +73,11 @@ const answer = { ok: true, status: 200 } as Response;
 const stream: Stream = { vehicleId: 'unit-1', channel: 1 };
 const screens: ReactTestRenderer[] = [];
 const markup = (screen: ReactTestRenderer) => JSON.stringify(screen.toJSON());
+const stopCookies = () =>
+  native.send.mock.calls.flatMap((call) => {
+    const options = call[3];
+    return options.body.stop === true ? [options.cookie] : [];
+  });
 
 async function mount(value: Stream = stream) {
   let screen!: ReactTestRenderer;
@@ -283,13 +288,108 @@ describe('native live status', () => {
       await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
     });
     await drained;
-    const cookies = native.send.mock.calls.flatMap((call) => {
-      const options = call[3];
-      return options.body.stop === true ? [options.cookie] : [];
-    });
-    expect(cookies).toEqual(['fs_session=old', 'fs_session=replacement']);
+    expect(stopCookies()).toEqual(['fs_session=old', 'fs_session=replacement']);
     oldStop(answer);
     await act(async () => {});
+  });
+
+  it('ignores a stale release after sign-out and a grace-period reclaim', async () => {
+    native.headers = { Cookie: 'fs_session=old' };
+    const old = await mount();
+    const drained = stopLiveFor(native.base, 'old');
+    native.headers = { Cookie: 'fs_session=replacement' };
+    await mount();
+    await drained;
+    await act(async () => old.unmount());
+    screens.splice(screens.indexOf(old), 1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
+    });
+    expect(stopCookies()).toEqual([]);
+  });
+
+  it('keeps an old start on the shared grace path without a replacement', async () => {
+    let start!: (answer: Response) => void;
+    native.send.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          start = resolve;
+        }),
+    );
+    const screen = await mount();
+    await act(async () => screen.unmount());
+    screens.pop();
+    await act(async () => {
+      start(answer);
+      await Promise.resolve();
+    });
+    expect(stopCookies()).toEqual([]);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
+    });
+    expect(stopCookies()).toEqual(['routly.session=secret']);
+  });
+
+  it('does not repeat old-cookie cleanup after a replacement has drained', async () => {
+    let start!: (answer: Response) => void;
+    native.send.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          start = resolve;
+        }),
+    );
+    const screen = await mount();
+    native.headers = { Cookie: 'fs_session=replacement' };
+    await update(screen);
+    await act(async () => screen.unmount());
+    screens.pop();
+    const drained = stopLiveFor(native.base, 'replacement');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
+    });
+    await drained;
+    expect(stopCookies()).toEqual(['fs_session=replacement']);
+    await act(async () => {
+      start(answer);
+      await Promise.resolve();
+    });
+    expect(stopCookies()).toEqual(['fs_session=replacement']);
+  });
+
+  it('drains a detached same-cookie generation before sign-out completes', async () => {
+    native.headers = { Cookie: 'fs_session=shared' };
+    const screen = await mount();
+    let oldStop!: (answer: Response) => void;
+    native.send.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          oldStop = resolve;
+        }),
+    );
+    native.phase = 'out';
+    native.headers = {};
+    await update(screen);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
+    });
+    native.phase = 'in';
+    native.headers = { Cookie: 'fs_session=shared' };
+    await update(screen);
+    native.phase = 'out';
+    native.headers = {};
+    await update(screen);
+    let settled = false;
+    const drained = stopLiveFor(native.base, 'shared').then(() => {
+      settled = true;
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
+    });
+    expect(settled).toBe(false);
+    expect(stopCookies()).toEqual(['fs_session=shared', 'fs_session=shared']);
+    oldStop(answer);
+    await drained;
+    expect(settled).toBe(true);
   });
 
   it.each(['signout', 'install', 'background', 'leave'] as const)(
