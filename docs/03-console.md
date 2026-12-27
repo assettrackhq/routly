@@ -100,16 +100,32 @@ screen, register and change a unit, change the install's settings, read the audi
 carries an explicit set of those, narrower than its role, and has no expiry — it stays live until
 an owner revokes it; it cannot mint keys, touch people or delete footage whatever role it holds,
 and it cannot sign in to the console.
-Every write either kind of actor makes is a row in the audit log, naming the key that made it. A
-client that speaks no HTTP gets the same fifty-two over stdio from `routly mcp`;
+A chat app connects instead by OAuth: the person signs in as usual at `/oauth/authorize`, outside
+the console frame, sees the app's name and the domain its metadata came from, the fleet and the
+access it asks for (**Read only**, or **Read only** or **Read and change** when it asked to change),
+and allows or denies. Allowing sends the app back with a single-use code, which it exchanges at
+`/v1/oauth/token` for a short-lived access token and a rotating refresh token, both opaque and
+stored hashed; denying sends it back with `error=access_denied` and no code. The grant acts as that
+person with their role as it stands at each call, inside `KEY_ACTIONS`, and a read-only grant
+cannot call a tool that writes. Account → Connected apps lists a person's own connections — name,
+access, connected, last used — with **Disconnect** behind a confirmation; a person who may manage
+keys sees everyone's, with the person's name, and may disconnect any. Disconnecting ends the grant,
+so the next call answers 401; removing the person or deleting the organisation ends grants in the
+same transaction. Allow, deny and disconnect each leave an audit row naming the person and the app.
+Every write any actor makes is a row in the audit log, naming the key or the connected app that
+made it. A client that speaks no HTTP gets the same fifty-two over stdio from `routly mcp`;
 [`plugin/clients/`](../plugin/clients/README.md) holds the guide for the Claude app and the snippet
 for Claude Code, Codex, Cursor and VS Code; in Claude Code the repository also installs as a plugin,
 skills and slash commands included.
-[06-agent-access.md](06-agent-access.md) says why keys carry an action set rather than OAuth.
+[06-agent-access.md](06-agent-access.md) has the security model, the thresholds and why keys stay
+for scripts and terminal agents.
 
-Log → API requests lists what each API key asked of `/v1/mcp`: every tool call, resource read and
-refused request, with its result, duration, address, country and user agent, never its arguments.
-Owners read it, and it is kept as long as the install's retention. The country is read from a file
+Log → API requests lists what each API key or connected app asked of `/v1/mcp`: every tool call,
+resource read and refusal the MCP endpoint answers, with its result, duration, address, country and
+user agent, never its arguments. A bearer refused at the route — an expired, revoked or unknown
+token, or one minted for another resource — answers 401 before the transport and leaves no row
+here. A connected app's rows name the app rather than an owner's key. Owners read it, and
+it is kept as long as the install's retention. The country is read from a file
 on the server and is "Unknown country" without one; [04-deploy.md](04-deploy.md) says which file.
 
 A live key can be limited to IP ranges and to countries: by its owner on Account → API keys, or by

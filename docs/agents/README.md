@@ -1,9 +1,9 @@
 # The agent surface
 
 How an agent reaches this install and what holds once it has: one MCP server, three ways in, and
-the same rules on every call. This folder describes how it works today; the decision behind keys
-rather than OAuth is in [../06-agent-access.md](../06-agent-access.md), and what an agent client
-installs is in [`../../plugin/`](../../plugin/README.md).
+the same rules on every call. This folder describes how it works today; how keys and OAuth grants
+are handed out and narrowed is in [../06-agent-access.md](../06-agent-access.md), and what an agent
+client installs is in [`../../plugin/`](../../plugin/README.md).
 
 | Document               | What it holds                                                                 |
 | ---------------------- | ----------------------------------------------------------------------------- |
@@ -21,7 +21,7 @@ flowchart LR
     A2[routly call<br/>a shell or a script]
     A3[routly mcp<br/>stdio, on the box]
   end
-  A1 -- "POST /v1/mcp<br/>Bearer fsk_…" --> H[routes/mcp.ts]
+  A1 -- "POST /v1/mcp<br/>Bearer fsk_… or fsoa_…" --> H[routes/mcp.ts]
   A2 -- "POST /v1/mcp<br/>Bearer $ROUTLY_KEY" --> H
   A3 -- stdin / stdout --> F
   H --> F["createFleetMcpServer<br/>mcp/server.ts"]
@@ -50,6 +50,7 @@ through the CLI with the same input schema, the same refusals and the same audit
   back, and the transaction is rolled back.
 - **A destructive write is marked.** `destructiveHint` in its annotations; the CLI asks for
   `--force`.
-- **Everything is attributed.** Each call made with a key leaves an audit row naming the key and
-  the client that sent it.
+- **Everything is attributed.** A call that runs — and a read that is refused — leaves an audit row
+  naming the key or the connected app and the client that sent it. A write the guard refuses before
+  it runs leaves none; the API request log records the refusal.
 - **Nothing is reported home.** The server and the CLI send no telemetry.
