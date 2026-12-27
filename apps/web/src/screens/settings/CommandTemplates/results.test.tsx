@@ -7,6 +7,7 @@ import {
   type ReactTestRendererJSON,
 } from 'react-test-renderer';
 import { expect, it, vi } from 'vitest';
+import { Link } from '@/components/nav';
 
 const responses = new Map<string, CommandTemplateRuns>();
 const paths: string[] = [];
@@ -131,6 +132,7 @@ it('retains the known localized state beside a separate refusal and error', asyn
   expect(body(root)).toContain('An operator cannot use this command.');
   expect(body(root)).toContain('The device rejected this command.');
   expect(body(root)).not.toContain('Outcome pending');
+  expect(root.root.findByType(Link).props.to).toBe('/events?unit=failed-unit');
   act(() => {
     root.unmount();
   });

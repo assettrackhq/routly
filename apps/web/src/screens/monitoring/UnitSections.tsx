@@ -3,12 +3,13 @@
 // near the view are there.
 import { type RefObject, useCallback, useMemo, useRef } from 'react';
 import type { Sensor, Unit, UnitGroup } from '@/api';
+import type { MenuItem } from '@/components/ui/menu';
 import { ago } from '@/format';
 import { commaList, usePersisted } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 import { placesIn, useNear } from './near';
 import { SectionHead } from './SectionHead';
-import { sectionsOf } from './sections';
+import { NO_GROUP, sectionsOf } from './sections';
 import { UnitLine } from './UnitLine';
 import type { Lines } from './Worklist';
 
@@ -26,6 +27,7 @@ export function UnitSections({
   onPick,
   lines,
   scroller,
+  commands,
 }: {
   units: Unit[];
   groups?: UnitGroup[];
@@ -38,6 +40,7 @@ export function UnitSections({
   lines?: Lines;
   /** What the list scrolls in. */
   scroller: RefObject<HTMLElement | null>;
+  commands?: Record<string, MenuItem[]>;
 }) {
   const [folded, setFolded] = usePersisted('fs.list.folded', '', commaList);
   const list = useRef<HTMLDivElement>(null);
@@ -97,7 +100,13 @@ export function UnitSections({
             top = first + (open ? section.units.length * near.line : 0);
             return (
               <div key={section.id}>
-                <SectionHead section={section} open={open} disabled={finding} onToggle={toggle} />
+                <SectionHead
+                  section={section}
+                  open={open}
+                  disabled={finding}
+                  onToggle={toggle}
+                  commands={section.id === NO_GROUP ? undefined : commands?.[section.id]}
+                />
                 {open ? linesOf(section.units, first, section.name) : null}
               </div>
             );

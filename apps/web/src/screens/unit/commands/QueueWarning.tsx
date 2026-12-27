@@ -83,17 +83,26 @@ export function QueueWarning({
   queue,
   error,
   next,
+  displaced = [],
 }: {
   queue: UnitCommands | null;
   error: string | null;
   next: Pick<UnitCommand, 'name' | 'properties'>;
+  /** An exact server preview can include an in-flight switch, beyond the ordinary waiting list. */
+  displaced?: string[];
 }) {
   if (!queue) return <Problem error={error} />;
   const { replaced, dropped } = displacedBy(queue.waiting, next, queue.waitingLimit);
-  if (!replaced.length && !dropped.length) return null;
+  const ordinary = new Set([...replaced, ...dropped].map((one) => one.id));
+  const inFlight = new Set(displaced.filter((id) => !ordinary.has(id)));
+  const inflightRows = queue.commands.filter((one) => inFlight.has(one.id));
+  if (!replaced.length && !dropped.length && !inflightRows.length) return null;
   return (
     <Warning>
       {replaced.map((c) => (
+        <p key={c.id}>{m.commands_dialog_replaced(said(c))}</p>
+      ))}
+      {inflightRows.map((c) => (
         <p key={c.id}>{m.commands_dialog_replaced(said(c))}</p>
       ))}
       {dropped.length ? <p className="font-medium">{m.commands_dialog_full()}</p> : null}

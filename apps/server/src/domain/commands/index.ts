@@ -3,5 +3,7 @@ export * from './deliver.js';
 export * from './dispatch.js';
 export * from './history.js';
 export * from './queue.js';
+export * from './templatePreview.js';
+export * from './templateResults.js';
 export * from './templateRuns.js';
 export * from './templates.js';

@@ -1,6 +1,9 @@
 // A section's header in the unit list: its arrow, name and number of units fold it, and the open
 // tasks stand beside that button, not in it, in the column of the lines' own badges.
-import { ChevronRight } from '@/components/icons';
+import { ChevronRight, Send } from '@/components/icons';
+import { useGo } from '@/components/nav';
+import { Button } from '@/components/ui/button';
+import { type MenuItem, MoreMenu } from '@/components/ui/menu';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { OpenTasks } from './OpenTasks';
@@ -11,14 +14,17 @@ export function SectionHead({
   open,
   disabled,
   onToggle,
+  commands = [],
 }: {
   section: Section;
   open: boolean;
   /** While a search decides what is open. */
   disabled: boolean;
   onToggle: (id: string) => void;
+  commands?: MenuItem[];
 }) {
   const count = section.units.length;
+  const go = useGo();
   const tasks = m.monitoring_tip_open_tasks({ count: section.tasks });
   return (
     <div data-head className="flex min-h-row items-stretch bg-subtle pr-2 pointer-coarse:min-h-11">
@@ -48,15 +54,32 @@ export function SectionHead({
         </button>
       </h3>
       {section.tasks > 0 ? (
-        <span
-          role="img"
+        <Button
+          variant="ghost"
+          size="icon"
           aria-label={tasks}
           title={tasks}
-          className="flex shrink-0 items-center justify-center pointer-coarse:min-w-11"
+          className="pointer-coarse:min-w-11"
+          onClick={() => void go(`/events?groups=${encodeURIComponent(section.id)}`)}
         >
-          <OpenTasks count={section.tasks} />
-        </span>
+          <span role="img">
+            <OpenTasks count={section.tasks} />
+          </span>
+        </Button>
       ) : null}
+      <MoreMenu
+        items={commands}
+        label={m.monitoring_menu_group_commands({ name: section.name })}
+        trigger={
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={m.monitoring_menu_group_commands({ name: section.name })}
+            title={m.monitoring_menu_group_commands({ name: section.name })}
+            icon={<Send className="size-3.5" />}
+          />
+        }
+      />
     </div>
   );
 }

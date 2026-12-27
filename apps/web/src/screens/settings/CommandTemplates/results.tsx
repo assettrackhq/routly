@@ -1,6 +1,7 @@
 import type { CommandTemplateRun, CommandTemplateRuns } from '@routly/contract';
 import { useEffect, useRef, useState } from 'react';
 import { useLoad } from '@/api';
+import { Link } from '@/components/nav';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -46,9 +47,18 @@ export function CommandResults({ templateId }: { templateId?: string }) {
 export function RunResults({
   run,
   initiallyOpen = false,
+  failedFirst = false,
+  settled,
 }: {
   run: CommandTemplateRun;
   initiallyOpen?: boolean;
+  failedFirst?: boolean;
+  /** Successful terminal write answers that an older result read may not undo. */
+  settled?: {
+    commandId: string;
+    state: NonNullable<CommandTemplateRun['targets'][number]['state']>;
+    error: string | null;
+  }[];
 }) {
   const [open, setOpen] = useState(initiallyOpen);
   const [page, setPage] = useState(1);
@@ -57,10 +67,31 @@ export function RunResults({
       ? `/commands/templates/results?runId=${encodeURIComponent(run.id)}&page=${page}&pageSize=${PAGE_SIZE}`
       : null,
   );
-  const updated =
+  const read =
     data?.runs.find((one) => one.id === run.id) ?? (page === 1 ? run : { ...run, targets: [] });
-  const queued = updated.targets.filter((one) => one.compatible && one.refusal === null).length;
-  const refused = updated.targets.filter((one) => one.refusal !== null).length;
+  const confirmed = new Map((settled ?? []).map((one) => [one.commandId, one]));
+  const previous = useRef(settled);
+  useEffect(() => {
+    if (previous.current === settled) return;
+    previous.current = settled;
+    reload();
+  }, [reload, settled]);
+  const updated = {
+    ...read,
+    targets: read.targets.map((one) => {
+      const after = one.commandId ? confirmed.get(one.commandId) : undefined;
+      return after ? { ...one, state: after.state, error: after.error } : one;
+    }),
+  };
+  const targets = failedFirst
+    ? [...updated.targets].sort((a, b) => {
+        const failed = (one: CommandTemplateRun['targets'][number]) =>
+          !one.compatible || one.refusal || ['failed', 'expired'].includes(one.state ?? '') ? 0 : 1;
+        return failed(a) - failed(b) || a.unitName.localeCompare(b.unitName);
+      })
+    : updated.targets;
+  const queued = targets.filter((one) => one.compatible && one.refusal === null).length;
+  const refused = targets.filter((one) => one.refusal !== null).length;
   const pageSize = useRef(PAGE_SIZE);
   if (data) pageSize.current = Math.max(data.pageSize, 1);
   const pages = Math.ceil((data?.total ?? run.unitIds.length) / pageSize.current);
@@ -100,7 +131,7 @@ export function RunResults({
           <Problem error={error} />
           {loading && updated.targets.length === 0 ? <Skeletons n={2} /> : null}
           <ul className="grid gap-2">
-            {updated.targets.map((target) => (
+            {targets.map((target) => (
               <li key={target.unitId} className="border-l-2 border-muted pl-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span>{target.unitName}</span>
@@ -132,6 +163,15 @@ export function RunResults({
                 ) : null}
                 {!target.commandId && !target.refusal ? (
                   <p className="text-label">{m.settings_command_term_waiting()}</p>
+                ) : null}
+                {target.commandId ? (
+                  <Link
+                    to={`/events?unit=${target.unitId}`}
+                    onClick={(event) => event.stopPropagation()}
+                    className="text-accent"
+                  >
+                    {m.common_term_tasks()}
+                  </Link>
                 ) : null}
               </li>
             ))}

@@ -30,6 +30,7 @@
   "monitoring_menu_edit_chips": "Edit chips",
   "monitoring_menu_group_list": "Group the list",
   "monitoring_menu_unit_groups": "Unit groups",
+  "monitoring_menu_group_commands": "Commands for {name}",
   "monitoring_receipt_layout_deleted": "Layout deleted",
   "monitoring_receipt_layout_saved": "Layout saved",
   "monitoring_receipt_task_created": "Task created",

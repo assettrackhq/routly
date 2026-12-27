@@ -8,6 +8,7 @@ import { Search, VehicleFront } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { EmptyState, FailedState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { SearchField } from '@/components/ui/field';
+import type { MenuItem } from '@/components/ui/menu';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { ScrollArea } from '@/components/ui/scroll';
@@ -40,6 +41,7 @@ export function Worklist({
   lines,
   above,
   className,
+  commands,
 }: {
   units: Unit[] | null;
   /** Why the units could not be loaded; the pane offers a retry instead of skeleton rows. */
@@ -63,6 +65,7 @@ export function Worklist({
   /** Over the list and under the search, out of what scrolls: the editor of the badges. */
   above?: ReactNode;
   className?: string;
+  commands?: Record<string, MenuItem[]>;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [finding, setFinding] = useState(false);
@@ -148,6 +151,7 @@ export function Worklist({
               onPick={onPick}
               lines={lines}
               scroller={scroller}
+              commands={commands}
             />
           )}
         </ScrollArea>

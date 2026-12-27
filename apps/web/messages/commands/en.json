@@ -9,8 +9,78 @@
   "commands_term_output_set": "Switch output",
   "commands_term_custom": "Raw command",
   "commands_badge_queued": "Queued",
+  "commands_badge_delivery_now": "Receives it now",
+  "commands_badge_delivery_queued": "Queued until the device can take it",
   "commands_badge_pending": "Outcome pending",
   "commands_badge_sending": "Sending",
+  "commands_dialog_group_choose": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Choose a target in {group}",
+        "countPlural=*": "Choose targets in {group}"
+      }
+    }
+  ],
+  "commands_dialog_group_targets": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{name}: one target",
+        "countPlural=*": "{name}: {count} targets"
+      }
+    }
+  ],
+  "commands_dialog_group_write": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Send to one unit",
+        "countPlural=*": "Send to {count} units"
+      }
+    }
+  ],
+  "commands_dialog_group_selection": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "One compatible unit selected",
+        "countPlural=*": "{count} compatible units selected"
+      }
+    }
+  ],
+  "commands_dialog_group_removals": "One queue per unit. Clear the commands this target's send would remove before confirming.",
+  "commands_empty_group_compatible": "No unit in this group can take the saved command.",
+  "commands_button_group_all": "Compatible units: {count}",
+  "commands_field_queue_removal_agreement": "Remove only these queued commands",
+  "commands_button_remove_group_queue": "Remove {count} queued",
+  "commands_dialog_remove_group_queue": "Remove {count} queued commands?",
+  "commands_dialog_remove_group_queue_body": "Only commands still queued by this run are removed. Commands already sent, answered, or failed are left alone.",
+  "commands_link_group_results": "Results, failed first",
   "commands_badge_delivered": "Delivered",
   "commands_badge_failed": "Failed",
   "commands_badge_expired": "Expired",

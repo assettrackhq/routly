@@ -100,14 +100,63 @@ export class QueueConflictError extends Error {
   }
 }
 
-function confirmedRemovals(open: UnitCommandRow[], body: UnitCommandSendBody): void {
+function confirmedRemovals(
+  open: UnitCommandRow[],
+  body: UnitCommandSendBody,
+  wholeQueue: boolean,
+): void {
   if (body.expectedRemovals === undefined) return;
+  // The original single-unit/unguarded group checks remain exactly as before. Only the guarded
+  // group preview also names an in-flight output switch which makeRoom replaces.
   const waiting = open.filter((row) => row.state === 'queued');
   const { replaced, dropped } = displacedBy(waiting, body, limits.commands.waiting);
-  const actual = [...replaced, ...dropped].map((row) => row.id).sort();
+  const actual = (
+    wholeQueue
+      ? awaitingRemovals(open, body).map((row) => row.id)
+      : [...replaced, ...dropped].map((row) => row.id)
+  ).sort();
   const expected = [...body.expectedRemovals].sort();
   if (actual.length !== expected.length || actual.some((id, index) => id !== expected[index]))
     throw new QueueConflictError();
+}
+
+/** A read-only preview names precisely what the same queue predicate would remove. */
+function awaitingRemovals(open: UnitCommandRow[], body: UnitCommandBody) {
+  return displacedBy(open, body, limits.commands.waiting).replaced.concat(
+    displacedBy(
+      open.filter((row) => row.state === 'queued'),
+      body,
+      limits.commands.waiting,
+    ).dropped,
+  );
+}
+
+export async function previewCommandRemovals(
+  vehicleId: string,
+  body: UnitCommandBody,
+  role?: Role,
+): Promise<UnitCommand[]> {
+  const open = await openCommands(vehicleId);
+  return (await withTemplates(awaitingRemovals(open, body))).map((row) => commandAnswer(row, role));
+}
+
+async function openCommands(vehicleId: string) {
+  return db
+    .select()
+    .from(unitCommand)
+    .where(
+      and(eq(unitCommand.vehicleId, vehicleId), inArray(unitCommand.state, ['queued', 'sent'])),
+    )
+    .orderBy(asc(unitCommand.createdAt), asc(unitCommand.id));
+}
+
+/** Under group locks, every stale confirmation is found before the first device can be called. */
+export async function confirmCommandRemovals(
+  vehicleId: string,
+  body: UnitCommandSendBody,
+  wholeQueue = false,
+) {
+  confirmedRemovals(await openCommands(vehicleId), body, wholeQueue);
 }
 
 export async function enqueueCommand(
@@ -116,6 +165,7 @@ export async function enqueueCommand(
   by: Sender | null,
   now?: Date,
   templateTargetId?: string,
+  wholeQueue = false,
 ): Promise<UnitCommand | null> {
   const found = (
     await db
@@ -129,16 +179,10 @@ export async function enqueueCommand(
   const made = await atomically(async () => {
     /// One sender at a time per unit, or two at once would both find the last free place.
     await lockKey(`commands:${vehicleId}`);
-    const open = await db
-      .select()
-      .from(unitCommand)
-      .where(
-        and(eq(unitCommand.vehicleId, vehicleId), inArray(unitCommand.state, ['queued', 'sent'])),
-      )
-      .orderBy(asc(unitCommand.createdAt), asc(unitCommand.id));
+    const open = await openCommands(vehicleId);
     const id = newId();
     if (!refused) {
-      confirmedRemovals(open, body);
+      confirmedRemovals(open, body, wholeQueue);
       await makeRoom(open, body, by, id);
     }
     /// Later than every open command, so the order of the rows is the order of the sends even

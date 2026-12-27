@@ -4,13 +4,12 @@ import {
   COMMAND_ACTION,
   COMMANDS_BY_PROTOCOL,
   type CommandName,
-  type CommandState,
   coversModel,
   type DeviceProtocol,
   type Role,
   type UnitCommandBody,
 } from '@routly/contract';
-import { count, desc, eq, inArray, or } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { can } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import type { Tx } from '../../db/client.js';
@@ -24,7 +23,9 @@ import {
   vehicle,
 } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { enqueueTemplateGroup } from './groupSubmit.js';
 import { enqueueCommand } from './queue.js';
+import { completeTemplateRun, templateRun } from './templateResults.js';
 import {
   type Actor,
   lockedTemplate,
@@ -34,23 +35,26 @@ import {
   templateBody,
 } from './templates.js';
 
-type Target = ({ kind: 'unit'; unitId: string } | { kind: 'group'; groupId: string }) & {
-  expectedRemovals?: string[];
+type TemplateUnit = { kind: 'unit'; unitId: string; expectedRemovals?: string[] };
+export type TemplateGroup = {
+  kind: 'group';
+  groupId: string;
+  targetUnitIds?: string[];
+  expectedRemovals?: Record<string, string[]>;
 };
+type Target = TemplateUnit | TemplateGroup;
 type Unit = {
   id: string;
   name: string;
   protocol: DeviceProtocol | null;
   expectedProtocol: DeviceProtocol | null;
   model: string;
+  connected: boolean;
 };
-type RunRow = typeof commandTemplateRun.$inferSelect;
-type TargetRow = typeof commandTemplateTarget.$inferSelect;
-
 const EITHER = new Intl.ListFormat('en', { type: 'disjunction' });
 
 export function compatibility(
-  unit: Unit,
+  unit: Omit<Unit, 'connected'>,
   command: UnitCommandBody['name'],
   protocol: DeviceProtocol,
   profiles: string[],
@@ -73,15 +77,23 @@ const unitColumns = {
   protocol: vehicle.protocol,
   expectedProtocol: vehicle.expectedProtocol,
   model: vehicle.model,
+  connected: vehicle.connected,
 };
-async function targetsOf(tx: Tx, target: Target): Promise<Unit[]> {
+export async function previewTargetsOf(tx: Tx, target: Target): Promise<Unit[]> {
   if (target.kind === 'unit')
     return tx.select(unitColumns).from(vehicle).where(eq(vehicle.id, target.unitId));
   return tx
     .select(unitColumns)
     .from(unitGroupMember)
     .innerJoin(vehicle, eq(vehicle.id, unitGroupMember.unitId))
-    .where(eq(unitGroupMember.groupId, target.groupId))
+    .where(
+      and(
+        eq(unitGroupMember.groupId, target.groupId),
+        target.kind === 'group' && target.targetUnitIds?.length
+          ? inArray(unitGroupMember.unitId, target.targetUnitIds)
+          : undefined,
+      ),
+    )
     .orderBy(vehicle.name, vehicle.id)
     .limit(limits.commandTemplateGroup + 1);
 }
@@ -92,7 +104,7 @@ export async function runTemplate(
   revision: number,
   actor: Actor & { role: Role },
 ) {
-  const prepared = await db.transaction(async (tx) => {
+  const prepare = async (tx: Tx) => {
     const template = await lockedTemplate(tx, templateId);
     if (!template) return { error: 'missing' as const };
     const action = COMMAND_ACTION[template.command as CommandName];
@@ -111,11 +123,28 @@ export async function runTemplate(
               .where(eq(unitGroup.id, target.groupId))
           )[0];
     if (missing) return { error: 'missing' as const };
-    const members = await targetsOf(tx, target);
+    const members = await previewTargetsOf(tx, target);
     if (members.length > limits.commandTemplateGroup)
       throw new TemplateTargetLimitError(
         `A command template submits at most ${limits.commandTemplateGroup} units at once. Choose a smaller group.`,
       );
+    if (target.kind === 'group' && target.targetUnitIds !== undefined) {
+      const chosen = new Set(target.targetUnitIds);
+      const group = await previewTargetsOf(tx, { kind: 'group', groupId: target.groupId });
+      if (
+        chosen.size === 0 ||
+        chosen.size !== target.targetUnitIds.length ||
+        chosen.size !== members.length ||
+        [...chosen].some((id) => !group.some((unit) => unit.id === id))
+      )
+        throw new TemplateConflictError('The chosen units changed. Read the group targets again.');
+      if (
+        target.expectedRemovals === undefined ||
+        members.length !== Object.keys(target.expectedRemovals).length ||
+        members.some((unit) => !Array.isArray(target.expectedRemovals?.[unit.id]))
+      )
+        throw new TemplateConflictError('Read the targets and their queues again.');
+    }
     const runId = newId();
     await tx.insert(commandTemplateRun).values({
       id: runId,
@@ -145,7 +174,29 @@ export async function runTemplate(
     });
     if (targets.length) await tx.insert(commandTemplateTarget).values(targets);
     return { data: { runId, template, body, targets } };
-  });
+  };
+  if (target.kind === 'group' && target.targetUnitIds !== undefined) {
+    return db.transaction(async (tx) => {
+      const prepared = await prepare(tx);
+      if ('error' in prepared) {
+        if (prepared.error === 'conflict')
+          throw new TemplateConflictError('this template was changed; read its new revision');
+        return null;
+      }
+      const { body, targets, template } = prepared.data;
+      await enqueueTemplateGroup({
+        targets,
+        template,
+        body,
+        removals: target.expectedRemovals!,
+        actor,
+      });
+      const audit = await completeTemplateRun(prepared.data.runId);
+      const run = await templateRun(prepared.data.runId);
+      return run && audit ? { run, audit, template, target } : null;
+    });
+  }
+  const prepared = await db.transaction(prepare);
   if ('error' in prepared) {
     if (prepared.error === 'conflict')
       throw new TemplateConflictError('this template was changed; read its new revision');
@@ -199,116 +250,4 @@ export async function runTemplate(
   const audit = await completeTemplateRun(prepared.data.runId);
   const run = await templateRun(prepared.data.runId);
   return run && audit ? { run, audit, template, target } : null;
-}
-
-/** Audit covers every submitted target; the HTTP answer and console remain deliberately paged. */
-async function completeTemplateRun(runId: string) {
-  return (
-    (await templateResults(undefined, 1, limits.commandTemplateGroup, runId, true)).runs[0] ?? null
-  );
-}
-
-export async function templateRun(runId: string) {
-  return (
-    (await templateResults(undefined, 1, limits.commandTemplateResults, runId)).runs[0] ?? null
-  );
-}
-
-export async function templateResults(
-  templateId: string | undefined,
-  page: number,
-  pageSize: number,
-  runId?: string,
-  wholeRun = false,
-) {
-  const filter = runId
-    ? eq(commandTemplateRun.id, runId)
-    : templateId
-      ? eq(commandTemplateRun.templateId, templateId)
-      : undefined;
-  const runs = await db
-    .select()
-    .from(commandTemplateRun)
-    .where(filter)
-    .orderBy(desc(commandTemplateRun.createdAt), commandTemplateRun.id)
-    .offset(runId ? 0 : (page - 1) * pageSize)
-    .limit(runId ? 1 : pageSize);
-  const runIds = runs.map((run) => run.id);
-  // A run page fetches its newest run's first target page only. Selecting one run pages its
-  // targets, so no group membership or outcome is forgotten beyond the pagination boundary.
-  const targetPage = runId && !wholeRun ? (page - 1) * pageSize : 0;
-  const targetLimit = wholeRun
-    ? (runs[0]?.unitIds.length ?? 0)
-    : runId
-      ? pageSize
-      : limits.commandTemplateResults;
-  const newest = runId ? runIds : runIds.slice(0, 1);
-  const [targets, [total]] = await Promise.all([
-    newest.length
-      ? db
-          .select({ target: commandTemplateTarget, command: unitCommand })
-          .from(commandTemplateTarget)
-          .leftJoin(
-            unitCommand,
-            or(
-              eq(unitCommand.id, commandTemplateTarget.commandId),
-              eq(unitCommand.templateTargetId, commandTemplateTarget.id),
-            ),
-          )
-          .where(inArray(commandTemplateTarget.runId, newest))
-          .orderBy(commandTemplateTarget.unitName, commandTemplateTarget.unitId)
-          .offset(targetPage)
-          .limit(targetLimit)
-      : [],
-    runId
-      ? db
-          .select({ n: count() })
-          .from(commandTemplateTarget)
-          .where(eq(commandTemplateTarget.runId, runId))
-      : db.select({ n: count() }).from(commandTemplateRun).where(filter),
-  ]);
-  const byRun = new Map<string, (typeof targets)[number][]>();
-  for (const row of targets) {
-    const list = byRun.get(row.target.runId) ?? [];
-    list.push(row);
-    byRun.set(row.target.runId, list);
-  }
-  return {
-    runs: runs.map((run) => runAnswer(run, byRun.get(run.id) ?? [])),
-    total: total?.n ?? 0,
-    page,
-    pageSize,
-  };
-}
-
-function runAnswer(
-  run: RunRow,
-  targets: { target: TargetRow; command: typeof unitCommand.$inferSelect | null }[],
-) {
-  return {
-    id: run.id,
-    templateId: run.templateId,
-    templateName: run.templateName,
-    profiles: run.profiles,
-    templateRevision: run.templateRevision,
-    groupId: run.groupId,
-    unitIds: run.unitIds,
-    actorId: run.actorId,
-    actorName: run.actorName,
-    command: run.command,
-    properties: run.properties,
-    protocol: run.protocol,
-    createdAt: run.createdAt.toISOString(),
-    targets: targets.map(({ target, command }) => ({
-      unitId: target.unitId,
-      unitName: target.unitName,
-      protocol: target.protocol as DeviceProtocol | null,
-      compatible: target.compatible,
-      commandId: target.commandId ?? command?.id ?? null,
-      state: (command?.state ?? null) as CommandState | null,
-      reply: command?.reply ?? null,
-      error: command?.error ?? null,
-      refusal: target.refusal,
-    })),
-  };
 }

@@ -1,7 +1,14 @@
 // The screen the console opens on: the fleet on a map, with at most two panes floating over it.
 // Map or table, the same filters and the same selection, all of it kept in the URL so a view is a link.
 
+import {
+  COMMAND_ACTION,
+  type CommandTemplate,
+  type CommandTemplates,
+  templateFits,
+} from '@routly/contract';
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { can } from '@/access';
 import type { Me, Media, SensorSeries, TrackPoint, Unit, Units, Zones } from '@/api';
 import { useLoad } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
@@ -9,16 +16,18 @@ import { useEventClock } from '@/components/domain/event';
 import { FleetMap, type Mark } from '@/components/domain/maps';
 import { useRecordings } from '@/components/domain/recording';
 import { setPicked, toggled, usePicked, withPick } from '@/components/domain/timeline';
-import { Beacon, History, MapIcon, Radio } from '@/components/icons';
+import { Beacon, History, MapIcon, Radio, Send } from '@/components/icons';
 import { PageHeader, Sheet } from '@/components/layout/Page';
 import { Dot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import type { MenuItem } from '@/components/ui/menu';
 import { Problem } from '@/components/ui/notice';
 import { Segmented } from '@/components/ui/tabs';
 import { hasCamera } from '@/domain/camera';
 import { useDay } from '@/domain/period';
 import { forgetReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
+import { GroupSaved } from './monitoring/actions/GroupSaved';
 import { useCardChips } from './monitoring/chips';
 import { useCovered } from './monitoring/covered';
 import { DockPane, useDock } from './monitoring/dock';
@@ -57,12 +66,46 @@ export function Monitoring({ me }: { me: Me }) {
     reload: reloadUnits,
   } = useLoad<Units>('/vehicles', POLL_MS.near, 'units');
   const zones = useLoad<Zones>('/zones').data?.zones;
+  const templates = useLoad<CommandTemplates>(
+    can(me, 'unit.control') || can(me, 'unit.output') || can(me, 'unit.configure')
+      ? '/commands/templates'
+      : null,
+  ).data;
+  const [groupCommand, setGroupCommand] = useState<{
+    template: CommandTemplate;
+    groupId: string;
+  } | null>(null);
   const units = data?.vehicles ?? null;
 
   const list = useGrouping(units, address.groupId);
   const { shown } = list;
   const title = list.picked?.name ?? m.common_term_units();
   const [badging, setBadging] = useState(false);
+  const commandMenus = Object.fromEntries(
+    list.groups.map((group) => [
+      group.id,
+      (templates?.templates ?? [])
+        .filter((template) => can(me, COMMAND_ACTION[template.command]))
+        .flatMap((template) => {
+          const compatible = (units ?? []).filter(
+            (unit) => group.unitIds.includes(unit.id) && templateFits(unit, template),
+          ).length;
+          return compatible
+            ? [
+                {
+                  key: template.id,
+                  icon: <Send className="size-4" />,
+                  label: template.name,
+                  value: `${compatible} of ${group.unitIds.length}`,
+                  onSelect: () => {
+                    setGroupCommand({ template, groupId: group.id });
+                  },
+                },
+              ]
+            : [];
+        }) satisfies MenuItem[],
+    ]),
+  );
   const menu = (listed: Unit[]) => (
     <ListMenu
       units={listed}
@@ -230,6 +273,7 @@ export function Monitoring({ me }: { me: Me }) {
                     onRetry={reloadUnits}
                     chosen={unitId}
                     onPick={select}
+                    commands={commandMenus}
                   />
                 )}
               </DockPane>
@@ -259,6 +303,13 @@ export function Monitoring({ me }: { me: Me }) {
             </div>
           </>
         )}
+        {groupCommand ? (
+          <GroupSaved
+            template={groupCommand.template}
+            groupId={groupCommand.groupId}
+            onClose={() => setGroupCommand(null)}
+          />
+        ) : null}
       </Sheet>
     </div>
   );

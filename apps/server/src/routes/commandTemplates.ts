@@ -13,6 +13,8 @@ import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import {
   listTemplates,
+  previewTemplateGroup,
+  QueueConflictError,
   readTemplate,
   removeTemplate,
   runTemplate,
@@ -25,6 +27,7 @@ import {
   templateRun,
   updateTemplate,
 } from '../domain/commands/index.js';
+import { atomically } from '../domain/core/index.js';
 import { audited, bodyOf, may, pageOf, senderOf, signedIn, type Vars } from './kit.js';
 
 export const commandTemplates = new Hono<Vars>();
@@ -145,49 +148,71 @@ commandTemplates.delete('/templates/:id', may('commands.template.write'), async 
   }
 });
 
+commandTemplates.post('/templates/:id/group-preview', may('unit.control'), async (c) => {
+  const groupId = (await bodyOf<{ groupId?: unknown }>(c)).groupId;
+  if (typeof groupId !== 'string' || !groupId) return c.json({ error: 'groupId is required' }, 400);
+  try {
+    const preview = await previewTemplateGroup(c.req.param('id'), groupId, senderOf(c));
+    return preview ? c.json(preview) : c.json({ error: 'no such template or group' }, 404);
+  } catch (error) {
+    if (error instanceof TemplateTargetLimitError) return c.json({ error: error.message }, 413);
+    if (error instanceof TemplatePermissionError) return c.json({ error: error.message }, 403);
+    throw error;
+  }
+});
+
 commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
   const parsed = commandTemplateRunBody.safeParse(await bodyOf<object>(c));
   if (!parsed.success)
     return c.json({ error: parsed.error.issues[0]?.message ?? 'invalid body' }, 400);
   try {
-    const submitted = await runTemplate(
-      c.req.param('id'),
-      parsed.data,
-      parsed.data.revision,
-      senderOf(c),
-    );
-    if (!submitted) return c.json({ error: 'no such unit or group' }, 404);
-    const { run, audit, template } = submitted;
-    await audited(c, 'commands.template.run', run.id, {
-      templateId: template.id,
-      templateName: template.name,
-      revision: template.revision,
-      command: template.command,
-      protocol: template.protocol,
-      properties: template.properties,
-      profiles: template.profiles,
-      target:
-        parsed.data.kind === 'unit'
-          ? { unitId: parsed.data.unitId }
-          : { groupId: parsed.data.groupId },
-      targets: audit.targets.map(
-        ({ unitId, unitName, protocol, compatible, refusal, commandId, state }) => ({
-          unitId,
-          unitName,
-          protocol,
-          compatible,
-          refusal,
-          commandId,
-          state,
-        }),
-      ),
-      unitIds: run.unitIds,
-    });
-    return c.json(run, 201);
+    // A guarded group is one submission: its targets, queue displacements and immutable run end
+    // together if any confirmation is stale. Only that new path takes the outer transaction;
+    // the legacy unit and unguarded group calls keep their original delivery and error semantics.
+    const submit = async () => {
+      const submitted = await runTemplate(
+        c.req.param('id'),
+        parsed.data,
+        parsed.data.revision,
+        senderOf(c),
+      );
+      if (!submitted) return null;
+      const { run, audit, template } = submitted;
+      await audited(c, 'commands.template.run', run.id, {
+        templateId: template.id,
+        templateName: template.name,
+        revision: template.revision,
+        command: template.command,
+        protocol: template.protocol,
+        properties: template.properties,
+        profiles: template.profiles,
+        target:
+          parsed.data.kind === 'unit'
+            ? { unitId: parsed.data.unitId }
+            : { groupId: parsed.data.groupId },
+        targets: audit.targets.map(
+          ({ unitId, unitName, protocol, compatible, refusal, commandId, state }) => ({
+            unitId,
+            unitName,
+            protocol,
+            compatible,
+            refusal,
+            commandId,
+            state,
+          }),
+        ),
+        unitIds: run.unitIds,
+      });
+      return run;
+    };
+    const guarded = parsed.data.kind === 'group' && parsed.data.expectedRemovals !== undefined;
+    const run = await (guarded ? atomically(submit) : submit());
+    return run ? c.json(run, 201) : c.json({ error: 'no such unit or group' }, 404);
   } catch (error) {
     if (error instanceof TemplateTargetLimitError) return c.json({ error: error.message }, 413);
     if (error instanceof TemplateConflictError) return c.json({ error: error.message }, 409);
     if (error instanceof TemplatePermissionError) return c.json({ error: error.message }, 403);
+    if (error instanceof QueueConflictError) return c.json({ error: error.message }, 409);
     throw error;
   }
 });
