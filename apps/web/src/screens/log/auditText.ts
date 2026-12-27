@@ -1,6 +1,3 @@
-// The audit log stores what the server needed to record: an action key, an id and a JSON string.
-// These turn a row into words a reader of the page can follow.
-
 import type { AuditEntry } from '@/api';
 import type { Tone } from '@/components/ui/tone';
 import { m } from '@/paraglide/messages.js';
@@ -9,6 +6,7 @@ import { type Names, placeHref, placeLabel, templateHref, unnamed } from './audi
 import type { AuditRow } from './auditRuns';
 
 const ACTIONS: Record<string, string> = {
+  'assistant.ask': m.settings_text_audit_assistant_question(),
   'auth.sign-in': m.settings_text_audit_auth_sign_in(),
   'auth.sign-out': m.settings_text_audit_auth_sign_out(),
   'card.open': m.settings_text_audit_card_open(),
@@ -166,7 +164,6 @@ const sentence = (text: string) => {
   return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase();
 };
 
-/// An agent's read is `agent.<tool>`: one family, named by the tool the agent called.
 const AGENT = 'agent.';
 
 export function actionLabel(action: string): string {

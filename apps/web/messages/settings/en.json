@@ -2,6 +2,7 @@
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "settings_panel_assistant": "Routly Answers",
   "settings_field_assistant_enabled": "Let people ask questions with ChatGPT",
+  "settings_text_audit_assistant_question": "Consented fleet question requested",
   "settings_text_assistant": "Off by default. Each person separately confirms sending their question and permitted, read-only fleet results to OpenAI. The connection is supplied separately; enabling this does not connect an account. No footage is sent and no write is made.",
   "settings_command_tip": "Saved typed commands. A group run stores its members and reports every refusal separately.",
   "settings_command_empty": "No command templates yet.",
