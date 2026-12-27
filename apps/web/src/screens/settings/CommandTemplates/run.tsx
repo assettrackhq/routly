@@ -9,6 +9,7 @@ import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
 import { QueueWarning, removalsNamed, useQueue } from '@/screens/unit/commands/QueueWarning';
+import { fitsUnit } from '@/screens/unit/commands/templates';
 
 export function RunTemplate({
   template,
@@ -29,27 +30,29 @@ export function RunTemplate({
   const [targetRevision] = useState(revision);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { queue, error: queueError, refresh } = useQueue(kind === 'unit' ? unitId || null : null);
-  const next = { name: template.command, properties: template.properties ?? {} };
   const members = units?.vehicles ?? [];
   const choices = groups?.groups ?? [];
   const value = kind === 'unit' ? unitId : groupId;
+  const unit = kind === 'unit' ? members.find((one) => one.id === unitId) : undefined;
+  const warned = unit && fitsUnit(unit, template) ? unit : undefined;
+  const { queue, error: queueError, refresh } = useQueue(warned ? warned.id : null);
+  const next = { name: template.command, properties: template.properties ?? {} };
   const go = async () => {
-    if (kind === 'unit' && !queue) return;
+    if (warned && !queue) return;
     setBusy(true);
     setError(null);
     try {
       const run = await api.post<CommandTemplateRun>(`/commands/templates/${template.id}/run`, {
         revision: targetRevision,
         ...(kind === 'unit'
-          ? { kind, unitId, expectedRemovals: removalsNamed(queue!, next) }
+          ? { kind, unitId, expectedRemovals: queue ? removalsNamed(queue, next) : [] }
           : { kind, groupId }),
       });
       say(m.settings_command_receipt_run());
       onRun(run);
       onClose();
     } catch (e) {
-      if (kind === 'unit') refresh();
+      if (warned) refresh();
       setError(e instanceof ApiError ? e.message : m.settings_command_error_run());
     } finally {
       setBusy(false);
@@ -68,7 +71,7 @@ export function RunTemplate({
           </Button>
           <Button
             variant="primary"
-            disabled={!value || busy || (kind === 'unit' && !queue)}
+            disabled={!value || busy || (warned !== undefined && queue === null)}
             onClick={go}
             aria-label={m.settings_command_button_run()}
             title={m.settings_command_button_run()}
@@ -80,9 +83,6 @@ export function RunTemplate({
     >
       <div className="grid gap-3">
         <Problem error={unitError || groupError || error} />
-        {kind === 'unit' && value ? (
-          <QueueWarning queue={queue} error={queueError} next={next} />
-        ) : null}
         <Row label={m.settings_command_select_target()}>
           <Select value={kind} onChange={(e) => setKind(e.currentTarget.value as 'unit' | 'group')}>
             <option value="unit">{m.settings_command_select_unit()}</option>
@@ -115,6 +115,7 @@ export function RunTemplate({
                 ))}
           </Select>
         </Row>
+        {warned ? <QueueWarning queue={queue} error={queueError} next={next} /> : null}
       </div>
     </Modal>
   );

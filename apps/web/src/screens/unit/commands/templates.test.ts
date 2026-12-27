@@ -2,7 +2,7 @@ import type { CommandTemplate } from '@routly/contract';
 import { describe, expect, it } from 'vitest';
 import type { Unit } from '@/api';
 import { me } from '@/mock/fixtures/people';
-import { templateRefusal } from './templates';
+import { fitsUnit, maySendTemplate } from './templates';
 
 const saved = (command: CommandTemplate['command'], protocol: CommandTemplate['protocol']) =>
   ({
@@ -17,36 +17,41 @@ const unit = { protocol: 'teltonika', expectedProtocol: null, model: 'FMB tracke
 
 describe('unit command template eligibility', () => {
   it('allows a compatible owner-owned command', () => {
-    expect(templateRefusal(me, unit, saved('output.set', 'teltonika'))).toBeNull();
+    expect(maySendTemplate(me, unit, saved('output.set', 'teltonika'))).toBe(true);
   });
 
   it('still refuses an output command to an operator and every command to a viewer', () => {
     expect(
-      templateRefusal({ ...me, role: 'operator' }, unit, saved('output.set', 'teltonika')),
-    ).toBe('Your role cannot submit this command.');
-    expect(templateRefusal({ ...me, role: 'viewer' }, unit, saved('reboot', 'teltonika'))).toBe(
-      'Your role cannot submit this command.',
+      maySendTemplate({ ...me, role: 'operator' }, unit, saved('output.set', 'teltonika')),
+    ).toBe(false);
+    expect(maySendTemplate({ ...me, role: 'viewer' }, unit, saved('reboot', 'teltonika'))).toBe(
+      false,
     );
   });
 
-  it('explains a protocol revision without hiding the saved template', () => {
-    expect(templateRefusal(me, { ...unit, protocol: 'jt808' }, saved('reboot', 'teltonika'))).toBe(
-      'This template belongs to another device protocol.',
+  it('refuses a protocol revision without hiding the saved template', () => {
+    expect(maySendTemplate(me, { ...unit, protocol: 'jt808' }, saved('reboot', 'teltonika'))).toBe(
+      false,
     );
-    expect(templateRefusal(me, { ...unit, protocol: null }, saved('reboot', 'teltonika'))).toBe(
-      'This template belongs to another device protocol.',
+    expect(maySendTemplate(me, { ...unit, protocol: null }, saved('reboot', 'teltonika'))).toBe(
+      false,
     );
   });
 
-  it('explains a model revision without hiding the saved template', () => {
+  it('refuses a model revision without hiding the saved template', () => {
     expect(
-      templateRefusal(me, { ...unit, model: 'Other tracker' }, saved('reboot', 'teltonika')),
-    ).toBe('This template does not cover this device model.');
+      maySendTemplate(me, { ...unit, model: 'Other tracker' }, saved('reboot', 'teltonika')),
+    ).toBe(false);
     expect(
-      templateRefusal(me, { ...unit, model: 'fmb TRACKER' }, saved('reboot', 'teltonika')),
-    ).toBeNull();
-    expect(templateRefusal(me, { ...unit, model: '' }, saved('reboot', 'teltonika'))).toBe(
-      'This template does not cover this device model.',
-    );
+      maySendTemplate(me, { ...unit, model: 'fmb TRACKER' }, saved('reboot', 'teltonika')),
+    ).toBe(true);
+    expect(maySendTemplate(me, { ...unit, model: '' }, saved('reboot', 'teltonika'))).toBe(false);
+  });
+
+  it('reads the expected protocol when none was chosen and matches only the covered model', () => {
+    const chosen = saved('reboot', 'teltonika');
+    expect(fitsUnit({ ...unit, protocol: null, expectedProtocol: 'teltonika' }, chosen)).toBe(true);
+    expect(fitsUnit({ ...unit, model: 'Other tracker' }, chosen)).toBe(false);
+    expect(fitsUnit({ ...unit, protocol: 'jt808' }, chosen)).toBe(false);
   });
 });
