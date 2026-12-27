@@ -191,6 +191,12 @@ users.delete('/:id', may('users.write'), async (c) => {
       lastUsedAt: key.lastUsedAt,
       personRemoved: id,
     });
+  for (const grant of done.grants)
+    await audited(c, 'oauth.revoke', grant.id, {
+      app: grant.clientName,
+      clientId: grant.clientId,
+      personRemoved: id,
+    });
   for (const alertId of await forgetPerson(id))
     await audited(c, 'alerts.replace', alertId, { personRemoved: id });
   return c.json({ ok: true });

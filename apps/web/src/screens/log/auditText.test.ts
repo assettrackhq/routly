@@ -131,6 +131,8 @@ it('names a connection by the app rather than its client URL or grant id', () =>
   expect(targetLabel(row('oauth.allow', 'g1', { ...app, access: 'read' }), names)).toBe(
     'Example Chat',
   );
+  expect(actionLabel('oauth.revoke')).toBe('Chat app disconnected');
+  expect(targetLabel(row('oauth.revoke', 'g1', app), names)).toBe('Example Chat');
 });
 
 it('shows a disconnected app, its owner and the important change it represents', () => {

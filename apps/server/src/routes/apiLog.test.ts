@@ -142,7 +142,7 @@ describe('a live key', () => {
       id: grantId,
       userId: OWNER.id,
       clientId: 'https://chat.example.com/client.json',
-      clientName: 'Example Chat',
+      clientName: 'Example\u0007 Chat\u200e',
       resource: 'https://localhost:5181/v1/mcp',
       access: 'read',
     });

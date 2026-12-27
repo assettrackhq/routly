@@ -24,7 +24,7 @@ const INVISIBLE = '\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff';
 const INVISIBLE_ANY = `[${INVISIBLE}]*`;
 const PREFIX = `(f${INVISIBLE_ANY}s${INVISIBLE_ANY}(?:k|o${INVISIBLE_ANY}[arc]))`;
 const BODY = `(?:(?:${INVISIBLE_ANY})[A-Za-z0-9_-]){9,}${INVISIBLE_ANY}`;
-const SECRET_IN_TEXT = new RegExp(`${PREFIX}${INVISIBLE_ANY}_${INVISIBLE_ANY}${BODY}`, 'g');
+const SECRET_IN_TEXT = new RegExp(`${PREFIX}${INVISIBLE_ANY}_${BODY}`, 'g');
 const ONLY_INVISIBLE = new RegExp(`[${INVISIBLE}]`, 'g');
 
 export const redact = (text: string) =>
@@ -32,6 +32,9 @@ export const redact = (text: string) =>
     SECRET_IN_TEXT,
     (_match, prefix: string) => `${prefix.replace(ONLY_INVISIBLE, '')}_…`,
   );
+
+/** A name or label shown on a screen: characters no screen can show are dropped, a credential hidden. */
+export const displayText = (raw: string): string => redact(raw.replace(/[\p{Cc}\p{Cf}]/gu, ''));
 
 /** The same pass over a whole value: strings, keys, arrays, however deep, dates left as they are. */
 export function scrub<T>(value: T): T {

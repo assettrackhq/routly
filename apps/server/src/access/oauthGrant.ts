@@ -52,6 +52,15 @@ export async function createGrant(
   });
 }
 
+/** Ends every live grant a person holds and returns them. On the ambient `db`, so a caller's
+ *  transaction takes it in: the person's removal deletes their row, which cascades to the grants. */
+export const revokeGrantsOf = async (userId: string): Promise<OAuthGrant[]> =>
+  await db
+    .update(oauthGrant)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(oauthGrant.userId, userId), isNull(oauthGrant.revokedAt)))
+    .returning(columns(oauthGrant));
+
 /**
  * Ends a grant so every code and token behind it stops at once. Null when there is no such grant in
  * the caller's organisation, or when `owner` is given and the grant is not theirs; `revoked` is

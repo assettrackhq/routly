@@ -62,6 +62,18 @@ it('takes a credential split inside its prefix or around its underscore out too'
   expect(redact('key fsk\u200b_abcdefgh revoked')).toBe('key fsk\u200b_abcdefgh revoked');
 });
 
+it('handles a long run of invisible characters in linear time', () => {
+  /// Two adjacent runs of invisibles once backtracked quadratically: a report name of `fsk_` plus
+  /// tens of thousands of invisibles is reachable through a refused tool call, and every error
+  /// goes through `redact`.
+  const run = '\u200b'.repeat(32_000);
+  const started = Date.now();
+  expect(redact(`fsk_${run}12345678`)).toBe(`fsk_${run}12345678`);
+  expect(redact(`fsk_${run}123456789`)).toBe('fsk_…');
+  expect(redact(`fs\u200bk_${run}123456789`)).toBe('fsk_…');
+  expect(Date.now() - started).toBeLessThan(500);
+});
+
 it('takes a key out of a whole answer, however deep it is buried', () => {
   const at = new Date(1_700_000_000_000);
   const scrubbed = scrub({

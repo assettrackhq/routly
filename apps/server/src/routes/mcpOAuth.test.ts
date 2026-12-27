@@ -9,7 +9,8 @@ import { expect, it } from 'vitest';
 
 const { deps } = await import('../ports/index.js');
 const { db } = await import('../db/client.js');
-const { audit, oauthClient, toolCall, user } = await import('../db/schema.js');
+const { ORG, audit, oauthClient, oauthGrant, toolCall, user } = await import('../db/schema.js');
+const { restoreOrganization } = await import('../domain/settings/index.js');
 const { hashPassword } = await import('../auth/password.js');
 const { pkceChallenge, resolveOAuthAccess } = await import('../access/oauthToken.js');
 const { revokeGrant } = await import('../access/oauthGrant.js');
@@ -346,6 +347,148 @@ it('refuses an unknown or ended token with a 401 challenge naming the metadata',
   expect(ended.status).toBe(401);
   expect(ended.headers.get('www-authenticate')).toContain('error="invalid_token"');
   expect(await ended.json()).toMatchObject({
+    error: expect.stringContaining('connection was ended'),
+  });
+});
+
+const postForm = (path: string, fields: Record<string, string>) =>
+  app.request(path, {
+    method: 'POST',
+    headers: { ...LOCAL, 'content-type': TOKEN_FORM },
+    body: new URLSearchParams(fields).toString(),
+  });
+
+it('walks one connection from consent through MCP reads, a refused write, refresh, and revocation', async () => {
+  const me = await signedIn('owner');
+  const query = new URLSearchParams({
+    response_type: 'code',
+    client_id: CLIENT_ID,
+    redirect_uri: REDIRECT,
+    scope: 'read offline_access',
+    state: 'walk-1',
+    code_challenge: CHALLENGE,
+    code_challenge_method: 'S256',
+    resource: RESOURCE,
+  });
+  const asked = await app.request(`/v1/oauth/request?${query}`, {
+    headers: { ...LOCAL, cookie: me.cookie },
+  });
+  expect(asked.status).toBe(200);
+  const { pending } = (await asked.json()) as { pending: string };
+  const decided = await app.request('/v1/oauth/consent', {
+    method: 'POST',
+    headers: { ...LOCAL, 'content-type': 'application/json', cookie: me.cookie },
+    body: JSON.stringify({ pending, decision: 'allow', access: 'read' }),
+  });
+  expect(decided.status).toBe(200);
+  const { redirect } = (await decided.json()) as { redirect: string };
+  const code = new URL(redirect).searchParams.get('code') ?? '';
+  const exchanged = await postForm('/v1/oauth/token', {
+    grant_type: 'authorization_code',
+    client_id: CLIENT_ID,
+    code,
+    redirect_uri: REDIRECT,
+    code_verifier: VERIFIER,
+    resource: RESOURCE,
+  });
+  expect(exchanged.status).toBe(200);
+  const pair = (await exchanged.json()) as TokenPair;
+
+  const read = await call(pair.access_token, 'list_alerts');
+  expect(read.status).toBe(200);
+  expect(((await read.json()) as Json).result?.isError).toBeFalsy();
+
+  const write = await call(pair.access_token, 'update_settings', { fleetName: 'OAuth Fleet' });
+  expect(write.status).toBe(403);
+  expect(write.headers.get('www-authenticate')).toContain('error="insufficient_scope"');
+  expect(((await write.json()) as Json).result?.structuredContent).toMatchObject({
+    code: 'insufficient_scope',
+  });
+
+  const refreshed = await postForm('/v1/oauth/token', {
+    grant_type: 'refresh_token',
+    client_id: CLIENT_ID,
+    refresh_token: pair.refresh_token,
+    resource: RESOURCE,
+  });
+  expect(refreshed.status).toBe(200);
+  const next = (await refreshed.json()) as TokenPair;
+  expect(next.access_token).not.toBe(pair.access_token);
+  const again = await call(next.access_token, 'list_alerts');
+  expect(again.status).toBe(200);
+  expect(((await again.json()) as Json).result?.isError).toBeFalsy();
+
+  const revoked = await postForm('/v1/oauth/revoke', {
+    token: next.refresh_token,
+    client_id: CLIENT_ID,
+  });
+  expect(revoked.status).toBe(200);
+  expect(await revoked.json()).toEqual({ ok: true });
+  for (const token of [pair.access_token, next.access_token]) {
+    const ended = await call(token, 'list_alerts');
+    expect(ended.status).toBe(401);
+    const header = ended.headers.get('www-authenticate') ?? '';
+    expect(header).toContain('error="invalid_token"');
+    expect(await ended.json()).toMatchObject({
+      error: expect.stringContaining('connection was ended'),
+    });
+  }
+});
+
+it('ends a removed person’s connection and audits it under the app', async () => {
+  const admin = await signedIn('owner');
+  const member = await signedIn('viewer');
+  const pair = await connectApp(member, 'read');
+  const opened = await resolveOAuthAccess(pair.access_token);
+  const grantId = opened && 'resolved' in opened ? opened.resolved.grant.id : '';
+
+  const removed = await app.request(`/v1/users/${member.id}`, {
+    method: 'DELETE',
+    headers: { ...LOCAL, cookie: admin.cookie },
+  });
+  expect(removed.status).toBe(200);
+  expect(await db.select().from(oauthGrant).where(eq(oauthGrant.userId, member.id))).toEqual([]);
+  const ended = await call(pair.access_token, 'list_alerts');
+  expect(ended.status).toBe(401);
+  expect(ended.headers.get('www-authenticate')).toContain('error="invalid_token"');
+
+  const rows = await db.select().from(audit).where(eq(audit.action, 'oauth.revoke'));
+  const deed = rows.find((row) => row.target === grantId);
+  expect(deed).toMatchObject({ actorId: admin.id, target: grantId });
+  expect(deed?.detail).toMatchObject({
+    app: 'Example Chat',
+    clientId: CLIENT_ID,
+    personRemoved: member.id,
+  });
+});
+
+it('ends every connection when the organization is deleted, and a restore does not revive it', async () => {
+  const owner = await signedIn('owner');
+  const pair = await connectApp(owner, 'read');
+  const opened = await resolveOAuthAccess(pair.access_token);
+  const grantId = opened && 'resolved' in opened ? opened.resolved.grant.id : '';
+  expect((await call(pair.access_token, 'list_alerts')).status).toBe(200);
+
+  const deleted = await app.request('/v1/settings/organization', {
+    method: 'DELETE',
+    headers: { ...LOCAL, 'content-type': 'application/json', cookie: owner.cookie },
+    body: JSON.stringify({ name: 'Routly Core' }),
+  });
+  expect(deleted.status).toBe(200);
+  expect(await deleted.json()).toEqual({ ok: true });
+  expect((await call(pair.access_token, 'list_alerts')).status).toBe(401);
+  const [grant] = await db.select().from(oauthGrant).where(eq(oauthGrant.id, grantId));
+  expect(grant?.revokedAt).toBeInstanceOf(Date);
+  const rows = await db.select().from(audit).where(eq(audit.action, 'oauth.revoke'));
+  const deed = rows.find((row) => row.target === grantId);
+  expect(deed).toMatchObject({ actorId: owner.id, target: grantId });
+  expect(deed?.detail).toMatchObject({ app: 'Example Chat', organizationDeleted: true });
+
+  expect(await restoreOrganization(ORG)).toEqual({ name: expect.any(String) });
+  const revived = await call(pair.access_token, 'list_alerts');
+  expect(revived.status).toBe(401);
+  expect(revived.headers.get('www-authenticate')).toContain('error="invalid_token"');
+  expect(await revived.json()).toMatchObject({
     error: expect.stringContaining('connection was ended'),
   });
 });

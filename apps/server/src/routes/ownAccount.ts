@@ -39,6 +39,13 @@ ownAccount.delete('/me', signedIn, async (c) => {
           personRemoved: me.id,
           self: true,
         });
+      for (const grant of removed.grants)
+        await audited(c, 'oauth.revoke', grant.id, {
+          app: grant.clientName,
+          clientId: grant.clientId,
+          personRemoved: me.id,
+          self: true,
+        });
       for (const alertId of await forgetPerson(me.id))
         await audited(c, 'alerts.replace', alertId, { personRemoved: me.id });
       deleteCookie(c, COOKIE, { path: '/' });
