@@ -38,6 +38,9 @@ it('offers guarded fleet reads, not writes or private or media tools', async () 
   expect(names).not.toContain('get_settings');
   expect(names).not.toContain('show_player');
   expect(names).not.toContain('media_resources');
+  expect(names).not.toContain('get_event');
+  expect(names).not.toContain('list_events');
+  expect(names).not.toContain('get_trip_thread');
   const denied = await session.call('send_command', {});
   expect(JSON.stringify(denied)).toContain('Tool send_command not found');
 });

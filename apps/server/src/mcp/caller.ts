@@ -225,6 +225,10 @@ const NOT_FOR_PROVIDER = new Set([
   'get_settings',
   'show_player',
   'media_resources',
+  // Event and thread reads carry media identifiers or addresses and people's comments.
+  'get_event',
+  'list_events',
+  'get_trip_thread',
   'read_device_log',
 ]);
 export function assistantAllowed(
