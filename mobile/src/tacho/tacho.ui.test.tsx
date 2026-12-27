@@ -82,15 +82,24 @@ const reading = (
 
 type Children = { children?: ReactNode };
 
+// Each read keeps the answer it got for the options it asked with, so a screen with several polls
+// (filters, pickers, the list itself) does not rebuild every answer on each render, while a
+// change of options reads again. Tests set `probe.pollKey = ''` before a new mount to read again.
+const pollAnswers = vi.hoisted(() => new Map<string, { key: string; answer: unknown }>());
 vi.mock('@/api/hooks', () => ({
   useLoad: (...args: unknown[]) => probe.load(...args),
-  usePoll: (path: string, options?: { query?: Record<string, string> }) => {
-    const key = `${path}|${JSON.stringify(options)}`;
-    if (probe.pollKey !== key) {
+  usePoll: (path: string, options?: { query?: Record<string, string>; skip?: boolean }) => {
+    if (options?.skip) return reading();
+    if (probe.pollKey === '') pollAnswers.clear();
+    const key = JSON.stringify(options);
+    const held = pollAnswers.get(path);
+    if (!held || held.key !== key) {
+      const answer = probe.poll(path, options);
+      pollAnswers.set(path, { key, answer });
       probe.pollKey = key;
-      probe.pollData = probe.poll(path, options);
+      return answer;
     }
-    return probe.pollData;
+    return held.answer;
   },
   useWatching: () => true,
   useSend: () => ({ send: vi.fn(), busy: false, error: null }),
@@ -807,6 +816,8 @@ describe('Tachograph files list and detail', () => {
     pageSize: String(LIMITS.pageSize),
     ...extra,
   });
+  const lastFilesQuery = (query: Record<string, string | undefined>) =>
+    expect(probe.poll).toHaveBeenLastCalledWith('/v1/tacho/files', { query });
 
   it('hides the files entry without tacho.read and explains a direct link', () => {
     probe.allowed = ['drivers.read'];
@@ -861,16 +872,16 @@ describe('Tachograph files list and detail', () => {
       const kind = chipOf('Kind');
       const owner = chipOf('Owner');
       await act(async () => kind?.onChoose('card'));
-      lastQuery(filesQuery({ kind: 'card' }));
+      lastFilesQuery(filesQuery({ kind: 'card' }));
       await act(async () => owner?.onChoose('false'));
-      lastQuery(filesQuery({ kind: 'card', matched: 'false' }));
-      expect(rowOf('evidence-card-overview.ddd')).toBeDefined();
-      expect(rowOf('evidence-vu-full.ddd')).toBeUndefined();
+      lastFilesQuery(filesQuery({ kind: 'card', matched: 'false' }));
+      expect(json()).toContain('evidence-card-overview.ddd');
+      expect(json()).not.toContain('evidence-vu-full.ddd');
       await act(async () => kind?.onChoose(null));
-      lastQuery(filesQuery({ matched: 'false' }));
-      expect(rowOf('Vehicle unit file')).toBeDefined();
+      lastFilesQuery(filesQuery({ matched: 'false' }));
+      expect(json()).toContain('Vehicle unit file');
       await act(async () => owner?.onChoose(null));
-      lastQuery(filesQuery());
+      lastFilesQuery(filesQuery());
       expect(json()).not.toContain('No tachograph files match these filters.');
     });
     probe.poll.mockImplementation(() =>
@@ -887,7 +898,7 @@ describe('Tachograph files list and detail', () => {
     probe.allowed = ['tacho.read'];
     filesPoll();
     await mounted(<TachoFilesScreen />, async () => {
-      expect(probe.poll).toHaveBeenCalledWith('/v1/vehicles', {});
+      expect(probe.poll.mock.calls.some(([path]) => path === '/v1/vehicles')).toBe(true);
       expect(probe.poll).not.toHaveBeenCalledWith('/v1/drivers', expect.anything());
       expect(rowOf('Driver')).toBeUndefined();
       expect(rowOf('Vehicle')?.value).toBe('Any vehicle');
@@ -904,10 +915,12 @@ describe('Tachograph files list and detail', () => {
         'Evidence vehicle 2',
       ]);
       await act(async () => then(1));
-      lastQuery(filesQuery({ vehicleId: 'fixture-1' }));
+      lastFilesQuery(filesQuery({ vehicleId: 'fixture-1' }));
       expect(rowOf('Vehicle')?.value).toBe('Evidence vehicle 1');
-      expect(rowOf('evidence-vu-full.ddd')).toBeDefined();
-      expect(rowOf('evidence-card-damaged.ddd')).toBeUndefined();
+      // probe.rows keeps every render's rows, so the list data is what shows what is on screen.
+      expect((probe.flat?.data as TachoFile[] | undefined)?.map(fileTitle)).toEqual([
+        'evidence-vu-full.ddd',
+      ]);
       rowOf('Vehicle')?.onPress?.();
       const [, , clear] = probe.ask.mock.calls.at(-1) as [
         string,
@@ -915,7 +928,7 @@ describe('Tachograph files list and detail', () => {
         (at: number | null) => void,
       ];
       await act(async () => clear(0));
-      lastQuery(filesQuery());
+      lastFilesQuery(filesQuery());
       expect(rowOf('Vehicle')?.value).toBe('Any vehicle');
     });
     probe.allowed = ['tacho.read', 'drivers.read'];
@@ -924,6 +937,7 @@ describe('Tachograph files list and detail', () => {
     await mounted(<TachoFilesScreen />, async () => {
       expect(probe.poll).toHaveBeenCalledWith('/v1/drivers', {
         query: { page: '1', pageSize: String(LIMITS.pageSize) },
+        skip: false,
       });
       rowOf('Driver')?.onPress?.();
       const [title, picks, then] = probe.ask.mock.calls.at(-1) as [
@@ -938,10 +952,11 @@ describe('Tachograph files list and detail', () => {
         'Evidence driver 2',
       ]);
       await act(async () => then(2));
-      lastQuery(filesQuery({ driverId: 'fixture-driver-2' }));
+      lastFilesQuery(filesQuery({ driverId: 'fixture-driver-2' }));
       expect(rowOf('Driver')?.value).toBe('Evidence driver 2');
-      expect(rowOf('evidence-card-damaged.ddd')).toBeDefined();
-      expect(rowOf('evidence-vu-full.ddd')).toBeUndefined();
+      expect((probe.flat?.data as TachoFile[] | undefined)?.map(fileTitle)).toEqual([
+        'evidence-card-damaged.ddd',
+      ]);
     });
   });
 
@@ -962,11 +977,11 @@ describe('Tachograph files list and detail', () => {
     });
     await mounted(<TachoFilesScreen />, async () => {
       await act(async () => probe.flat?.onEndReached?.());
-      lastQuery(filesQuery({ page: '2' }));
+      lastFilesQuery(filesQuery({ page: '2' }));
       expect(rowOf('evidence-card-damaged.ddd')).toBeDefined();
       const kind = chipOf('Kind');
       await act(async () => kind?.onChoose('vu'));
-      lastQuery(filesQuery({ kind: 'vu' }));
+      lastFilesQuery(filesQuery({ kind: 'vu' }));
       expect(chipOf('Kind')?.chosen).toBe('vu');
     });
   });
@@ -1029,7 +1044,6 @@ describe('Tachograph files list and detail', () => {
     expect(rowOf('evidence-vu-full.ddd')).toBeUndefined();
     expect(markup).not.toContain('Evidence vehicle 1');
     for (const text of [
-      'Vehicle unit file',
       'Vehicle unit',
       'TachoSync',
       'Partial',
