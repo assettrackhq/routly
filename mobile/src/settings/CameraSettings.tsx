@@ -1,5 +1,5 @@
 // Camera preferences are one write: the ordered channel list and how many channels the unit has.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Switch } from 'react-native';
 import { useSend } from '@/api/hooks';
 import type { Channel, Unit } from '@/api/schema';
@@ -9,7 +9,7 @@ import { since } from '@/lib/format';
 import { useTheme } from '@/theme';
 import { ask, Button, Group, Inset, ListRow, Refusal, RowField } from '@/ui';
 import { CAMERA_COUNTS, CameraCountPicker } from './CameraCountPicker';
-import { cameraDraft, chooseCamera, editCamera, saveCamera } from './cameraDraft';
+import { cameraDraft, chooseCamera, editCamera, mergeCameraDraft, saveCamera } from './cameraDraft';
 
 export function CameraHealth({ unit }: { unit: Unit }) {
   const status = CAMERA_STATUS[unit.cameraHealth.status];
@@ -47,6 +47,13 @@ export function CameraSettings({
   const { count, channels } = draft;
   const [answeredChannels, setAnsweredChannels] = useState<Channel[] | null>(null);
   const [pickingCount, setPickingCount] = useState(false);
+  const seen = useRef(unit);
+  useEffect(() => {
+    if (unit === seen.current) return;
+    const previous = seen.current;
+    seen.current = unit;
+    setDraft((held) => mergeCameraDraft(previous, held, unit));
+  }, [unit]);
   // The PATCH answers no derived cameraHealth; its channel names still explain the retained health.
   const shown: Unit = { ...unit, channels: answeredChannels ?? unit.channels };
 

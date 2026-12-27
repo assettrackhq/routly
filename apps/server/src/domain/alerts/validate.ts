@@ -33,7 +33,7 @@ import { CHANNELS_MAX, isChannelNumber, scopeIds } from '../fleet/index.js';
 import { sensorsOf } from '../sensors/index.js';
 import { hasAlertDriverScope } from './drivers.js';
 
-export type Refusal = { error: string; forbidden?: boolean };
+export type Refusal = { error: string; forbidden?: boolean; outside?: boolean };
 
 export type Draft = Omit<
   AlertRow,

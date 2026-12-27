@@ -1,6 +1,39 @@
 ---
-# Hosted simulator flow with the explicitly named unit-management fixture. This is not physical
-# device acceptance. The collector sees only sanitized requests, never pasted CSV or request bodies.
+# Local simulator flow with the explicitly named unit-management fixture. This is not physical
+# device or hosted-CI acceptance. The collector sees only sanitized requests, never CSV or bodies.
+# With the app already built with these fixture values and on a booted simulator,
+# run the commands from the repository root. EXPO_PUBLIC_* are build-time inlines;
+# exporting them here documents those values rather than reconfiguring the installed app.
+# Set SIMULATOR to a booted simulator's UDID. Maestro, Xcode and the simulator runtime must be
+# available; these commands do not install or configure them.
+#
+# export EXPO_PUBLIC_MOBILE_FIXTURE=unit-management
+# export EXPO_PUBLIC_ROUTLY_URL=http://routly-fixture.invalid
+#
+# Runtime evidence configuration:
+# export MOBILE_EVIDENCE_MODE=unit-management
+# evidence="$(mktemp -d)"
+# mkdir -p "$evidence/takeScreenshot"
+# node mobile/ci/fixtures.mjs "$evidence/expected.json"
+# export IOS_EVIDENCE_DIR="$evidence"
+# export MOBILE_EVIDENCE_EXPECTED="$evidence/expected.json"
+# export MOBILE_EVIDENCE_JOURNAL="$evidence/requests.ndjson"
+# xcodebuild -version > "$evidence/runtime.txt"
+# sw_vers >> "$evidence/runtime.txt"
+# node mobile/ci/evidence-server.mjs > "$evidence/collector.log" 2>&1 & collector=$!
+# trap 'kill "$collector" 2>/dev/null || true' EXIT
+# maestro test --udid "$SIMULATOR" --test-output-dir "$evidence/takeScreenshot" \
+#   --format junit --output "$evidence/results.xml" mobile/ci/unit-management.yaml
+# xcrun simctl io "$SIMULATOR" screenshot "$evidence/final-screen.png"
+# node -v >> "$evidence/runtime.txt"
+# npm -v >> "$evidence/runtime.txt"
+# curl --fail --silent --show-error --request POST http://127.0.0.1:8090/finish
+# wait "$collector"
+# node mobile/ci/assert-evidence.mjs
+# node mobile/ci/prove-evidence-failures.mjs
+#
+# The validator requires a clean checkout; its negative probes reject a missing required request
+# and a blank fixture screenshot. No hosted simulator result is implied by this local recipe.
 appId: app.routly.mobile
 ---
 - launchApp:

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureUnit } from '@/api/navigation.fixture';
 import type { VehicleRow } from '@/api/schema';
-import { cameraPatch, chooseCamera, editCamera, saveCamera } from './cameraDraft';
+import { cameraPatch, chooseCamera, editCamera, mergeCameraDraft, saveCamera } from './cameraDraft';
 
 const draft = () => ({
   count: 3,
@@ -49,6 +49,20 @@ describe('camera draft updates', () => {
       expect(original).toEqual({ count: null, channels: [] });
     },
   );
+
+  it('keeps a chosen count and its generated channels when another unit field is saved', () => {
+    const before = { count: null, channels: [] };
+    const chosen = chooseCamera(before, 2);
+    const fresh = { cameraChannels: 3, channels: draft().channels };
+    expect(mergeCameraDraft({ cameraChannels: null, channels: [] }, chosen, fresh)).toEqual(chosen);
+  });
+
+  it('keeps re-entered channel edits instead of replacing them with a later read', () => {
+    const held = editCamera(draft(), 0, { name: 'Draft road' });
+    expect(
+      mergeCameraDraft({ cameraChannels: 3, channels: draft().channels }, held, answer),
+    ).toEqual({ count: 2, channels: held.channels });
+  });
 });
 
 describe('camera save answer', () => {

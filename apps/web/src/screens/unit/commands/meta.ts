@@ -51,6 +51,12 @@ export function kindOf(c: Pick<UnitCommand, 'name' | 'properties'>): string {
 export const nameOf = (c: Pick<UnitCommand, 'name' | 'template'>): string =>
   c.template?.name ?? COMMAND_LABEL[c.name]();
 
+/** A template edited between two sends keeps its name, so the values tell its commands apart. */
+export function fullNameOf(c: Pick<UnitCommand, 'name' | 'template' | 'properties'>): string {
+  const values = carried(c);
+  return values ? m.commands_text_kind({ kind: nameOf(c), values }) : nameOf(c);
+}
+
 /** The one line a history row says about what the command carried. */
 export function carried(c: Pick<UnitCommand, 'name' | 'properties'>): string {
   const p = c.properties;

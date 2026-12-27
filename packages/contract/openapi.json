@@ -43,6 +43,27 @@
         }
       }
     },
+    "/.well-known/openai-apps-challenge": {
+      "get": {
+        "summary": "OpenAI's domain verification token. Public, empty by default, never cached.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "the configured OpenAI verification token as text/plain; 404 while there is none"
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/.well-known/oauth-protected-resource": {
       "get": {
         "summary": "What a client finds before it has a key.",
@@ -192,6 +213,150 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/IngestBatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/oauth/grants": {
+      "get": {
+        "summary": "The signed-in person's live connected apps.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthGrants"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/oauth/grants/all": {
+      "get": {
+        "summary": "Every person's live connected apps, each naming the person who approved it.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthGrants"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-routly-action": "keys.write"
+      }
+    },
+    "/v1/oauth/grants/{id}": {
+      "delete": {
+        "summary": "Disconnect an app. Its owner may end it; whoever may manage keys may end anyone’s. Every token behind the grant stops at once.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -474,6 +639,102 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/OAuthConsentDecision"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/oauth/token": {
+      "post": {
+        "summary": "Exchange an authorization code, or rotate a refresh token, for an access token and a fresh refresh token. Form-encoded, as RFC 6749 defines it; the grant is never widened.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthTokens"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthTokenError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthTokenRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/oauth/revoke": {
+      "post": {
+        "summary": "End the grant behind an access or refresh token (RFC 7009). A token this install does not know, or one another app holds, still answers 200: the endpoint says nothing about tokens.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthTokenError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthRevokeRequest"
               }
             }
           }
@@ -3786,7 +4047,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "McpInfo to a signed-in person, a JSON-RPC answer to a key"
+            "description": "McpInfo to a signed-in person, a JSON-RPC answer to a key or a connected app"
           },
           "400": {
             "description": "A refusal.",
@@ -3830,12 +4091,96 @@
           "400": {
             "description": "JSON-RPC 2.0"
           },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jsonrpc": {
+                          "type": "string",
+                          "const": "2.0"
+                        },
+                        "id": {},
+                        "result": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "number"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["code", "message"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["jsonrpc"],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "403": {
             "description": "A refusal.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "jsonrpc": {
+                          "type": "string",
+                          "const": "2.0"
+                        },
+                        "id": {},
+                        "result": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        "error": {
+                          "type": "object",
+                          "properties": {
+                            "code": {
+                              "type": "number"
+                            },
+                            "message": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["code", "message"],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": ["jsonrpc"],
+                      "additionalProperties": false
+                    }
+                  ]
                 }
               }
             }
@@ -3851,6 +4196,26 @@
         "responses": {
           "200": {
             "description": "JSON-RPC 2.0"
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
             "description": "A refusal.",
@@ -25051,6 +25416,78 @@
         "required": ["pending", "redirect", "app", "fleet", "choices"],
         "additionalProperties": false
       },
+      "OAuthGrantInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "clientName": {
+            "type": "string"
+          },
+          "clientDomain": {
+            "type": "string",
+            "description": "The host of the app’s Client ID Metadata Document URL."
+          },
+          "person": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "name"],
+            "additionalProperties": false
+          },
+          "access": {
+            "type": "string",
+            "enum": ["read", "write"]
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "lastUsedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "clientName",
+          "clientDomain",
+          "person",
+          "access",
+          "createdAt",
+          "lastUsedAt"
+        ],
+        "additionalProperties": false
+      },
+      "OAuthGrants": {
+        "type": "object",
+        "properties": {
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OAuthGrantInfo"
+            }
+          }
+        },
+        "required": ["grants"],
+        "additionalProperties": false
+      },
       "OAuthRedirect": {
         "type": "object",
         "properties": {
@@ -25059,6 +25496,114 @@
           }
         },
         "required": ["redirect"],
+        "additionalProperties": false
+      },
+      "OAuthRevokeRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The access or refresh token to end the grant behind."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The app’s Client ID Metadata Document URL."
+          },
+          "token_type_hint": {
+            "description": "A hint this install honours only to order a search it does across both kinds.",
+            "type": "string",
+            "enum": ["access_token", "refresh_token"]
+          }
+        },
+        "required": ["token", "client_id"],
+        "additionalProperties": false
+      },
+      "OAuthTokenError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "enum": [
+              "invalid_request",
+              "invalid_client",
+              "invalid_grant",
+              "unsupported_grant_type",
+              "invalid_scope"
+            ],
+            "description": "One of: invalid_request, invalid_client, invalid_grant, unsupported_grant_type, invalid_scope."
+          },
+          "error_description": {
+            "type": "string"
+          }
+        },
+        "required": ["error"],
+        "additionalProperties": false
+      },
+      "OAuthTokenRequest": {
+        "type": "object",
+        "properties": {
+          "grant_type": {
+            "type": "string",
+            "enum": ["authorization_code", "refresh_token"],
+            "description": "The only two grants this install supports."
+          },
+          "client_id": {
+            "type": "string",
+            "description": "The app’s Client ID Metadata Document URL."
+          },
+          "code": {
+            "description": "authorization_code: the code the redirect carried.",
+            "type": "string"
+          },
+          "redirect_uri": {
+            "description": "authorization_code: exactly the redirect URI the code was sent to.",
+            "type": "string"
+          },
+          "code_verifier": {
+            "description": "authorization_code: the PKCE verifier the challenge was made from.",
+            "type": "string"
+          },
+          "refresh_token": {
+            "description": "refresh_token: a refresh token from an earlier exchange, rotated on use.",
+            "type": "string"
+          },
+          "resource": {
+            "type": "string",
+            "description": "The resource the grant is for: this install’s `/v1/mcp`, exactly as the authorization request named it."
+          },
+          "scope": {
+            "description": "Space-separated; never widens what the person approved at consent.",
+            "type": "string"
+          }
+        },
+        "required": ["grant_type", "client_id", "resource"],
+        "additionalProperties": false
+      },
+      "OAuthTokens": {
+        "type": "object",
+        "properties": {
+          "access_token": {
+            "type": "string"
+          },
+          "token_type": {
+            "type": "string",
+            "const": "Bearer"
+          },
+          "expires_in": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Seconds the access token opens `/v1/mcp` for."
+          },
+          "refresh_token": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string",
+            "description": "Space-separated scopes granted: `read`, `write` (which includes `read`), and `offline_access`."
+          }
+        },
+        "required": ["access_token", "token_type", "expires_in", "refresh_token", "scope"],
         "additionalProperties": false
       },
       "Ok": {
@@ -28692,6 +29237,12 @@
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
           },
+          "openAiChallenge": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^[\\x21-\\x7e]*$",
+            "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
+          },
           "camera": {
             "$ref": "#/components/schemas/CameraPorts"
           },
@@ -28722,6 +29273,7 @@
           "timezoneSet",
           "retentionDays",
           "sharing",
+          "openAiChallenge",
           "camera",
           "mail",
           "eventTypes",
@@ -28750,6 +29302,12 @@
           },
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
+          },
+          "openAiChallenge": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^[\\x21-\\x7e]*$",
+            "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
           }
         },
         "additionalProperties": false
@@ -29419,6 +29977,12 @@
           },
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
+          },
+          "openAiChallenge": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^[\\x21-\\x7e]*$",
+            "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
           }
         },
         "required": [
@@ -29427,7 +29991,8 @@
           "timezone",
           "timezoneSet",
           "retentionDays",
-          "sharing"
+          "sharing",
+          "openAiChallenge"
         ],
         "additionalProperties": false
       },

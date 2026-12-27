@@ -8,6 +8,7 @@ import {
   readSettings,
   settingsForAgents,
 } from '../../domain/settings/index.js';
+import { isAgent } from '../caller.js';
 import { pick, READ, SHAPES, type ToolShape } from '../shapes.js';
 import { ok, page, window } from '../wire.js';
 import { schemas } from './schemas.js';
@@ -68,7 +69,7 @@ export const SETTINGS_READS: Record<string, ToolShape> = {
     run: async (input, caller) => {
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
       const all = (await listSavedReports())
-        .filter((row) => !caller.key || !hasDriverScope(row.spec))
+        .filter((row) => !isAgent(caller) || !hasDriverScope(row.spec))
         .map((row) => ({
           id: row.id,
           name: row.name,

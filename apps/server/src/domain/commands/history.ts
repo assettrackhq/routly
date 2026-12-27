@@ -9,6 +9,7 @@ import {
   commandTemplateTarget,
   unitCommand,
 } from '../../db/schema.js';
+import { scrub } from '../../infra/redact.js';
 
 type AuditRow = { action: string; target: string | null; detail: unknown };
 type Detail = Record<string, unknown>;
@@ -86,7 +87,8 @@ export async function resolveCommandHistory<T extends AuditRow>(rows: T[]): Prom
     mine.map((row, i): [AuditRow, T] => {
       const template = named[i];
       const command = commandOf(row);
-      const sent: CommandAudit = {
+      // Names, errors and refusals come from the command tables, which keep what was typed.
+      const sent: CommandAudit = scrub({
         template: template
           ? { id: live.has(template.id) ? template.id : null, name: template.name }
           : null,
@@ -104,7 +106,7 @@ export async function resolveCommandHistory<T extends AuditRow>(rows: T[]): Prom
                   },
                 ]
               : [],
-      };
+      });
       // The run's own snapshot of its targets says the same as of the moment it was sent.
       const { targets: _, ...detail } = (row.detail ?? {}) as Detail;
       return [row, { ...row, detail: { ...detail, sent } }];

@@ -2,6 +2,7 @@
 // endpoint is. Three screens in Settings, and nothing they share but the role that opens them.
 import { z } from 'zod';
 import { role } from './access.js';
+import { OPENAI_CHALLENGE_MOST } from './plain/oauth.js';
 import { answer, apiError, bytes, isoDate, okAnswer } from './primitives.js';
 import type { Route } from './route.js';
 
@@ -20,6 +21,11 @@ export const storedSettings = answer({
   timezoneSet: z.boolean().describe('False while the organization has never picked a zone.'),
   retentionDays: z.number().int(),
   sharing: sharingRules,
+  openAiChallenge: z
+    .string()
+    .max(OPENAI_CHALLENGE_MOST)
+    .regex(/^[\x21-\x7e]*$/)
+    .describe("OpenAI's public domain verification token, or empty to keep the endpoint off."),
 }).meta({ id: 'StoredSettings' });
 export type StoredSettings = z.infer<typeof storedSettings>;
 
@@ -51,6 +57,16 @@ export const settings = answer({
   unitsLeft: z.number().int().nonnegative().describe('Units that must be deleted first'),
 }).meta({ id: 'Settings' });
 export type Settings = z.infer<typeof settings>;
+
+/// A JSON-RPC 2.0 reply the MCP transport answers with: the body a 401 or a 403 keeps when the
+/// refusal came from a tool call (no credential, or a read-only app writing) rather than the HTTP
+/// guard, which refuses in `{ error }`.
+const jsonRpcReply = z.object({
+  jsonrpc: z.literal('2.0'),
+  id: z.unknown().optional(),
+  result: z.record(z.string(), z.unknown()).optional(),
+  error: z.object({ code: z.number(), message: z.string() }).optional(),
+});
 
 /// Only what the call carries is written, and the camera block cannot be written at all. Whether a
 /// zone is set follows from writing one.
@@ -171,7 +187,7 @@ export const SETTINGS_ROUTES: Route[] = [
     summary: 'A person reads the endpoint card here; a key speaks JSON-RPC to the same address.',
     action: null,
     kind: 'opaque',
-    serves: 'McpInfo to a signed-in person, a JSON-RPC answer to a key',
+    serves: 'McpInfo to a signed-in person, a JSON-RPC answer to a key or a connected app',
     answers: { 200: bytes, 400: apiError, 401: apiError, 403: apiError },
   },
   {
@@ -181,7 +197,13 @@ export const SETTINGS_ROUTES: Route[] = [
     action: null,
     kind: 'opaque',
     serves: 'JSON-RPC 2.0',
-    answers: { 200: bytes, 400: bytes, 403: apiError, 413: bytes },
+    answers: {
+      200: bytes,
+      400: bytes,
+      401: z.union([apiError, jsonRpcReply]),
+      403: z.union([apiError, jsonRpcReply]),
+      413: bytes,
+    },
   },
   {
     method: 'delete',
@@ -190,6 +212,6 @@ export const SETTINGS_ROUTES: Route[] = [
     action: null,
     kind: 'opaque',
     serves: 'JSON-RPC 2.0',
-    answers: { 200: bytes, 403: apiError },
+    answers: { 200: bytes, 400: apiError, 401: apiError, 403: apiError },
   },
 ];

@@ -1,3 +1,4 @@
+export * from './authoring';
 export * from './fleet';
 export * from './frame';
 export * from './place';

@@ -248,9 +248,6 @@ export function runnable(spec: ReportTemplate): ReportTemplate {
   return { ...spec, filter: filter?.length ? filter : undefined };
 }
 
-export const groupingLabel = (spec: ReportTemplate, fields: SpecField[]) =>
-  groupingsOf(fields).find((g) => g.key === groupingOf(spec))?.label ?? groupingOf(spec);
-
 /** How a column's values run, so its sort reads as oldest first or A to Z rather than ascending. */
 export function orderingOf(
   spec: ReportTemplate,

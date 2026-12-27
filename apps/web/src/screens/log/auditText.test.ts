@@ -10,9 +10,11 @@ import { exportAudit } from './auditExport';
 import { type Names, placeHref, placeLabel, templateHref } from './auditPlaces';
 import {
   actionLabel,
+  actionTone,
   detailOf,
   entryLabel,
   KNOWN_ACTIONS,
+  parseDetail,
   targetHref,
   targetLabel,
 } from './auditText';
@@ -512,4 +514,16 @@ it('names a connection by the app rather than its client URL or grant id', () =>
   expect(targetLabel(row('oauth.allow', 'grant1', { ...app, access: 'read' }), names)).toBe(
     'Example Chat',
   );
+  expect(actionTone('oauth.allow')).toBe('warning');
+});
+
+it('shows a disconnected app, its owner and the important change it represents', () => {
+  const app = { app: 'Example Chat', person: 'Olga Owner', access: 'write' };
+  expect(actionLabel('oauth.revoke')).toBe('Chat app disconnected');
+  expect(actionTone('oauth.revoke')).toBe('warning');
+  expect(targetLabel(row('oauth.revoke', 'grant1', app), names)).toBe('Example Chat');
+  expect(parseDetail(row('oauth.revoke', 'grant1', app).detail)).toContainEqual([
+    'Person',
+    'Olga Owner',
+  ]);
 });

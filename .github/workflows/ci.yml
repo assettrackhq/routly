@@ -74,6 +74,10 @@ jobs:
         uses: ./.github/actions/node
       - if: steps.scope.outputs.node == 'true'
         run: pnpm check
+      - if: steps.scope.outputs.node == 'true'
+        run: |
+          pnpm --filter @routly/contract openapi
+          git diff --exit-code -- packages/contract
       # Reads this file and the scope action, and runs the action over changes of every kind.
       - if: steps.scope.outputs.node == 'true'
         run: pnpm test:ci
@@ -140,7 +144,9 @@ jobs:
       - if: steps.scope.outputs.tests == 'true'
         uses: ./.github/actions/node
       - if: steps.scope.outputs.tests == 'true'
-        run: pnpm --filter @routly/server test --shard=${{ matrix.shard }}/4 --maxWorkers=4
+        run: |
+          pnpm --filter @routly/server test --shard=${{ matrix.shard }}/4 --maxWorkers=4 --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/server.json"
+          node scripts/postgres-tests.mjs "$RUNNER_TEMP/server.json"
 
   # The commits this push, pull request or merge group adds, against the rules in AGENTS.md
   # ("Commits"). The commit-msg hook holds the same rules locally, but a commit made with
@@ -186,9 +192,14 @@ jobs:
         run: node scripts/commit-msg.mjs --range "$BEFORE..$AFTER"
 
   # The console against a real server on a demo fleet, in a real browser: e2e/*.e2e.ts in apps/web.
-  # One stand serves every test at once; only the headless shell is installed, cached by version.
-  # The stand serves the console's production build, so no other job builds it.
-  e2e:
+  # The console uses a seeded server. Screens use only the demo build and a frozen clock.
+  playwright:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [console, screens]
+    env:
+      E2E_SUITE: ${{ matrix.suite }}
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -211,7 +222,7 @@ jobs:
       # The runner's image already holds the libraries Chrome needs, so no --with-deps and no apt.
       - if: steps.scope.outputs.console == 'true'
         run: pnpm --filter @routly/web exec playwright install --only-shell chromium
-      - if: steps.scope.outputs.console == 'true'
+      - if: steps.scope.outputs.console == 'true' && matrix.suite == 'console'
         name: Scheduled report visual evidence
         run: pnpm --filter @routly/web e2e:report-schedule
       # Preserve the proofs before the ordinary Playwright run clears parent test-results.
@@ -223,11 +234,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - if: steps.scope.outputs.console == 'true'
-        run: pnpm --filter @routly/web e2e
+        run: pnpm --filter @routly/web e2e --project=${{ matrix.suite }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-traces
+          name: e2e-traces-${{ matrix.suite }}
           path: apps/web/test-results/
           retention-days: 7
 
@@ -238,6 +249,14 @@ jobs:
           path: apps/web/test-results/**/command-templates-*.png
           if-no-files-found: ignore
           retention-days: 7
+
+  # The ruleset requires one verdict even when one matrix leg fails or is cancelled.
+  e2e:
+    needs: playwright
+    if: always() && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.playwright.result }}" = success
 
   gateway:
     if: github.event.pull_request.draft != true
@@ -270,7 +289,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends ffmpeg
       - if: steps.scope.outputs.gateway == 'true'
-        run: go test ./...
+        run: go test -race ./...
 
   # Determine once, on Linux, whether a mobile host is needed. The aggregate below treats an
   # inconsistent skip or any failed/cancelled selection as failure, so a draft or a failed compare

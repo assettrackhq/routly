@@ -187,14 +187,25 @@ export const settingsDirty = (
   accepted: ReadonlySet<keyof TripSettings> = new Set(),
 ): boolean => generalDirty(base, general) || tripDirty(base, trip, accepted);
 
-/** The rows the PATCH accepts become the unit; the trip is updated from the same patch. */
-export function applyUnitAnswer(unit: Unit, answer: VehicleRow, trip: TripPatch): Unit {
-  return {
-    ...unit,
-    ...answer,
-    position: { ...answer.position, satellites: unit.position.satellites },
-    trip: applyTripPatch(unit.trip, trip),
-  };
+/** Only accepted PATCH fields replace the freshest unit read; all other fields stay intact. */
+export function applyUnitAnswer(unit: Unit, answer: VehicleRow, patch: UnitPatch): Unit {
+  const next = { ...unit };
+  for (const key of Object.keys(patch) as (keyof UnitPatch)[]) {
+    if (key === 'trip' || patch[key] === undefined) continue;
+    if (key === 'protocol') {
+      // Request protocol is configuration; response protocol is the device's observed transport.
+      Object.assign(next, {
+        expectedProtocol: answer.expectedProtocol,
+        ident: answer.ident,
+        cameraChannels: answer.cameraChannels,
+        channels: answer.channels,
+      });
+      continue;
+    }
+    Object.assign(next, { [key]: answer[key] });
+  }
+  next.trip = applyTripPatch(unit.trip, patch.trip ?? {});
+  return next;
 }
 
 /**
@@ -295,16 +306,26 @@ export function mergeTripDraft(
 
 /**
  * A fresh read resolves still-blank accepted clears; an explicit value entered after a clear
- * keeps its pending ownership until its own PATCH is accepted.
+ * keeps its pending ownership until its own PATCH is accepted, unless the fresh unit already
+ * carries a newer own override for that field.
  */
 export function pendingAfterRead(
   awaiting: ReadonlySet<keyof TripSettings>,
   draft: TripDraft,
+  fresh?: Unit,
 ): Set<keyof TripSettings> {
   const keep = new Set<keyof TripSettings>();
-  if (awaiting.has('detection') && draft.detection !== null) keep.add('detection');
+  if (
+    awaiting.has('detection') &&
+    draft.detection !== null &&
+    !fresh?.trip.own.includes('detection')
+  ) {
+    keep.add('detection');
+  }
   for (const { key } of TRIP_NUMBER_FIELDS) {
-    if (awaiting.has(key) && draft.values[key].trim() !== '') keep.add(key);
+    if (awaiting.has(key) && draft.values[key].trim() !== '' && !fresh?.trip.own.includes(key)) {
+      keep.add(key);
+    }
   }
   return keep;
 }

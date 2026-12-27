@@ -33,6 +33,9 @@ export type Route = {
   readerZone?: true;
   query?: z.ZodObject;
   body?: z.ZodType;
+  /// The body is `application/x-www-form-urlencoded` rather than JSON: what RFC 6749 and RFC 7009
+  /// require of the token and revocation endpoints, and what the generated OpenAPI document says.
+  form?: true;
   /// Absent means `json`: the ordinary case, and the one the drift check holds to the schemas.
   kind?: RouteKind;
   /// What the body is, for the kinds the contract cannot describe. Documentation only.

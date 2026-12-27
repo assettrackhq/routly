@@ -9,6 +9,7 @@ export let settings: Settings = {
   timezone: 'America/New_York',
   timezoneSet: true,
   retentionDays: 30,
+  openAiChallenge: 'openai-demo-verification-token',
   camera: {
     host: 'fleet.example.com',
     jt808: 7611,

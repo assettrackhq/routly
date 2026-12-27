@@ -415,7 +415,7 @@ func (s *Server) writerFailed(key, ident string, w *writer, err error) {
 		w.mu.Unlock()
 		w.seg.close()
 		s.kept.Add(1)
-		go w.retireLive(w.seg.cmd)
+		go w.retireLive()
 		s.kept.Done()
 	}
 	s.mu.Unlock()
@@ -662,9 +662,9 @@ func (w *writer) stop() {
 // retireLive closes the failed segmenter and eventually removes its playlist. Nobody feeding
 // the surviving camera has to wait behind ffmpeg, and neither this nor a later duplicate live
 // error ends the recording belonging to the next keyed writer.
-func (w *writer) retireLive(cmd *exec.Cmd) {
+func (w *writer) retireLive() {
 	w.seg.drain()
-	if cmd != nil {
+	if cmd := w.seg.cmd; cmd != nil {
 		if err := reap(cmd, segmenterWait); err != nil {
 			w.log.Warn("ffmpeg", slog.String("dir", w.dir), slog.String("said", w.problems.String()))
 		}

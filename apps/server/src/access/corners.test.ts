@@ -100,7 +100,7 @@ it('keeps an invitation when the person who sent it is removed', async () => {
     role: 'viewer',
     createdBy: gone.id,
   });
-  expect(await removePerson(gone.id)).toEqual({ revoked: [] });
+  expect(await removePerson(gone.id)).toEqual({ revoked: [], grants: [] });
   const left = (await db.select().from(invite).where(eq(invite.id, row.id)))[0];
   expect(left).toBeDefined();
   expect(left?.createdBy).toBeNull();

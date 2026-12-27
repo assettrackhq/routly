@@ -2,9 +2,10 @@
 // stays in place, and only an install operator can clear it again.
 // The unit refusal precedes name checking so a changed fleet cannot make its count misleading.
 import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
-import { db, type Tx } from '../../db/client.js';
+import { columns, db, type Tx } from '../../db/client.js';
 import { acrossOrgs, currentOrg } from '../../db/org.js';
-import { organization, setting, vehicle } from '../../db/schema.js';
+import { oauthGrant, organization, setting, vehicle } from '../../db/schema.js';
+import { writeAudit } from '../../infra/audit.js';
 import { defaultInstallName } from './settings.js';
 
 export const ORGANIZATION_NAME = 'Type the organization name exactly as it is shown';
@@ -45,9 +46,15 @@ export async function lockLiveOrganization(
   return live !== undefined;
 }
 
-/** The organization row is install-owned; only its caller-scoped marker changes here. */
+/**
+ * The organization row is install-owned; only its caller-scoped marker changes here. Every live
+ * connected app is ended in the same transaction, so a restore by the operator brings the fleet and
+ * its keys back without its apps: the bearer lookup already refuses a deleted organization, this
+ * makes the end outlive the deletion.
+ */
 export async function softDeleteOrganization(
   askedName: unknown,
+  by: { id: string | null; name: string } = { id: null, name: '' },
 ): Promise<{ ok: true } | { error: string; units?: number }> {
   return await db.transaction(async (tx) => {
     if (!(await lockLiveOrganization(tx, 'update')))
@@ -71,6 +78,29 @@ export async function softDeleteOrganization(
         .set({ deletedAt: new Date() })
         .where(eq(organization.id, currentOrg())),
     );
+    const revokedAt = new Date();
+    const ended = await tx
+      .update(oauthGrant)
+      .set({ revokedAt })
+      .where(isNull(oauthGrant.revokedAt))
+      .returning(columns(oauthGrant));
+    for (const grant of ended)
+      await writeAudit(
+        {
+          actorId: by.id,
+          actorName: by.name,
+          action: 'oauth.revoke',
+          target: grant.id,
+          detail: {
+            app: grant.clientName,
+            clientId: grant.clientId,
+            owner: grant.userId,
+            revokedAt: grant.revokedAt,
+            organizationDeleted: true,
+          },
+        },
+        tx,
+      );
     return { ok: true };
   });
 }

@@ -74,7 +74,7 @@
   "commands_button_manage": "Manage commands",
   "commands_text_kind": "{kind}: {values}",
   "commands_tip_group": "Sent to the group {name}",
-  "commands_text_full": "Queue full. Sending another command removes the oldest waiting one.",
+  "commands_text_full": "Queue full. Sending another command may remove the oldest waiting one.",
   "commands_dialog_full": "The queue is full.",
   "commands_dialog_dropped": "“{command}” from {at}, sent by {name}, will be removed.",
   "commands_dialog_replaced": "“{command}” from {at}, sent by {name}, waits for the same output and will be replaced.",

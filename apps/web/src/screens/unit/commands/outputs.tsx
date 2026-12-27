@@ -16,6 +16,7 @@ export function OutputDialog({
   index,
   on,
   busy,
+  ready,
   error,
   onSend,
   onClose,
@@ -25,6 +26,8 @@ export function OutputDialog({
   index: number;
   on: boolean;
   busy: boolean;
+  /** False until what the question has to say is known. */
+  ready: boolean;
   error: string | null;
   onSend: () => void;
   onClose: () => void;
@@ -46,7 +49,7 @@ export function OutputDialog({
           <Button variant="ghost" onClick={onClose} data-autofocus>
             {m.common_button_cancel()}
           </Button>
-          <Button variant="danger" disabled={!named || busy} onClick={onSend}>
+          <Button variant="danger" disabled={!named || busy || !ready} onClick={onSend}>
             {busy
               ? m.common_badge_working()
               : unit.connected
@@ -73,7 +76,7 @@ export function OutputDialog({
             autoComplete="off"
             spellCheck={false}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && named && !busy) onSend();
+              if (e.key === 'Enter' && named && !busy && ready) onSend();
             }}
           />
         </Row>

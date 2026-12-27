@@ -13,6 +13,7 @@ const primary = process.env.FS_REPORT_SCHEDULE_API ?? 'http://localhost:5181';
 const noMail = 'http://localhost:5182';
 const noMailWeb = `http://localhost:${Number(process.env.E2E_PORT) + 2}`;
 
+// biome-ignore lint/suspicious/noSkippedTests: CI provisions the mail-disabled server this suite needs.
 test.skip(!process.env.CI, 'Visual evidence runs only in the hosted browser job.');
 test.setTimeout(90_000);
 

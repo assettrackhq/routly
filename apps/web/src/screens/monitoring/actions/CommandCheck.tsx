@@ -12,6 +12,7 @@ export function CommandCheck({
   values,
   verb,
   busy,
+  ready,
   error,
   onSend,
   onClose,
@@ -25,6 +26,8 @@ export function CommandCheck({
   /** Send, or Queue where the device is not there to take it. */
   verb: string;
   busy: boolean;
+  /** False until what the question has to say is known. */
+  ready: boolean;
   error: string | null;
   onSend: () => void;
   onClose: () => void;
@@ -41,7 +44,7 @@ export function CommandCheck({
           <Button variant="ghost" onClick={onClose} data-autofocus>
             {m.common_button_cancel()}
           </Button>
-          <Button variant="primary" onClick={onSend} disabled={busy}>
+          <Button variant="primary" onClick={onSend} disabled={busy || !ready}>
             {busy ? m.common_badge_working() : verb}
           </Button>
         </>

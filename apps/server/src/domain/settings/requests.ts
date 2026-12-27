@@ -4,8 +4,9 @@ import type { ApiResult } from '@routly/contract';
 import { and, count, desc, eq, gte, lt, type SQL, sql } from 'drizzle-orm';
 import { deleteInBites } from '../../db/bites.js';
 import { columns, db } from '../../db/client.js';
-import { apiKey, apiRequest } from '../../db/schema.js';
+import { apiKey, apiRequest, oauthGrant } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { displayText } from '../../infra/redact.js';
 import { periodOf } from './period.js';
 
 export interface RequestRow {
@@ -47,15 +48,24 @@ export async function listRequests(filter: RequestFilter, zone: string) {
   const clause = where.length ? and(...where) : undefined;
 
   const total = (await db.select({ n: count() }).from(apiRequest).where(clause))[0]?.n ?? 0;
+  /// A row from an OAuth call names the connected app where a key's row names the key: both ids
+  /// stand in `keyId`, only one of them has a row in `apiKey`.
   const rows = await db
-    .select({ row: columns(apiRequest), keyName: apiKey.name })
+    .select({ row: columns(apiRequest), keyName: apiKey.name, grantName: oauthGrant.clientName })
     .from(apiRequest)
     .leftJoin(apiKey, eq(apiKey.id, apiRequest.keyId))
+    .leftJoin(oauthGrant, eq(oauthGrant.id, apiRequest.keyId))
     .where(clause)
     .orderBy(desc(apiRequest.at), desc(apiRequest.id))
     .limit(filter.pageSize)
     .offset((filter.page - 1) * filter.pageSize);
-  return { rows: rows.map(({ row, keyName }) => ({ ...row, keyName: keyName ?? '' })), total };
+  return {
+    rows: rows.map(({ row, keyName, grantName }) => ({
+      ...row,
+      keyName: keyName ?? displayText(grantName ?? ''),
+    })),
+    total,
+  };
 }
 
 export const dropRequestsBefore = (cut: Date): Promise<number> =>

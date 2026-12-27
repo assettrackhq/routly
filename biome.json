@@ -48,6 +48,7 @@
     },
     "rules": {
       "preset": "recommended",
+      "suspicious": { "noFocusedTests": "error", "noSkippedTests": "error" },
       "style": {
         "noNonNullAssertion": "off"
       },
@@ -151,6 +152,8 @@
                       "!**/events/index.js",
                       "**/people/**",
                       "!**/people/index.js",
+                      "**/oauthGrants/**",
+                      "!**/oauthGrants/index.js",
                       "**/dashboards/**",
                       "!**/dashboards/index.js",
                       "**/zones/**",
@@ -212,6 +215,8 @@
                       "!**/events/index.js",
                       "**/people/**",
                       "!**/people/index.js",
+                      "**/oauthGrants/**",
+                      "!**/oauthGrants/index.js",
                       "**/dashboards/**",
                       "!**/dashboards/index.js",
                       "**/zones/**",
