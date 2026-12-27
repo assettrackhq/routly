@@ -29436,7 +29436,6 @@
             "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
           },
           "assistantEnabled": {
-            "default": false,
             "description": "Whether people may use the assistant.",
             "type": "boolean"
           },
@@ -29508,7 +29507,6 @@
             "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
           },
           "assistantEnabled": {
-            "default": false,
             "description": "Whether people may use the assistant.",
             "type": "boolean"
           }
@@ -30188,7 +30186,6 @@
             "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
           },
           "assistantEnabled": {
-            "default": false,
             "description": "Whether people may use the assistant.",
             "type": "boolean"
           }

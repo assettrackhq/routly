@@ -90,9 +90,9 @@ export function bearerChallenge(
 export const challengeError = (challenge: string): string | undefined =>
   /^Bearer error="([a-z_]+)"/.exec(challenge)?.[1];
 
-/// Whether the caller is an automated agent rather than a person. Console-assisted reads keep
-/// the person's own identity and role, not the owner's identity of a token-bearing app.
-export const isAgent = (caller: Caller): boolean => caller.key !== null || caller.grant != null;
+/// Provider answers use external-agent privacy projections. Unit preferences still use ownerOf().
+export const isAgent = (caller: Caller): boolean =>
+  Boolean(caller.key ?? caller.grant ?? caller.person);
 
 /// The person an agent acts as: a key's owner, the person who connected the app, or the console
 /// session using the assistant. Reads and any refusals stay attributable to that person.
@@ -106,10 +106,9 @@ export const agentRole = (caller: Caller): Role | undefined =>
 /// The id a receipt or a log names an agent by; `local` for a caller that is neither key nor app.
 export const agentId = (caller: Caller): string => caller.key?.id ?? caller.grant?.id ?? 'local';
 
-/// What an agent may do right now: for a key its own set narrowed to the role; for an app the key
-/// ceiling narrowed to the person's role (its read/write access is checked on the call itself, not
-/// here). A person at a terminal has no agent ceiling, so true.
+/// A provider read follows the person's live role, inside any key or connected app's own ceiling.
 export const agentMay = (caller: Caller, action: Action): boolean => {
+  if (caller.person && !caller.person.actions.includes(action)) return false;
   if (caller.key) return keyMay(caller.key, action);
   if (caller.grant) return appMay(caller.grant, action);
   return true;

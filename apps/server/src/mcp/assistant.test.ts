@@ -1,28 +1,26 @@
+import type { ReportSpec } from '@routly/contract';
 import { allowedOf } from '@routly/contract/plain';
-import { afterEach, expect, it, vi } from 'vitest';
-import { ORG } from '../db/schema.js';
+
+import { eq } from 'drizzle-orm';
+import { afterEach, expect, it } from 'vitest';
+import { db } from '../db/client.js';
+import { audit, dashboard, driver, ORG, savedReport, user } from '../db/schema.js';
+import { saveAlert } from '../domain/alerts/index.js';
 import { openAssistantReads } from './assistant.js';
+
+const ACTOR = { id: 'assistant-person', name: 'Ana Example' };
 
 const sessions: Array<Awaited<ReturnType<typeof openAssistantReads>>> = [];
 afterEach(async () => {
   for (const session of sessions.splice(0)) await session.close();
 });
 async function start(role: 'owner' | 'operator' | 'viewer' = 'viewer') {
-  const { db } = await import('../db/client.js');
-  const { user } = await import('../db/schema.js');
   await db
     .insert(user)
-    .values({
-      id: 'assistant-person',
-      email: 'assistant-person@example.com',
-      name: 'Ana Example',
-      role,
-      passwordHash: 'fixture not a login',
-    })
+    .values({ ...ACTOR, email: 'assistant-person@example.com', role, passwordHash: '' })
     .onConflictDoUpdate({ target: user.id, set: { role } });
   const session = await openAssistantReads({
-    id: 'assistant-person',
-    name: 'Ana Example',
+    ...ACTOR,
     role,
     orgId: ORG,
     actions: allowedOf(role),
@@ -44,9 +42,68 @@ it('offers guarded fleet reads, not writes or private or media tools', async () 
   expect(JSON.stringify(denied)).toContain('Tool send_command not found');
 });
 
+it('keeps driver-scoped reports out of provider reads, even for a person', async () => {
+  const kept = { id: 'assistant-private-report' } as const;
+  const query: ReportSpec = {
+    source: 'events',
+    window: { from: '2026-03-01', to: '2026-03-07' },
+    driverIds: ['assistant-private-driver'],
+    metrics: [{ field: 'events', agg: 'sum', as: 'events' }],
+  };
+  await db.insert(savedReport).values({
+    ...kept,
+    name: 'Private drivers',
+    query,
+    createdBy: ACTOR.id,
+    createdByName: ACTOR.name,
+  });
+  const screen = {
+    id: 'assistant-private-dashboard',
+    name: 'Private drivers',
+    definition: {
+      widgets: [{ layout: { x: 0, y: 0, w: 6, h: 4 }, query, view: { kind: 'table' as const } }],
+    },
+  };
+  await db.insert(dashboard).values(screen);
+  const session = await start('owner');
+  const reports = (await session.call('list_saved_reports', {})) as { rows?: { id: string }[] };
+  expect(reports.rows?.map((row) => row.id)).not.toContain(kept.id);
+  const ran = await session.call('run_dashboard', { dashboardId: screen.id });
+  expect(JSON.stringify(ran)).toContain('Driver selection needs drivers.read.');
+  expect(JSON.stringify(ran)).not.toContain('assistant-private-driver');
+});
+
+it('removes driver scopes and alert destinations after a live demotion', async () => {
+  await db.insert(driver).values({ id: 'assistant-alert-driver', name: 'Private Alert Driver' });
+  const saved = await saveAlert(
+    {
+      name: 'Private assistant scope',
+      level: 'high',
+      trigger: { kind: 'speed', test: 'above', above: 1 },
+      units: { unitIds: [], groupIds: [], driverIds: ['assistant-alert-driver'] },
+      actions: [
+        {
+          kind: 'email',
+          to: { userIds: [], roles: [], groupPeople: false },
+          addresses: ['privacy-destination@example.com'],
+          subject: 'Private destination',
+          body: '',
+        },
+      ],
+    },
+    ACTOR,
+    undefined,
+    'owner',
+  );
+  if (!saved || 'error' in saved) throw new Error(saved?.error ?? 'missing alert fixture');
+  const session = await start('owner');
+  await db.update(user).set({ role: 'viewer' }).where(eq(user.id, 'assistant-person'));
+  const asViewer = JSON.stringify(await session.call('list_alerts', {}));
+  expect(asViewer).not.toContain('privacy-destination@example.com');
+  expect(asViewer).not.toContain('assistant-alert-driver');
+});
+
 it('persists the person and removes authorization headers from audit arguments', async () => {
-  const { db } = await import('../db/client.js');
-  const { audit } = await import('../db/schema.js');
   const session = await start();
   const answer = (await session.call('list_units', {
     limited: 1,
@@ -58,28 +115,13 @@ it('persists the person and removes authorization headers from audit arguments',
   expect(JSON.stringify(row)).not.toContain('sk-fixture-never-log');
 });
 
-it('reads the live role again for later calls and refuses a forged private read', async () => {
+it('refuses forged private reads and writes with the live role', async () => {
   const session = await start('owner');
   expect(session.tools.map((tool) => tool.name)).toContain('list_dashboards');
-  const { db } = await import('../db/client.js');
-  const { user } = await import('../db/schema.js');
-  const { eq } = await import('drizzle-orm');
   await db.update(user).set({ role: 'viewer' }).where(eq(user.id, 'assistant-person'));
-  const { audit } = await import('../db/schema.js');
   const before = (await db.select().from(audit)).filter(
     (row) => row.action === 'assistant.read',
   ).length;
-  const checked = vi.spyOn(await import('./caller.js'), 'guard');
-  const allowed = (await session.call('list_dashboards', {})) as { rows?: unknown[] };
-  expect(allowed.rows).toEqual([]);
-  expect(checked).toHaveBeenCalledWith(
-    'report.run',
-    expect.objectContaining({
-      person: expect.objectContaining({ role: 'viewer', actions: allowedOf('viewer') }),
-    }),
-    false,
-    'list_dashboards',
-  );
 
   const secrets = (await session.call('get_settings', {})) as { code?: string };
   expect(secrets).toMatchObject({ code: 'not_allowed' });
@@ -89,5 +131,5 @@ it('reads the live role again for later calls and refuses a forged private read'
   expect(forbidden).toMatchObject({ code: 'not_allowed' });
   expect(
     (await db.select().from(audit)).filter((row) => row.action === 'assistant.read').slice(before),
-  ).toHaveLength(3);
+  ).toHaveLength(2);
 });
