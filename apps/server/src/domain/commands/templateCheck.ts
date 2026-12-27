@@ -15,6 +15,7 @@ import { can } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type UnitCommandRow, unitCommand, unitGroup } from '../../db/schema.js';
+import { gatewayConfigured } from '../../infra/gateway.js';
 import { commandAnswer, withTemplates } from './queue.js';
 import {
   compatibility,
@@ -104,7 +105,7 @@ export async function checkTemplate(
           return command ? [command] : [];
         }),
       };
-      if (one.unit.connected && ahead.length === 0) receivesNow.push(item);
+      if (one.unit.connected && ahead.length === 0 && gatewayConfigured()) receivesNow.push(item);
       else queued.push(item);
     }
     return {

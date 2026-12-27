@@ -51,6 +51,7 @@ const TEMPLATES = [
 const SENT: UnitCommand[] = [];
 /** Runs made in the demo, read back with each target's current command state. */
 const RUNS = new Map<string, CommandTemplateRun>();
+let RUN_COUNT = 0;
 for (const [i, unit] of units.slice(0, 2).entries()) {
   const from = (t: CommandTemplate) => ({ template: { id: t.id, name: t.name } });
   const before = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
@@ -116,10 +117,14 @@ function targetsOf(body: Body): Unit[] | undefined {
 const questionOf = (template: CommandTemplate): UnitCommandBody =>
   ({ name: template.command, properties: template.properties ?? {} }) as UnitCommandBody;
 
-const openOf = (unitId: string) =>
-  SENT.filter(
+/** Open commands of a unit, oldest first: by send time, then insertion order for equal times. */
+function openOf(unitId: string) {
+  return SENT.filter(
     (one) => one.vehicleId === unitId && (one.state === 'queued' || one.state === 'sent'),
-  ).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  )
+    .reverse()
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
 
 function checkAnswer(template: CommandTemplate, body: Body): CommandTemplateCheck | undefined {
   const members = targetsOf(body);
@@ -205,8 +210,9 @@ function runAnswer(template: CommandTemplate, body: Body): CommandTemplateRun | 
       refusal: null,
     });
   }
+  RUN_COUNT += 1;
   const made: CommandTemplateRun = {
-    id: `r${Date.now().toString(36)}`,
+    id: `r${Date.now().toString(36)}-${RUN_COUNT.toString(36)}`,
     templateId: template.id,
     templateName: template.name,
     templateRevision: template.revision,
@@ -323,8 +329,8 @@ function sent(
 
 /** The server's rule for a full queue and for a newer switch of the same output. */
 function makeRoom(next: UnitCommand) {
-  const waiting = SENT.filter((c) => c.vehicleId === next.vehicleId && c.state === 'queued');
-  const { replaced, dropped } = displacedBy(waiting.reverse(), next, WAITING_LIMIT);
+  const waiting = openOf(next.vehicleId).filter((c) => c.state === 'queued');
+  const { replaced, dropped } = displacedBy(waiting, next, WAITING_LIMIT);
   for (const one of replaced) one.error = 'replaced by a newer switch of this output';
   for (const one of dropped) one.error = 'queue full';
   for (const one of [...replaced, ...dropped]) one.state = 'cancelled';

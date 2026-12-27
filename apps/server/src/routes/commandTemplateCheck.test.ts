@@ -1,4 +1,5 @@
 process.env.FS_CONTRACT_CHECK = 'on';
+process.env.FS_GATEWAY_URL = 'http://gateway.test';
 
 import type { CommandName, SupportedProtocol } from '@routly/contract';
 import { commandTemplateCheck, commandTemplateRun, groupCommandTemplates } from '@routly/contract';
@@ -23,6 +24,7 @@ const { hashPassword } = await import('../auth/password.js');
 const { acrossOrgs, withOrg } = await import('../db/org.js');
 const { deps } = await import('../ports/index.js');
 const { limits } = await import('../config/limits.js');
+const { env } = await import('../config/env.js');
 const { buildApp } = await import('../app.js');
 
 const PASSWORD = 'a password long enough';
@@ -214,6 +216,25 @@ it('checks the same units the run decides on, without writing anything', async (
       .map((one) => one.unitId)
       .sort(),
   ).toEqual([...checked.receivesNow, ...checked.queued].map((one) => one.unitId).sort());
+});
+
+it('queues a connected unit with an empty queue when no gateway is configured', async () => {
+  const made = await save('reboot');
+  const url = env.gatewayUrl;
+  (env as { gatewayUrl: string }).gatewayUrl = '';
+  try {
+    const res = await call('POST', `/v1/commands/templates/${made.id}/check`, cookies.owner, {
+      kind: 'unit',
+      unitId: 't-now',
+      revision: 1,
+    });
+    expect(res.status).toBe(200);
+    const checked = commandTemplateCheck.parse(await res.json());
+    expect(checked.receivesNow).toEqual([]);
+    expect(checked.queued.map((one) => one.unitId)).toEqual(['t-now']);
+  } finally {
+    (env as { gatewayUrl: string }).gatewayUrl = url;
+  }
 });
 
 it('names the open command of the same output a send replaces and changes no queue row', async () => {
