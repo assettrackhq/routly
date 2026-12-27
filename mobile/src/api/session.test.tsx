@@ -155,76 +155,32 @@ describe('native session transport', () => {
     vi.useRealTimers();
   });
 
-  it('records and removes the credential before a delayed live stop', async () => {
-    vi.useFakeTimers();
-    const disk = memoryStore();
-    disk.set('routly.install', BASE);
-    disk.set('routly.cookie', 'session-secret');
-    let finishStop!: () => void;
-    const stopped = new Promise<void>((resolve) => {
-      finishStop = resolve;
-    });
-    const requests: string[] = [];
-    fetched.mockImplementation(async (url) => {
-      const path = new URL(String(url)).pathname;
-      requests.push(path);
-      if (path === '/v1/live/unit-1') await stopped;
-      return Response.json({});
-    });
-    const release = holdLive(BASE, 'fs_session=session-secret', 'unit-1', 1, () =>
-      call(BASE, 'post', '/v1/live/{vehicleId}', {
-        params: { vehicleId: 'unit-1' },
-        body: { channel: 1, stop: true },
-        cookie: 'fs_session=session-secret',
-        independent: true,
-      }).then(() => undefined),
-    );
-    const forget = vi.fn().mockImplementation(async () => {
-      // The durable pending record must reject the old stored credential before its removal awaits.
-      await expect(savedCookie()).resolves.toBeNull();
-      await store.remove('routly.cookie');
-    });
-    const closing = closeSession(BASE, 'session-secret', forget);
-    void release();
-    await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
-    expect(requests).toEqual(['/v1/live/unit-1']);
-    await vi.waitFor(() => expect(disk.has('routly.signout')).toBe(true));
-    expect(forget).toHaveBeenCalledOnce();
-    expect(disk.has('routly.cookie')).toBe(false);
-    finishStop();
-    await closing;
-    await vi.waitFor(() => expect(requests).toEqual(['/v1/live/unit-1', '/v1/auth/sign-out']));
-    expect(fetched.mock.calls[1]?.[1]?.headers).toMatchObject({
-      Cookie: 'fs_session=session-secret',
-    });
-    expect(forget).toHaveBeenCalledOnce();
-    vi.useRealTimers();
-  });
-
   it.each([
-    ['retains its non-adoptable marker', true],
-    ['stops and revokes when both marker writes fail', false],
-  ])('%s', async (_name, retain) => {
+    ['records the credential before removal', 'recorded', 'session-secret'],
+    ['retains its non-adoptable marker', 'retained', 'old-secret'],
+    ['stops and revokes when both marker writes fail', 'unavailable', 'session-secret'],
+  ])('%s', async (_name, storage, cookie) => {
     vi.useFakeTimers();
     const disk = memoryStore();
-    const cookie = retain ? 'old-secret' : 'session-secret';
     disk.set('routly.install', BASE);
     disk.set('routly.cookie', cookie);
-    store.set.mockImplementation(async (key: string, value: string) => {
-      if (key === 'routly.signout' || !retain) throw new Error('fixture unavailable store');
-      disk.set(key, value);
-    });
-    store.remove.mockImplementation(async (key: string) => {
-      if (key === 'routly.cookie' && retain) throw new Error('fixture unavailable store');
-      disk.delete(key);
-    });
+    if (storage !== 'recorded') {
+      store.set.mockImplementation(async (key: string, value: string) => {
+        if (key === 'routly.signout' || storage === 'unavailable') throw new Error('locked store');
+        disk.set(key, value);
+      });
+      store.remove.mockImplementation(async (key: string) => {
+        if (key === 'routly.cookie' && storage === 'retained') throw new Error('locked store');
+        disk.delete(key);
+      });
+    }
     const stopped = Promise.withResolvers<void>();
     const requests: string[] = [];
     fetched.mockImplementation(async (url) => {
       const path = new URL(String(url)).pathname;
       requests.push(path);
       if (path === '/v1/live/unit-1') await stopped.promise;
-      return Response.json({ error: 'offline' }, { status: 503 });
+      return Response.json({}, { status: storage === 'recorded' ? 200 : 503 });
     });
     const release = holdLive(BASE, `fs_session=${cookie}`, 'unit-1', 1, () =>
       call(BASE, 'post', '/v1/live/{vehicleId}', {
@@ -234,16 +190,23 @@ describe('native session transport', () => {
         independent: true,
       }).then(() => undefined),
     );
-    const closing = closeSession(BASE, cookie, () => store.remove('routly.cookie'));
+    const forget = vi.fn().mockImplementation(async () => {
+      // A durable pending record rejects its cookie before removal; the marker case follows below.
+      if (storage === 'recorded') await expect(savedCookie()).resolves.toBeNull();
+      await store.remove('routly.cookie');
+    });
+    const closing = closeSession(BASE, cookie, forget);
     void release();
     await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
-    if (retain) {
+    if (storage === 'retained') {
       await vi.waitFor(() =>
         expect(disk.get('routly.cookie')).toBe(
           `revoked-pending:${JSON.stringify({ base: BASE, cookie })}`,
         ),
       );
     } else {
+      if (storage === 'recorded')
+        await vi.waitFor(() => expect(disk.has('routly.signout')).toBe(true));
       await vi.waitFor(() => expect(requests).toEqual(['/v1/live/unit-1']));
       expect(disk.has('routly.cookie')).toBe(false);
     }
@@ -253,7 +216,9 @@ describe('native session transport', () => {
     await closing;
     await vi.waitFor(() => expect(requests).toEqual(['/v1/live/unit-1', '/v1/auth/sign-out']));
     expect(fetched.mock.calls[1]?.[1]?.headers).toMatchObject({ Cookie: `fs_session=${cookie}` });
-    if (!retain) return;
+    expect(forget).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+    if (storage !== 'retained') return;
 
     store.set.mockImplementation(async (key: string, value: string) => disk.set(key, value));
     store.remove.mockImplementation(async (key: string) => void disk.delete(key));

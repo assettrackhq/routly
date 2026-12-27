@@ -73,30 +73,24 @@ const stream: Stream = { vehicleId: 'unit-1', channel: 1 };
 const screens: ReactTestRenderer[] = [];
 const markup = (screen: ReactTestRenderer) => JSON.stringify(screen.toJSON());
 const advance = (time: number) =>
-  act(async () => {
-    await vi.advanceTimersByTimeAsync(time);
-  });
+  act(() => vi.advanceTimersByTimeAsync(time).then(() => undefined));
 const stopCookies = () =>
   native.send.mock.calls.flatMap((call) => {
     const options = call[3];
     return options.body.stop === true ? [options.cookie] : [];
   });
+const startCall = (body: unknown) =>
+  [native.base, 'post', '/v1/live/{vehicleId}', expect.objectContaining({ body })] as const;
 
 const stopRequest = (cookie = 'routly.session=secret') =>
   [
     'https://one.example.com',
     'post',
     '/v1/live/{vehicleId}',
-    expect.objectContaining({
-      body: { channel: 1, stop: true },
-      cookie,
-      independent: true,
-    }),
+    expect.objectContaining({ body: { channel: 1, stop: true }, cookie, independent: true }),
   ] as const;
 const settleStop = () =>
-  act(async () => {
-    await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
-  });
+  act(() => vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs).then(() => undefined));
 const delayedResponse = () => {
   const answer = Promise.withResolvers<Response>();
   native.send.mockImplementationOnce(() => answer.promise);
@@ -113,9 +107,7 @@ async function mount(value: Stream = stream) {
 }
 
 async function update(screen: ReactTestRenderer, value: Stream = stream) {
-  await act(async () => {
-    screen.update(<LiveView stream={value} />);
-  });
+  await act(async () => void screen.update(<LiveView stream={value} />));
 }
 const useCookie = async (screen: ReactTestRenderer, cookie: string | null) => {
   native.phase = cookie === null ? 'out' : 'in';
@@ -201,12 +193,7 @@ describe('native live status', () => {
     await act(async () => {
       screen.root.findAll((one) => typeof one.props.onPress === 'function')[0]!.props.onPress();
     });
-    expect(native.send).toHaveBeenCalledWith(
-      native.base,
-      'post',
-      '/v1/live/{vehicleId}',
-      expect.objectContaining({ body: { channel: 1, sub: true } }),
-    );
+    expect(native.send).toHaveBeenCalledWith(...startCall({ channel: 1, sub: true }));
   });
 
   it('shows expiry and retry when a keepalive ends the started session', async () => {
@@ -234,22 +221,12 @@ describe('native live status', () => {
 
   it('starts SD and HD and card playback with their existing live bodies', async () => {
     await mount();
-    expect(native.send).toHaveBeenLastCalledWith(
-      native.base,
-      'post',
-      '/v1/live/{vehicleId}',
-      expect.objectContaining({ body: { channel: 1, sub: true } }),
-    );
+    expect(native.send).toHaveBeenLastCalledWith(...startCall({ channel: 1, sub: true }));
     native.send.mockClear();
     const screen = screens.at(-1)!;
     const from = '2026-01-02T03:04:05.000Z';
     await update(screen, { ...stream, hd: true, from });
-    expect(native.send).toHaveBeenCalledWith(
-      native.base,
-      'post',
-      '/v1/live/{vehicleId}',
-      expect.objectContaining({ body: { channel: 1, sub: false, from } }),
-    );
+    expect(native.send).toHaveBeenCalledWith(...startCall({ channel: 1, sub: false, from }));
     expect(native.source?.uri).toContain('q=hd&from=');
   });
 
@@ -346,10 +323,7 @@ describe('native live status', () => {
         native.watching = false;
         await update(screen);
       } else {
-        await act(async () => {
-          screen.unmount();
-        });
-        screens.pop();
+        await unmount(screen);
       }
       expect(native.send).not.toHaveBeenCalled();
       if (why !== 'leave') expect(markup(screen)).toContain('Stopped');
