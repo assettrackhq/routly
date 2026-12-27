@@ -307,7 +307,9 @@ it('names every error the same way', () => {
   for (const route of ROUTES)
     for (const [status, schema] of Object.entries(route.answers)) {
       if (Number(status) < 400 || schema === bytes) continue;
-      expect(schema.safeParse({ error: 'no' }).success).toBe(true);
+      // A valid OAuth error code is one string both shapes accept: ApiError takes any, and the
+      // token endpoint's refusal names RFC 6749 §5.2's closed set.
+      expect(schema.safeParse({ error: 'invalid_request' }).success).toBe(true);
       expect(schema.safeParse({}).success).toBe(false);
     }
 });

@@ -30,9 +30,16 @@ const probe = vi.hoisted(() => ({
   search: [] as Array<{ value: string; onChangeText: (value: string) => void }>,
   screen: [] as Array<Record<string, unknown>>,
   mapZones: [] as Zone[],
+  drafts: [] as import('./draft').ZoneDraft[],
+  fields: [] as Array<{ label?: string; value: string; onChangeText: (value: string) => void }>,
+  canWrite: false,
+  busy: false,
+  dirty: false,
   mapFailed: false,
   poll: vi.fn(),
   load: vi.fn(),
+  send: vi.fn(),
+  ask: vi.fn(),
   push: vi.fn(),
   replace: vi.fn(),
   zone: null as Zone | null,
@@ -69,7 +76,11 @@ vi.mock('@/api/hooks', () => ({
   useLoad: (...args: unknown[]) => probe.load(...args),
   usePoll: (...args: unknown[]) => probe.poll(...args),
   useWatching: () => true,
-  useSend: () => ({ send: vi.fn(), busy: false, error: null }),
+  useSend: (method: string, path: string) => ({
+    send: (options: unknown) => probe.send(method, path, options),
+    busy: probe.busy,
+    error: null,
+  }),
 }));
 vi.mock('@/api/session', () => ({
   useSession: () => ({
@@ -84,11 +95,29 @@ vi.mock('@/api/session', () => ({
     retry: vi.fn(),
   }),
 }));
+vi.mock('@/api/access', () => ({
+  useAccess: () => ({ reload: vi.fn() }),
+  accessDecision: () =>
+    probe.canWrite
+      ? { state: 'ready', message: null }
+      : { state: 'denied', message: 'This screen needs zones.write.' },
+}));
 vi.mock('@/map', () => ({
   ZoneMap: (props: { zone: Zone; fallback?: ReactNode }) => {
     probe.mapZones.push(props.zone);
     const mapText = 'Map';
     return props.fallback && probe.mapFailed ? <div>{props.fallback}</div> : <div>{mapText}</div>;
+  },
+}));
+vi.mock('@/navigation/back', () => ({
+  useBack: (fallback: unknown) => () => probe.replace(fallback),
+}));
+vi.mock('@/navigation/unsaved', () => ({
+  useUnsavedChanges: (dirty: boolean) => {
+    probe.dirty = dirty;
+    return (then: () => void, options?: { discard?: boolean }) => {
+      if (options?.discard || !dirty) then();
+    };
   },
 }));
 vi.mock('expo-router', () => ({
@@ -187,6 +216,8 @@ beforeEach(() => {
   probe.screen.length = 0;
   probe.mapZones.length = 0;
   probe.mapFailed = false;
+  probe.canWrite = false;
+  probe.busy = false;
   probe.error = null;
   probe.currentId = 'fixture-port';
   probe.zone = null;
@@ -208,6 +239,7 @@ beforeEach(() => {
   });
   probe.load.mockImplementation((path: string) => {
     if (path === '/v1/zone-groups') return reading({ groups: probe.zoneGroups });
+    if (path === '/v1/unit-groups') return reading({ groups: probe.unitGroups });
     return reading();
   });
 });
@@ -236,14 +268,13 @@ describe('Zones list in More', () => {
       expect(probe.chips.find((chip) => chip.label === 'Zone group')?.choices).toEqual([
         { value: 'fixture-zg-deliveries', label: 'Deliveries' },
       ]);
-      expect(probe.rows.filter((row) => row.title)).toHaveLength(3);
+      expect(probe.rows.filter((row) => row.icon === 'mappin.and.ellipse')).toHaveLength(3);
       const before = probe.chips.find((chip) => chip.label === 'Zone group');
       probe.rows.length = 0;
       await act(async () => before?.onChoose('fixture-zg-deliveries'));
-      expect(probe.rows.filter((row) => row.title).map((row) => row.title)).toEqual([
-        'Depot yard',
-        'Port apron',
-      ]);
+      expect(
+        probe.rows.filter((row) => row.icon === 'mappin.and.ellipse').map((row) => row.title),
+      ).toEqual(['Depot yard', 'Port apron']);
       const row = probe.rows.find((entry) => entry.title === 'Depot yard');
       row?.onPress?.();
       expect(probe.push).toHaveBeenCalledWith({

@@ -10,6 +10,7 @@ import { limits } from '../config/limits.js';
 import { type Db, db, type Tx } from '../db/client.js';
 import { audit } from '../db/schema.js';
 import { newId } from './id.js';
+import { redact, scrub } from './redact.js';
 
 export interface Deed {
   /// Null when nobody was signed in, which is exactly the row worth keeping: a share link is
@@ -36,11 +37,11 @@ export async function writeAudit(deed: Deed, store: Store = db): Promise<void> {
     id: newId(),
     at: new Date(),
     actorId: deed.actorId ?? null,
-    actorName: deed.actorName ?? '',
+    actorName: redact(deed.actorName ?? ''),
     actorKind: deed.actorKind ?? (deed.actorId ? 'person' : 'public'),
     action: deed.action,
-    target: deed.target ?? '',
-    detail: deed.detail ?? {},
+    target: redact(deed.target ?? ''),
+    detail: scrub(deed.detail ?? {}),
     ip: deed.ip ?? '',
   });
 }
@@ -59,10 +60,10 @@ export async function writeView(deed: Deed): Promise<void> {
     .from(audit)
     .where(
       and(
-        eq(audit.target, deed.target ?? ''),
+        eq(audit.target, redact(deed.target ?? '')),
         eq(audit.action, deed.action),
         who,
-        eq(audit.actorName, deed.actorName ?? ''),
+        eq(audit.actorName, redact(deed.actorName ?? '')),
         gte(audit.at, since),
       ),
     )

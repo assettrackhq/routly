@@ -74,6 +74,35 @@ describe('CommandHistory', () => {
     }
   });
 
+  it('names what a template command carried under its name and in its Remove label', () => {
+    const rows = [
+      command({
+        name: 'output.set',
+        template: { id: 't2', name: 'Night mode' },
+        properties: { index: 1, on: true },
+      }),
+      command({
+        id: 'c2',
+        name: 'output.set',
+        template: { id: 't2', name: 'Night mode' },
+        properties: { index: 2, on: true },
+      }),
+      command({ id: 'c3', template: { id: 't3', name: 'Plain' } }),
+    ];
+    for (const pane of [false, true]) {
+      const html = draw(rows, {}, pane);
+      expect(html).toContain(
+        '<p class="text-label text-muted-foreground wrap-anywhere">Output 1 on</p>',
+      );
+      expect(html).toContain(
+        '<p class="text-label text-muted-foreground wrap-anywhere">Output 2 on</p>',
+      );
+      expect(html.match(/aria-label="Remove — Night mode: Output 1 on, /g)).toHaveLength(1);
+      expect(html.match(/aria-label="Remove — Night mode: Output 2 on, /g)).toHaveLength(1);
+      expect(html.match(/text-label text-muted-foreground wrap-anywhere/g)).toHaveLength(2);
+    }
+  });
+
   it('warns of a full queue only whoever can send, and offers a reader no button', () => {
     expect(draw(ROWS, { waiting: 9 })).not.toContain('Queue full.');
     expect(draw(ROWS, { waiting: 10 })).toContain('Queue full.');

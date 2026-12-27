@@ -23,6 +23,22 @@ between layers), `pnpm -r type-check`, `pnpm -r test` (vitest in the server and 
 `pnpm --filter @routly/web build`. [AGENTS.md](../AGENTS.md) has the same list for a coding
 agent, with where each kind of change goes.
 
+On a shared machine, run one workspace at a time and cap Vitest workers. Each server worker
+runs its own embedded database. For example, start with the affected tests, then run all suites.
+
+```sh
+pnpm --filter @routly/server test domain/media domain/trash --maxWorkers=2
+VITEST_MAX_WORKERS=2 pnpm -r --workspace-concurrency=1 test
+```
+
+CI runs the console and screenshot projects on separate runners. To build and run only one stand,
+use the matching suite and project together.
+
+```sh
+E2E_SUITE=console pnpm --filter @routly/web e2e --project=console
+E2E_SUITE=screens pnpm --filter @routly/web e2e --project=screens --update-snapshots=none
+```
+
 ## Screenshots of the console
 
 `apps/web/e2e/screens.e2e.ts` compares the main screens, and popups and edit modes named there, at 1280px and 375px, light and dark, with
@@ -33,13 +49,13 @@ taken locally is never committed.
 
 When a screen is meant to look different, or is new:
 
-1. Push. The `e2e` job fails and uploads the `e2e-traces` artifact.
+1. Push. The `playwright (screens)` job fails and uploads the `e2e-traces-screens` artifact.
 2. Download it, look at each `-expected`, `-actual` and `-diff` picture, and copy the actual ones
    over the baselines:
 
    ```sh
    shots=$(mktemp -d)
-   gh run download <run-id> -n e2e-traces -D "$shots"
+   gh run download <run-id> -n e2e-traces-screens -D "$shots"
    for f in "$shots"/screens*/*-actual.png; do
      cp "$f" "apps/web/e2e/baselines/$(basename "$f" -actual.png).png"
    done

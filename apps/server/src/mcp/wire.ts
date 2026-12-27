@@ -1,27 +1,9 @@
 // The shape of every MCP answer: a sentence a model can read, data it can parse, and no key
 // anywhere in either. Errors are data too, so a model is told what to send instead of guessing.
 import { limits } from '../config/limits.js';
+import { redact, scrub } from '../infra/redact.js';
 
-/**
- * A key as it appears in text. Somebody pastes one into a report's name or an event's note, and that
- * text comes back out of this server through a tool answer: the one place to catch it is on the way
- * out. 'fsk_' and eight characters is already enough to be worth hiding.
- */
-const KEY_IN_TEXT = /fsk_[A-Za-z0-9_-]{8,}/g;
-
-export const redact = (text: string) => text.replace(KEY_IN_TEXT, 'fsk_…');
-
-/** The same pass over a whole answer: keys and values, however deep, arrays included. */
-export function scrub<T>(value: T): T {
-  if (typeof value === 'string') return redact(value) as T;
-  if (Array.isArray(value)) return value.map(scrub) as T;
-  if (value && typeof value === 'object' && !(value instanceof Date)) {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([k, v]) => [redact(k), scrub(v)]),
-    ) as T;
-  }
-  return value;
-}
+export { redact, scrub };
 
 /// The `_meta` field of a refused resource read: its refusal code, which the request log reads. A
 /// refused read is a successful JSON-RPC answer, so nothing else says it was refused.

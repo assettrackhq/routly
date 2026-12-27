@@ -1,7 +1,7 @@
 import { createElement, forwardRef } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { expect, it, vi } from 'vitest';
-import { RowField } from './fields';
+import { Field, RowField } from './fields';
 
 vi.mock('react-native', () => ({
   TextInput: forwardRef((props: object, ref) => createElement('input', { ...props, ref })),
@@ -20,6 +20,18 @@ vi.mock('./base', () => ({
   Txt: (props: object) => createElement('span', props),
 }));
 vi.mock('./icon', () => ({ Icon: () => null }));
+
+it('makes a disabled text field non-editable and exposes its state', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  let widget: ReactTestRenderer | undefined;
+  await act(async () => {
+    widget = create(<Field label="CSV text" value="007" onChangeText={() => undefined} disabled />);
+  });
+  const input = widget?.root.findByType('input');
+  expect(input?.props.editable).toBe(false);
+  expect(input?.props.accessibilityState).toEqual({ disabled: true });
+  await act(async () => widget?.unmount());
+});
 
 it('gives a labelled row input the native identifier its hosted flow addresses', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
