@@ -3,6 +3,7 @@
 // it is, which is how a handler refuses a body.
 
 import { handleAlerts } from './alerts.js';
+import { handleAssistant } from './assistant.js';
 import { handleAuth } from './auth.js';
 import { handleBoards } from './boards.js';
 import { handleCommands } from './commands.js';
@@ -25,6 +26,7 @@ export { settings } from './settings.js';
 
 const PARTS = [
   handleAuth,
+  handleAssistant,
   handleSettings,
   handleCommands,
   handleFleet,

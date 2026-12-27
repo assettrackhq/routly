@@ -219,6 +219,7 @@ const NOT_FOR_PROVIDER = new Set([
   'media_resources',
   'get_event',
   'list_events',
+  'list_trips',
   'get_trip_thread',
   'list_commands',
   'list_alerts',

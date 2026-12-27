@@ -111,9 +111,9 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
           </div>
         ) : null}
         {pending ? (
-          <p className="text-label text-muted-foreground">
+          <div className="text-label text-muted-foreground">
             {m.assistant_text_pending()} <RotateCcw className="inline size-3.5 animate-spin" />
-          </p>
+          </div>
         ) : null}
         <Problem error={error} />
         {answer ? (

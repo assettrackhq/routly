@@ -34,6 +34,7 @@ it('offers guarded fleet reads, not writes or private or media tools', async () 
   const names = session.tools.map((tool) => tool.name);
   expect(names).toContain('list_units');
   expect(names).not.toContain('send_command');
+  expect(names).not.toContain('list_trips');
   expect(names).not.toContain('list_people');
   expect(names).not.toContain('get_settings');
   expect(names).not.toContain('show_player');
@@ -45,6 +46,10 @@ it('offers guarded fleet reads, not writes or private or media tools', async () 
     expect(names).not.toContain(name);
   const denied = await session.call('send_command', {});
   expect(JSON.stringify(denied)).toContain('Tool send_command not found');
+  const trip = (await session.call('list_trips', { unitId: 'outside-this-organisation' })) as {
+    code?: string;
+  };
+  expect(trip).toMatchObject({ code: 'not_allowed' });
 });
 
 it('keeps driver-scoped reports out of provider reads, even for a person', async () => {
