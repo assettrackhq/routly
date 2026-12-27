@@ -808,7 +808,7 @@ describe('event workflow', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
-  it('keeps the review and draft when an event mute fails offline', async () => {
+  it('keeps the review and draft when an event mute reload fails offline and never writes', async () => {
     await show();
     await act(async () => {
       probe.thread.at(-1)?.onDraft?.('Unsent review note');
@@ -828,11 +828,166 @@ describe('event workflow', () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    const calls = probe.fetch.mock.calls.map(
+      ([, method, path]) => `${String(method)} ${String(path)}`,
+    );
+    expect(calls).toEqual(['get /v1/auth/me']);
     expect(probe.amend).not.toHaveBeenCalled();
     expect(probe.send).not.toHaveBeenCalled();
     expect(probe.thread.at(-1)?.draft).toBe('Unsent review note');
     expect(chooseState()).toContain('New');
     expect(rendered()).toContain('Offline');
+    const muteRow = probe.rows.findLast((row) => row.title === 'Mute alarms from this event');
+    expect(muteRow?.value).toBeUndefined();
+    expect(muteRow?.onPress).toBeDefined();
+  });
+
+  it('shows the refusal and re-enables the mute row when the write fails', async () => {
+    const fresh: Notifying = {
+      desktop: true,
+      atLeast: 3,
+      types: ['overspeed'],
+      groups: [],
+      quiet: null,
+      mutes: [],
+    };
+    probe.notifying = fresh;
+    probe.fetch.mockImplementation(async (_base: string, method: string, path: string) => {
+      if (method === 'get' && path === '/v1/auth/me') {
+        return { id: 'u-self', name: 'Reviewer', notifying: fresh };
+      }
+      if (method === 'put' && path === '/v1/auth/notifying') {
+        throw new Error('You may not change these alarms.');
+      }
+      throw new Error(`Unexpected ${method} ${path}`);
+    });
+    await show();
+    await act(async () => {
+      probe.thread.at(-1)?.onDraft?.('Review stays mine');
+    });
+    await act(async () => {
+      probe.rows.findLast((row) => row.title === 'Mute alarms from this event')?.onPress?.();
+    });
+    const scopes = asked('Mute which alarms?');
+    await act(async () => {
+      scopes[2](1);
+    });
+    const spans = asked('Mute until when?');
+    await act(async () => {
+      spans[2](1);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const calls = probe.fetch.mock.calls.map(
+      ([, method, path]) => `${String(method)} ${String(path)}`,
+    );
+    expect(calls).toEqual(['get /v1/auth/me', 'put /v1/auth/notifying']);
+    expect(probe.amend).not.toHaveBeenCalled();
+    expect(probe.thread.at(-1)?.draft).toBe('Review stays mine');
+    expect(rendered()).toContain('You may not change these alarms.');
+    const muteRow = probe.rows.findLast((row) => row.title === 'Mute alarms from this event');
+    expect(muteRow?.value).toBeUndefined();
+    expect(muteRow?.onPress).toBeDefined();
+  });
+
+  it('keeps the mute row pending across the fresh read and the write', async () => {
+    let releaseRead!: (value: unknown) => void;
+    const pendingRead = new Promise((resolve) => {
+      releaseRead = resolve;
+    });
+    let releaseWrite!: (value: unknown) => void;
+    const pendingWrite = new Promise((resolve) => {
+      releaseWrite = resolve;
+    });
+    const fresh: Notifying = {
+      desktop: true,
+      atLeast: 3,
+      types: ['overspeed'],
+      groups: [],
+      quiet: null,
+      mutes: [],
+    };
+    probe.fetch.mockImplementation(async (_base: string, method: string, path: string) => {
+      if (method === 'get' && path === '/v1/auth/me') return pendingRead;
+      if (method === 'put' && path === '/v1/auth/notifying') return pendingWrite;
+      throw new Error(`Unexpected ${method} ${path}`);
+    });
+    await show();
+    await act(async () => {
+      probe.rows.findLast((row) => row.title === 'Mute alarms from this event')?.onPress?.();
+    });
+    const scopes = asked('Mute which alarms?');
+    await act(async () => {
+      scopes[2](1);
+    });
+    const spans = asked('Mute until when?');
+    await act(async () => {
+      spans[2](1);
+    });
+    const pendingRow = probe.rows.findLast((row) => row.title === 'Mute alarms from this event');
+    expect(pendingRow?.value).toBe('Saving…');
+    expect(pendingRow?.onPress).toBeUndefined();
+    await act(async () => {
+      releaseRead({ id: 'u-self', name: 'Reviewer', notifying: fresh });
+      await pendingRead;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(probe.amend).not.toHaveBeenCalled();
+    const writingRow = probe.rows.findLast((row) => row.title === 'Mute alarms from this event');
+    expect(writingRow?.value).toBe('Saving…');
+    expect(writingRow?.onPress).toBeUndefined();
+    await act(async () => {
+      releaseWrite({ ok: true });
+      await pendingWrite;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(probe.amend).toHaveBeenCalled();
+    const doneRow = probe.rows.findLast((row) => row.title === 'Mute alarms from this event');
+    expect(doneRow?.value).toBeUndefined();
+    expect(doneRow?.onPress).toBeDefined();
+  });
+
+  it('adds a chosen mute even when the cached set already held the same target', async () => {
+    const cached: Notifying = {
+      desktop: true,
+      atLeast: 3,
+      types: ['overspeed'],
+      groups: [],
+      quiet: null,
+      mutes: [{ unitId: 'u1', type: 'speed', until: null }],
+    };
+    const fresh: Notifying = { ...cached, mutes: [] };
+    probe.notifying = cached;
+    probe.fetch.mockImplementation(
+      async (_base: string, method: string, path: string, options?: { body?: Notifying }) => {
+        if (method === 'get' && path === '/v1/auth/me') {
+          return { id: 'u-self', name: 'Reviewer', notifying: fresh };
+        }
+        if (method === 'put' && path === '/v1/auth/notifying') {
+          probe.notifying = options?.body ?? null;
+          return { ok: true };
+        }
+        throw new Error(`Unexpected ${method} ${path}`);
+      },
+    );
+    await show();
+    await act(async () => {
+      probe.rows.findLast((row) => row.title === 'Mute alarms from this event')?.onPress?.();
+    });
+    const scopes = asked('Mute which alarms?');
+    await act(async () => {
+      scopes[2](1);
+    });
+    const spans = asked('Mute until when?');
+    await act(async () => {
+      spans[2](3);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(probe.notifying?.mutes).toEqual([{ unitId: 'u1', type: 'speed', until: null }]);
+    expect(probe.amend).toHaveBeenCalledWith({ notifying: probe.notifying });
   });
 
   it('links unit, related event and ready clip using the local trip day', async () => {

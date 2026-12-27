@@ -1,13 +1,13 @@
 // A mute started from one event changes only the reader's own alarm set. The event and its review
 // stay as they are; the whole set is reloaded and sent with only this mute added.
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { refreshMe, useAccountWrite } from '@/api/account';
 import type { Event, Mute } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { eventLabel } from '@/domain/meta';
 import { feel } from '@/lib/feel';
 import { ask, Group, ListRow, Refusal } from '@/ui';
-import { addMute, liveMutes, MUTE_SPANS, muteUntil, notifyingOf, saveNotifying } from './notifying';
+import { MUTE_SPANS, muteUntil, saveNewMute } from './notifying';
 
 interface Scope {
   label: string;
@@ -34,39 +34,38 @@ function scopesFor(event: Event, unitName: string | null): Scope[] {
 }
 
 export function EventMute({ event, unitName }: { event: Event; unitName: string | null }) {
-  const { me, base, amend } = useSession();
+  const { base, amend } = useSession();
   const put = useAccountWrite('put', '/v1/auth/notifying');
   const saving = useRef(false);
+  const [savingNow, setSavingNow] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const scopes = scopesFor(event, unitName);
 
   const save = async (scope: Scope, span: (typeof MUTE_SPANS)[number]) => {
     if (saving.current) return;
     saving.current = true;
+    setSavingNow(true);
+    setFailure(null);
+    put.clearError();
     try {
-      const previous = notifyingOf(me?.notifying);
       const now = new Date();
-      const held = {
-        ...previous,
-        mutes: addMute(liveMutes(previous.mutes, now), {
-          ...scope.mute,
-          until: muteUntil(span.value, now),
-        }),
-      };
-      const body = await saveNotifying(
-        previous,
-        held,
+      const selected: Mute = { ...scope.mute, until: muteUntil(span.value, now) };
+      const result = await saveNewMute(
+        selected,
         () => refreshMe(base),
         (payload) => put.send({ body: payload }),
         now,
       );
-      if (body === null) {
+      if (!result.ok) {
+        setFailure(result.reason);
         feel.refused();
         return;
       }
-      amend({ notifying: body });
+      amend({ notifying: result.notifying });
       feel.done();
     } finally {
       saving.current = false;
+      setSavingNow(false);
     }
   };
 
@@ -97,11 +96,12 @@ export function EventMute({ event, unitName }: { event: Event; unitName: string 
           title="Mute alarms from this event"
           subtitle="Only your own alarms; the event and its review do not change"
           icon="bell.slash"
-          onPress={put.busy ? undefined : start}
-          chevron={!put.busy}
+          value={savingNow ? 'Saving…' : undefined}
+          onPress={savingNow ? undefined : start}
+          chevron={!savingNow}
         />
       </Group>
-      <Refusal inset>{put.error}</Refusal>
+      <Refusal inset>{failure ?? put.error}</Refusal>
     </>
   );
 }

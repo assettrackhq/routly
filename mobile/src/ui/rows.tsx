@@ -153,7 +153,11 @@ export function ListRow({
 
   if (!onPress) return body(false);
   return (
-    <Pressable accessibilityRole="button" onPress={onPress}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={selected === undefined ? undefined : { selected }}
+      onPress={onPress}
+    >
       {({ pressed }) => body(pressed)}
     </Pressable>
   );

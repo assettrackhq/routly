@@ -30,6 +30,7 @@ export function OneChoices({
           key={choice.id}
           title={choice.label}
           icon={chosen === choice.id ? 'checkmark.circle.fill' : 'circle'}
+          selected={chosen === choice.id}
           onPress={() => onChoose(choice.id)}
           chevron={false}
         />
@@ -68,6 +69,7 @@ export function ManyChoices({
         title={allLabel}
         subtitle={allSubtitle}
         icon={chosen.length === 0 ? 'checkmark.circle.fill' : 'circle'}
+        selected={chosen.length === 0}
         onPress={() => onChange([])}
         chevron={false}
       />
@@ -76,6 +78,7 @@ export function ManyChoices({
           key={choice.id}
           title={choice.label}
           icon={chosen.includes(choice.id) ? 'checkmark.circle.fill' : 'circle'}
+          selected={chosen.includes(choice.id)}
           onPress={() => toggle(choice.id)}
           chevron={false}
         />

@@ -25,6 +25,7 @@ import {
   SEVERITY_MAX,
   SEVERITY_MIN,
   sameMute,
+  saveNewMute,
   saveNotifying,
   severityValue,
 } from './notifying';
@@ -259,21 +260,65 @@ describe('saving the whole set', () => {
         { unitId: null, type: 'fatigue', until: '2026-02-01T00:00:00.000Z' },
       ],
     });
-    expect(saved).toEqual(send.mock.calls[0]?.[0]);
+    expect(saved).toEqual({ ok: true, notifying: send.mock.calls[0]?.[0] });
   });
 
-  it('still carries the whole held set when the reload is offline, and reports a refused write', async () => {
+  it('does not write the stale set when the fresh read fails', async () => {
     const reload = vi.fn(async () => {
       throw new Error('offline');
     });
-    const success = vi.fn(async () => ({ ok: true }));
+    const send = vi.fn(async () => ({ ok: true }));
+    const held = { ...previous, atLeast: 7 };
+    expect(
+      await saveNotifying(previous, held, reload, send, new Date('2026-01-01T00:00Z')),
+    ).toEqual({ ok: false, source: 'reload', reason: 'offline' });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('reports a refused or thrown write while the caller keeps its edits', async () => {
+    const reload = vi.fn(async () => ({ notifying: previous }));
     const held = { ...previous, atLeast: 7 };
     const now = new Date('2026-01-01T00:00:00Z');
-    expect(await saveNotifying(previous, held, reload, success, now)).toEqual(held);
-    expect(success).toHaveBeenCalledWith(held);
-
     const refused = vi.fn(async () => null);
-    expect(await saveNotifying(previous, held, reload, refused, now)).toBeNull();
+    expect(await saveNotifying(previous, held, reload, refused, now)).toEqual({
+      ok: false,
+      source: 'write',
+      reason: null,
+    });
     expect(refused).toHaveBeenCalledWith(held);
+
+    const thrown = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    expect(await saveNotifying(previous, held, reload, thrown, now)).toEqual({
+      ok: false,
+      source: 'write',
+      reason: 'offline',
+    });
+  });
+
+  it('keeps a renewed mute while adding another even if the cached copy had expired', () => {
+    const now = new Date('2026-03-15T00:00:00Z');
+    const cached = {
+      ...previous,
+      mutes: [{ unitId: 'u1', type: null, until: '2026-03-14T00:00:00Z' }],
+    };
+    const renewed = {
+      ...previous,
+      mutes: [{ unitId: 'u1', type: null, until: '2026-03-20T00:00:00Z' }],
+    };
+    const added = { unitId: null, type: null, until: null };
+    const held = { ...cached, mutes: [...cached.mutes, added] };
+    expect(preparedNotifying(cached, held, renewed, now).mutes).toEqual([...renewed.mutes, added]);
+  });
+
+  it('adds a chosen event mute even when the cached set already held the same target', async () => {
+    const chosen = { unitId: 'u1', type: 'overspeed', until: null };
+    const fresh = { ...previous, mutes: [{ unitId: 'u1', type: null, until: null }] };
+    const reload = vi.fn(async () => ({ notifying: fresh }));
+    const send = vi.fn(async (_body: Notifying) => ({ ok: true }));
+    const saved = await saveNewMute(chosen, reload, send, new Date('2026-01-01T00:00:00Z'));
+    expect(saved).toEqual({ ok: true, notifying: send.mock.calls[0]?.[0] });
+    expect(send.mock.calls[0]?.[0].mutes).toEqual([...fresh.mutes, chosen]);
   });
 });

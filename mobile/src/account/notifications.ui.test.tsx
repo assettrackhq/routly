@@ -316,6 +316,10 @@ describe('notifications screen', () => {
     expect(text).toContain('Nothing is muted');
     expect(row('Every type').icon).toBe('checkmark.circle.fill');
     expect(row('Whole fleet').icon).toBe('checkmark.circle.fill');
+    expect(row('0 · Low').selected).toBe(true);
+    expect(row('5 · High').selected).toBe(false);
+    expect(row('Every type').selected).toBe(true);
+    expect(row('Whole fleet').selected).toBe(true);
     widget.unmount();
   });
 
@@ -386,11 +390,17 @@ describe('notifications screen', () => {
 
   it('clears chosen types and groups back to everything', async () => {
     const widget = await mount();
+    expect(row('Overspeed').selected).toBe(true);
+    expect(row('Every type').selected).toBe(false);
+    expect(row('Vans').selected).toBe(true);
+    expect(row('Whole fleet').selected).toBe(false);
     await pressRow('Every type');
     expect(lastPut()).toEqual({ ...STORED, types: [] });
+    expect(row('Every type').selected).toBe(true);
     const prior = lastPut() as Notifying;
     await pressRow('Whole fleet');
     expect(lastPut()).toEqual({ ...prior, groups: [] });
+    expect(row('Whole fleet').selected).toBe(true);
     widget.unmount();
   });
 
@@ -406,36 +416,42 @@ describe('notifications screen', () => {
   });
 
   it('reloads the person first and lays edits over changes made elsewhere', async () => {
-    const widget = await mount();
-    const fresh: Notifying = {
-      desktop: false,
-      atLeast: 5,
-      types: ['fatigue'],
-      groups: ['fixture-ug-trucks'],
-      quiet: { from: '21:00', to: '05:00', zone: 'UTC', letCritical: false },
-      mutes: [
-        { unitId: 'fixture-2', type: 'door', until: null },
-        { unitId: 'fixture-1', type: null, until: '2027-01-01T00:00:00.000Z' },
-      ],
-    };
-    probe.server = { ...PERSON, notifying: fresh };
-    await pressRow('Door on Evidence vehicle 2');
-    await pressRow('8 · Critical');
-    const calls = probe.call.mock.calls.map((call) => `${call[1]} ${call[2]}`);
-    expect(calls.filter((one) => one === 'get /v1/auth/me')).toHaveLength(2);
-    expect(calls.lastIndexOf('get /v1/auth/me')).toBeLessThan(
-      calls.lastIndexOf('put /v1/auth/notifying'),
-    );
-    expect(lastPut()).toEqual({
-      desktop: false,
-      atLeast: 8,
-      types: ['fatigue'],
-      groups: ['fixture-ug-trucks'],
-      quiet: fresh.quiet,
-      mutes: [{ unitId: 'fixture-1', type: null, until: '2027-01-01T00:00:00.000Z' }],
-    });
-    expect(probe.amend).toHaveBeenCalledWith({ notifying: lastPut() });
-    widget.unmount();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
+    try {
+      const widget = await mount();
+      const fresh: Notifying = {
+        desktop: false,
+        atLeast: 5,
+        types: ['fatigue'],
+        groups: ['fixture-ug-trucks'],
+        quiet: { from: '21:00', to: '05:00', zone: 'UTC', letCritical: false },
+        mutes: [
+          { unitId: 'fixture-2', type: 'door', until: null },
+          { unitId: 'fixture-1', type: null, until: '2027-01-01T00:00:00.000Z' },
+        ],
+      };
+      probe.server = { ...PERSON, notifying: fresh };
+      await pressRow('Door on Evidence vehicle 2');
+      await pressRow('8 · Critical');
+      const calls = probe.call.mock.calls.map((call) => `${call[1]} ${call[2]}`);
+      expect(calls.filter((one) => one === 'get /v1/auth/me')).toHaveLength(2);
+      expect(calls.lastIndexOf('get /v1/auth/me')).toBeLessThan(
+        calls.lastIndexOf('put /v1/auth/notifying'),
+      );
+      expect(lastPut()).toEqual({
+        desktop: false,
+        atLeast: 8,
+        types: ['fatigue'],
+        groups: ['fixture-ug-trucks'],
+        quiet: fresh.quiet,
+        mutes: [{ unitId: 'fixture-1', type: null, until: '2027-01-01T00:00:00.000Z' }],
+      });
+      expect(probe.amend).toHaveBeenCalledWith({ notifying: lastPut() });
+      widget.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the form and shows the reason when a save fails, then sends the kept edits again', async () => {
@@ -454,16 +470,76 @@ describe('notifications screen', () => {
     widget.unmount();
   });
 
-  it('keeps the held whole set and shows the reason when the save fails offline', async () => {
+  it('keeps the held edits when the fresh read fails and retries without another change', async () => {
     const widget = await mount();
     probe.getError = 'Offline: no install';
-    probe.putError = 'Offline: no install';
     await flip('Browser notifications', false);
-    expect(lastPut()).toEqual({ ...STORED, desktop: false });
+    expect(probe.puts).toHaveLength(0);
     expect(probe.switches.get('Browser notifications')?.value).toBe(false);
     expect(shown(widget)).toContain('Offline: no install');
     expect(probe.refused).toHaveBeenCalled();
     expect(probe.amend).not.toHaveBeenCalled();
+    probe.getError = null;
+    await pressButton('Try saving again');
+    expect(lastPut()).toEqual({ ...STORED, desktop: false });
+    expect(probe.amend).toHaveBeenCalledWith({ notifying: lastPut() });
+    expect(probe.done).toHaveBeenCalled();
+    expect(shown(widget)).not.toContain('Offline: no install');
+    widget.unmount();
+  });
+
+  it('keeps a renewed mute when adding another from a screen that opened with its old expired copy', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-26T12:00:00Z'));
+    try {
+      const expired: Notifying = {
+        ...STORED,
+        mutes: [{ unitId: 'fixture-2', type: 'door', until: '2026-01-01T00:00:00.000Z' }],
+      };
+      const renewed: Notifying = {
+        ...STORED,
+        mutes: [{ unitId: 'fixture-2', type: 'door', until: '2027-02-01T00:00:00.000Z' }],
+      };
+      probe.me = { ...PERSON, notifying: expired };
+      probe.server = { ...PERSON, notifying: renewed };
+      const widget = await mount();
+      expect(shown(widget)).toContain('Nothing is muted');
+      await pressButton('Add a mute');
+      await answerAsk('What should be muted?', 'Everything');
+      await answerAsk('Mute until when?', 'For 1 hour');
+      expect(lastPut()?.mutes).toEqual([
+        { unitId: 'fixture-2', type: 'door', until: '2027-02-01T00:00:00.000Z' },
+        { unitId: null, type: null, until: '2026-12-26T13:00:00.000Z' },
+      ]);
+      widget.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps quiet hours standing when their save is refused and retries them', async () => {
+    const widget = await mount();
+    probe.putError = 'The install could not be reached.';
+    await type('From', '23:00');
+    await type('To', '06:00');
+    await pressButton('Save quiet hours');
+    expect(lastPut()).toEqual({
+      ...STORED,
+      quiet: { from: '23:00', to: '06:00', zone: 'Europe/Berlin', letCritical: true },
+    });
+    expect(shown(widget)).toContain('The install could not be reached.');
+    expect(field('From').value).toBe('23:00');
+    expect(field('To').value).toBe('06:00');
+    expect(probe.done).not.toHaveBeenCalled();
+    probe.putError = null;
+    await pressButton('Try saving again');
+    expect(probe.puts).toHaveLength(2);
+    expect(lastPut()).toEqual({
+      ...STORED,
+      quiet: { from: '23:00', to: '06:00', zone: 'Europe/Berlin', letCritical: true },
+    });
+    expect(probe.done).toHaveBeenCalled();
+    expect(shown(widget)).not.toContain('The install could not be reached.');
     widget.unmount();
   });
 

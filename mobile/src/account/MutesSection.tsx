@@ -65,9 +65,7 @@ export function MutesSection({
   const chooseDuration = (target: Target) => {
     const spans = MUTE_SPANS.map((span) => ({ label: span.label, value: span }));
     pick('Mute until when?', spans, (span) => {
-      onChange((held) =>
-        addMute(liveMutes(held, new Date()), { ...target, until: muteUntil(span.value) }),
-      );
+      onChange((held) => addMute(held, { ...target, until: muteUntil(span.value) }));
     });
   };
 

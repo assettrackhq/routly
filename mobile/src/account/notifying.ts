@@ -190,22 +190,53 @@ export function preparedNotifying(
 
 /**
  * Reloads the person first, so a change made elsewhere survives and the person's own edits still
- * win. A reload that fails leaves the snapshot the form opened with; a refused write returns null
- * and leaves the caller holding its edits.
+ * win. An offline or refused reload never writes the stale whole set; both callers keep the form
+ * standing and show the reason.
  */
-export async function saveNotifying(
+export type SaveResult =
+  | { ok: true; notifying: Notifying }
+  | { ok: false; source: 'reload' | 'write'; reason: string | null };
+
+const failureReason = (reason: unknown): string =>
+  reason instanceof Error ? reason.message : String(reason);
+
+async function saveAfterReload(
+  reload: () => Promise<Pick<Me, 'notifying'>>,
+  send: (body: Notifying) => Promise<unknown | null>,
+  build: (fresh: Notifying) => Notifying,
+): Promise<SaveResult> {
+  let fresh: Notifying;
+  try {
+    fresh = notifyingOf((await reload()).notifying);
+  } catch (reason) {
+    return { ok: false, source: 'reload', reason: failureReason(reason) };
+  }
+  const body = build(fresh);
+  try {
+    if ((await send(body)) === null) return { ok: false, source: 'write', reason: null };
+  } catch (reason) {
+    return { ok: false, source: 'write', reason: failureReason(reason) };
+  }
+  return { ok: true, notifying: body };
+}
+
+export const saveNotifying = (
   previous: Notifying,
   held: Notifying,
   reload: () => Promise<Pick<Me, 'notifying'>>,
   send: (body: Notifying) => Promise<unknown | null>,
   now = new Date(),
-): Promise<Notifying | null> {
-  let fresh = previous;
-  try {
-    fresh = notifyingOf((await reload()).notifying);
-  } catch {
-    // Offline or refused reload: the write below still carries every field of the set.
-  }
-  const body = preparedNotifying(previous, held, fresh, now);
-  return (await send(body)) === null ? null : body;
-}
+): Promise<SaveResult> =>
+  saveAfterReload(reload, send, (fresh) => preparedNotifying(previous, held, fresh, now));
+
+/** Applies an explicitly chosen mute to the fresh set, even when the cached set already had it. */
+export const saveNewMute = (
+  mute: Mute,
+  reload: () => Promise<Pick<Me, 'notifying'>>,
+  send: (body: Notifying) => Promise<unknown | null>,
+  now = new Date(),
+): Promise<SaveResult> =>
+  saveAfterReload(reload, send, (fresh) => ({
+    ...fresh,
+    mutes: liveMutes(addMute(fresh.mutes, mute), now),
+  }));

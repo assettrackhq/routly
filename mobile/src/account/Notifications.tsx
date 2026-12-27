@@ -10,7 +10,7 @@ import type { Notifying } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { eventLabel, severityLabel } from '@/domain/meta';
 import { feel } from '@/lib/feel';
-import { Group, ListRow, Page, Refusal } from '@/ui';
+import { Button, Group, Inset, ListRow, Page, Refusal } from '@/ui';
 import { MutesSection } from './MutesSection';
 import { ManyChoices, OneChoices } from './NotificationChoices';
 import { mergeNotifying, notifyingOf, SEVERITIES, saveNotifying, severityValue } from './notifying';
@@ -29,6 +29,8 @@ export default function NotificationsScreen() {
   const baselineRef = useRef(initial);
   const saving = useRef(false);
   const pending = useRef(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [needsRetry, setNeedsRetry] = useState(false);
   const put = useAccountWrite('put', '/v1/auth/notifying');
   const settings = useLoad('/v1/settings');
   const groups = useLoad('/v1/unit-groups');
@@ -42,20 +44,29 @@ export default function NotificationsScreen() {
       while (pending.current) {
         pending.current = false;
         const want = heldRef.current;
-        if (same(want, baselineRef.current)) continue;
+        if (same(want, baselineRef.current)) {
+          setNeedsRetry(false);
+          continue;
+        }
         const previous = baselineRef.current;
-        const body = await saveNotifying(
+        setFailure(null);
+        put.clearError();
+        const saved = await saveNotifying(
           previous,
           want,
           () => refreshMe(base),
           (payload) => put.send({ body: payload }),
         );
-        if (body === null) {
+        if (!saved.ok) {
           pending.current = false;
+          setFailure(saved.reason);
+          setNeedsRetry(true);
           feel.refused();
           break;
         }
+        const body = saved.notifying;
         baselineRef.current = body;
+        setNeedsRetry(false);
         if (same(heldRef.current, want)) {
           heldRef.current = body;
           setHeld(body);
@@ -78,6 +89,14 @@ export default function NotificationsScreen() {
     heldRef.current = next;
     setHeld(next);
     pending.current = true;
+    void flush();
+  };
+
+  const retry = () => {
+    if (saving.current) return;
+    pending.current = true;
+    setFailure(null);
+    put.clearError();
     void flush();
   };
 
@@ -159,7 +178,12 @@ export default function NotificationsScreen() {
           change((current) => ({ ...current, mutes: changeMutes(current.mutes) }))
         }
       />
-      <Refusal inset>{put.error ?? readError}</Refusal>
+      <Refusal inset>{failure ?? put.error ?? readError}</Refusal>
+      {needsRetry ? (
+        <Inset>
+          <Button label="Try saving again" kind="plain" onPress={retry} />
+        </Inset>
+      ) : null}
     </Page>
   );
 }
