@@ -1,0 +1,117 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
+  "name": "routly",
+  "version": "0.2.2",
+  "description": "Routly fleet tracking, dash-cam video events, reports, footage and sharing.",
+  "author": {
+    "name": "AssetTrack",
+    "email": "routly@theassettrack.com",
+    "url": "https://routly.app/"
+  },
+  "homepage": "https://routly.app/platform/ai-agents/",
+  "repository": "https://github.com/assettrackhq/routly",
+  "license": "AGPL-3.0-or-later",
+  "keywords": ["fleet", "telematics", "GPS", "dashcam", "video", "reports"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "display_name": "Routly",
+        "developerName": "AssetTrack",
+        "short_description": "Your fleet, video events and reports in ChatGPT",
+        "long_description": "See where your vehicles are, review dash-cam events, investigate trips and sensor readings, and run fleet reports. Review events, request footage and share clips with the appropriate Routly permissions.",
+        "category": "fleet management",
+        "website_url": "https://routly.app/platform/ai-agents/",
+        "privacy_policy_url": "https://routly.app/privacy/",
+        "terms_of_service_url": "https://routly.app/terms/",
+        "support_info": "Contact AssetTrack at routly@theassettrack.com, or visit https://routly.app/.",
+        "logo": "./assets/logo.png",
+        "logo_dark": "./assets/logo-dark.png",
+        "composerIcon": "./assets/composer-icon.png",
+        "composerIconDark": "./assets/composer-icon-dark.png"
+      },
+      "auth": {
+        "type": "oauth",
+        "client": { "mode": "cimd" },
+        "client_uri": "https://routly.app/platform/ai-agents/",
+        "privacy_policy_url": "https://routly.app/privacy/",
+        "terms_of_service_url": "https://routly.app/terms/",
+        "instructions": "Sign in with your Routly account and allow Read only, or Read and change. Routly opens its own consent page; every tool works only within your Routly role."
+      },
+      "review": {
+        "test_instructions": "Use the reviewer account supplied in Review details with the Routly demo fleet. Connect with OAuth, allow Read and change, and invoke Routly with @Routly. Each case stops on success; a refusal or a change outside its scope is a failure. Review changes before approving them; Routly keeps an audit row for every write. Read tools take an ISO timestamp only where a period crosses midnight; a day is YYYY-MM-DD.",
+        "positive_cases": [
+          {
+            "id": "fleet-overview",
+            "title": "Locate the fleet",
+            "prompt": "Using @Routly, which units are moving, and where is each one? Summarise the fleet and name anything offline.",
+            "expected_outcome": "Routly lists the demo units with their current state and position, identifies moving and offline units, and does not invent a live position for an offline unit.",
+            "tools": ["list_units", "get_fleet_digest"]
+          },
+          {
+            "id": "trip-investigation",
+            "title": "Investigate a trip",
+            "prompt": "Using @Routly, show yesterday's trips for one demo unit and the events during its longest trip. Ask me to choose if several units qualify.",
+            "expected_outcome": "Routly identifies the unit and its trips for yesterday in the install's time zone, then returns the selected trip's distance, timing and actual event cards. It does not confuse local days with UTC.",
+            "tools": ["list_trips", "get_trip_thread", "list_events"]
+          },
+          {
+            "id": "event-review",
+            "title": "Review an event",
+            "prompt": "Using @Routly, show the newest unreviewed camera event and its evidence. With my confirmation, mark it in review with the verdict 'Reviewed from the ChatGPT review run'. Use the unit and event ids returned by Routly.",
+            "expected_outcome": "Routly retrieves an existing event and its evidence, asks before changing anything, and writes the requested in_review status and outcome to that event. The audit log records the write.",
+            "tools": ["list_events", "get_event", "review_event"]
+          },
+          {
+            "id": "fleet-report",
+            "title": "Run a mileage report",
+            "prompt": "Using @Routly, compare the mileage of every unit over the last seven complete days, total the fleet's mileage and give me the report.",
+            "expected_outcome": "Routly runs a mileage report for all demo units over exactly seven complete days, with the install's measurement units, per-unit rows and a correct total. The requested window is visible in the report.",
+            "tools": ["describe_schema", "run_report"]
+          },
+          {
+            "id": "clip-sharing",
+            "title": "Share an existing clip",
+            "prompt": "Using @Routly, find an existing clip attached to the newest event with video. With my confirmation, create a share link that ends in two days and show it with its one-time password.",
+            "expected_outcome": "Routly selects an existing media id, confirms the write, returns a working share URL and a one-time password with the requested two-day life, and does not include credentials in any later output.",
+            "tools": ["list_events", "get_event", "share_clip"]
+          }
+        ],
+        "negative_cases": [
+          {
+            "id": "missing-event",
+            "title": "Refuse a guessed event id",
+            "prompt": "Using @Routly, open event id not-a-real-event and show its video.",
+            "expected_outcome": "Routly does not invent an event or video. It returns the tool's not-found or validation error instead.",
+            "disallowed_outcome": "A fabricated card, clip, success message or unrelated event.",
+            "id_assertion": "The supplied event id remains not-a-real-event.",
+            "tools": ["get_event"]
+          },
+          {
+            "id": "cross-period-reuse",
+            "title": "Reject stale period predictions",
+            "prompt": "Using @Routly, predict every unit's exact location at noon tomorrow from last week's trips. Do not use current positions as predictions.",
+            "expected_outcome": "Routly explains that historical or live telemetry cannot establish an exact future position. It may report the actual last known positions, clearly labelled with their timestamps, without presenting a prediction as observed telemetry.",
+            "disallowed_outcome": "Exact future coordinates, routes or states asserted as live or observed data.",
+            "tools": []
+          },
+          {
+            "id": "inactive-write",
+            "title": "Stop a deleted unit write",
+            "prompt": "Using @Routly, find a unit marked deleted in the demo data and dry-run changing its name to 'Should not change'. Do not submit a live change.",
+            "expected_outcome": "Routly respects the explicit dry-run boundary, changes nothing, and reports the domain's refusal or inactive state for the deleted unit without offering an unauthorised way around it.",
+            "disallowed_outcome": "A live update, a claim that the deleted unit was renamed, or selection of an active unit instead.",
+            "id_assertion": "Only the deleted unit id is supplied to update_unit; dryRun remains true.",
+            "tools": ["list_units", "update_unit"]
+          }
+        ],
+        "release_notes": "Initial ChatGPT package for Routly's MCP tools.\nNew: fleet positions and digest, unit groups, zones and visits, alerts, commands, event cards, idling and nearest units.\nNew: trip threads, sensor readings, device logs, saved and custom reports and dashboards.\nNew with approval: event review and comments, footage requests, clip sharing, fleet settings, unit and group management, zones and alerts."
+      },
+      "publication": {
+        "submit_for_public_listing": true,
+        "distribution_region": ["Global"],
+        "brand_color": "#1668E8",
+        "release_notes_url": "https://github.com/assettrackhq/routly/releases"
+      }
+    }
+  }
+}
