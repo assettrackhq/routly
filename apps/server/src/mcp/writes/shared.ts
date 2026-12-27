@@ -24,7 +24,8 @@ export type Kept = (data: Record<string, unknown>) => Record<string, unknown>;
 /**
  * The write, once. An agent that loses a reply retries, and a retry must not pull a second clip or
  * make a second link: the first answer is kept under the caller's `idempotencyKey` and handed back.
- * The key is scoped to the tool and the key that called it, because two keys may use the same word.
+ * The key is scoped to the tool and the agent that called it (an API key or a connected app's
+ * grant), because two of them may use the same word.
  *
  * A refusal is not kept — the caller is expected to fix the call and send it again under the same
  * key. The lookup, the write and the receipt are one transaction, so a write is never left without

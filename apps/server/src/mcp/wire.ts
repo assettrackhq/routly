@@ -1,29 +1,9 @@
 // The shape of every MCP answer: a sentence a model can read, data it can parse, and no key
 // anywhere in either. Errors are data too, so a model is told what to send instead of guessing.
 import { limits } from '../config/limits.js';
+import { redact, scrub } from '../infra/redact.js';
 
-/**
- * A Routly credential as it appears in text: an API key (`fsk_`), an OAuth access or refresh token
- * (`fsoa_`, `fsor_`), or an authorization code (`fsoc_`). Somebody pastes one into a report's name,
- * an event's note or a client header, and that text comes back out through a tool answer or lands
- * in the request log: the one place to catch it is on the way out. The prefix and eight characters
- * is already enough to be worth hiding.
- */
-const SECRET_IN_TEXT = /(fsk|fsoa|fsor|fsoc)_[A-Za-z0-9_-]{8,}/g;
-
-export const redact = (text: string) => text.replace(SECRET_IN_TEXT, '$1_…');
-
-/** The same pass over a whole answer: keys and values, however deep, arrays included. */
-export function scrub<T>(value: T): T {
-  if (typeof value === 'string') return redact(value) as T;
-  if (Array.isArray(value)) return value.map(scrub) as T;
-  if (value && typeof value === 'object' && !(value instanceof Date)) {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([k, v]) => [redact(k), scrub(v)]),
-    ) as T;
-  }
-  return value;
-}
+export { redact, scrub };
 
 /// The `_meta` field of a refused resource read: its refusal code, which the request log reads. A
 /// refused read is a successful JSON-RPC answer, so nothing else says it was refused.

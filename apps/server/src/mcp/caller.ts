@@ -6,7 +6,7 @@ import { type Action, can, type Role } from '../access/rbac.js';
 import type { ApiKey } from '../db/schema.js';
 import type { Actor } from '../domain/core/index.js';
 import { writeAudit } from '../infra/audit.js';
-import { type Answer, fail } from './wire.js';
+import { type Answer, fail, redact } from './wire.js';
 
 /// A connected app speaking over OAuth: the grant names the person it acts for and the access they
 /// approved at consent, and the role is theirs as it stands at this call, read fresh by the bearer
@@ -47,8 +47,7 @@ export interface Caller {
 const CLIENT_MOST = 120;
 
 export function clientName(raw: string | undefined | null): string | undefined {
-  const line = (raw ?? '')
-    .replace(/[^\x20-\x7e]/g, '')
+  const line = redact((raw ?? '').replace(/[^\x20-\x7e]/g, ''))
     .trim()
     .slice(0, CLIENT_MOST);
   return line || undefined;
@@ -180,8 +179,8 @@ export function guard(action: Action | null, caller: Caller, writes = false): An
 function signIn(metadata: string | null): Answer {
   const answer = fail(
     'no_key',
-    'this endpoint needs an API key',
-    'Send it as `Authorization: Bearer fsk_…`. Make one in the console under Account → API keys.',
+    'this endpoint needs an API key or a connected app',
+    'Send an API key as `Authorization: Bearer fsk_…`, or connect an app through the OAuth metadata document this endpoint names. Make a key in the console under Account → API keys.',
   );
   if (!metadata) return answer;
   return { ...answer, _meta: { [WWW_AUTHENTICATE]: [`Bearer resource_metadata="${metadata}"`] } };

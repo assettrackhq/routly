@@ -9,7 +9,7 @@ import { expect, it } from 'vitest';
 
 const { deps } = await import('../ports/index.js');
 const { db } = await import('../db/client.js');
-const { oauthClient, user } = await import('../db/schema.js');
+const { audit, oauthClient, toolCall, user } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { pkceChallenge, resolveOAuthAccess } = await import('../access/oauthToken.js');
 const { revokeGrant } = await import('../access/oauthGrant.js');
@@ -209,19 +209,61 @@ it('keeps the sign-in challenge on a resource read refused for want of a credent
   expect(JSON.parse(refused.result?.contents?.[0]?.text ?? '{}')).toMatchObject({ code: 'no_key' });
 });
 
-it('lets an app the person allowed to change make a write', async () => {
+it('lets an app the person allowed to change make a write and name it in the audit and receipt', async () => {
   const me = await signedIn('owner');
   const pair = await connectApp(me, 'write');
-  expect(pair.scope).toBe('write offline_access');
+  expect(pair.scope).toBe('read write offline_access');
+  const opened = await resolveOAuthAccess(pair.access_token);
+  const grantId = opened && 'resolved' in opened ? opened.resolved.grant.id : '';
 
-  const res = await call(pair.access_token, 'update_settings', {
-    fleetName: 'OAuth Fleet',
-    dryRun: true,
-  });
+  /// Every scope a tool advertises is one the token carries, so a client checking `tools/list`
+  /// against its token sees the read tools and the write tools it may call.
+  const listed = await speak(pair.access_token, { jsonrpc: '2.0', id: 1, method: 'tools/list' });
+  const tools = ((await listed.json()) as Json).result?.tools ?? [];
+  const carries = new Set(pair.scope.split(' '));
+  for (const tool of tools) {
+    for (const scheme of (tool._meta?.securitySchemes ?? []) as { scopes: string[] }[]) {
+      for (const scope of scheme.scopes) {
+        expect(carries.has(scope), `${tool.name} wants ${scope}`).toBe(true);
+      }
+    }
+  }
+
+  const res = await call(
+    pair.access_token,
+    'update_settings',
+    { fleetName: 'OAuth Fleet' },
+    { 'x-routly-client': `Chat ${pair.access_token}` },
+  );
   expect(res.status).toBe(200);
   const answered = (await res.json()) as Json;
   expect(answered.result?.isError, JSON.stringify(answered)).toBeFalsy();
-  expect(answered.result?.structuredContent).toMatchObject({ dryRun: true });
+
+  /// The deed is the app's, and the token pasted into the client header is not stored.
+  const deeds = await db.select().from(audit).where(eq(audit.action, 'settings.write'));
+  const deed = deeds.find(
+    (row) => (row.detail as Record<string, unknown> | null)?.grantId === grantId,
+  );
+  expect(deed).toMatchObject({ actorName: 'Example Chat (app)', actorKind: 'agent' });
+  expect(JSON.stringify(deed)).not.toContain(pair.access_token);
+  expect((deed?.detail ?? {}) as Record<string, unknown>).toMatchObject({ client: 'Chat fsoa_…' });
+
+  /// A retry under one idempotency key is kept against the grant, not just the tool's name.
+  const made = await call(pair.access_token, 'save_alert', {
+    name: 'Grant fatigue',
+    level: 'critical',
+    trigger: { kind: 'event', types: ['fatigue'] },
+    actions: [{ kind: 'task', assignee: null, note: '' }],
+    idempotencyKey: 'grant-1',
+  });
+  expect(made.status).toBe(200);
+  const kept = (await made.json()) as Json;
+  expect(kept.result?.isError, JSON.stringify(kept)).toBeFalsy();
+  const receipts = await db
+    .select({ id: toolCall.id })
+    .from(toolCall)
+    .where(eq(toolCall.id, `save_alert:${grantId}:grant-1`));
+  expect(receipts).toHaveLength(1);
 });
 
 it('reads the person’s role at each call, so a demotion bites the next call', async () => {
@@ -260,6 +302,26 @@ it('refuses a token minted for another resource', async () => {
     'resource_metadata="https://localhost:5182/.well-known/oauth-protected-resource/v1/mcp"',
   );
   expect(await res.json()).toMatchObject({ error: expect.stringContaining('another resource') });
+});
+
+it('keeps a batch at 200, each refused message carrying its own challenge', async () => {
+  const res = await speak(null, [
+    {
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'tools/call',
+      params: { name: 'list_alerts', arguments: {} },
+    },
+    { jsonrpc: '2.0', id: 8, method: 'tools/list' },
+  ]);
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as Json[];
+  expect(Array.isArray(body)).toBe(true);
+  const refused = body.find((one) => one.result?.isError);
+  expect(refused?.result?._meta?.['mcp/www_authenticate']).toEqual([
+    `Bearer resource_metadata="${METADATA}"`,
+  ]);
+  expect(body.some((one) => (one.result?.tools?.length ?? 0) > 0)).toBe(true);
 });
 
 it('refuses an unknown or ended token with a 401 challenge naming the metadata', async () => {

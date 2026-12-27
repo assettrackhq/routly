@@ -25,6 +25,12 @@ it('takes an OAuth token or code out of text too, keeping its own prefix', () =>
   expect(redact('the fsoa_ and fsor_ prefixes')).toBe('the fsoa_ and fsor_ prefixes');
 });
 
+it('takes a key split by invisible characters out too', () => {
+  expect(redact(`fsk_abcd\u200b1234efgh`)).toBe('fsk_…');
+  expect(redact(`fsoa_abcd\u00ad1234efgh`)).toBe('fsoa_…');
+  expect(redact(`fsor_abcd\u200e1234efgh`)).toBe('fsor_…');
+});
+
 it('takes a key out of a whole answer, however deep it is buried', () => {
   const at = new Date(1_700_000_000_000);
   const scrubbed = scrub({

@@ -51,6 +51,12 @@ async function formOf(c: Context<Vars>): Promise<Record<string, string> | { erro
   return fields;
 }
 
+/// The scopes a grant's tokens carry. A write grant also reads: every changing tool can read, and
+/// `tools/list` declares each read tool needing `read`, so a token that could write but not read
+/// would contradict the metadata and a step-up asking for `read write` would be echoed narrower.
+const scopeOf = (access: OAuthAccess) =>
+  access === 'write' ? 'read write offline_access' : 'read offline_access';
+
 /// The grant was made for one access level by the person at consent; a token request can name
 /// scopes but never widen them, so the answer echoes what the grant already holds.
 const answerTokens = (pair: TokenPair, access: OAuthAccess) => ({
@@ -58,7 +64,7 @@ const answerTokens = (pair: TokenPair, access: OAuthAccess) => ({
   token_type: 'Bearer' as const,
   expires_in: Math.round(limits.oauth.accessLife / SECOND_MS),
   refresh_token: pair.refreshToken,
-  scope: `${access} offline_access`,
+  scope: scopeOf(access),
 });
 
 oauthToken.post('/token', async (c) => {

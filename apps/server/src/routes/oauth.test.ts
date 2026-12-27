@@ -587,7 +587,9 @@ it('echoes a read-and-change grant and requires the resource on refresh, without
   const res = await exchange(code);
   expect(res.status).toBe(200);
   const pair = (await res.json()) as TokenPair;
-  expect(pair.scope).toBe('write offline_access');
+  /// A grant that may change things also reads them: every changing tool can read, and read tools
+  /// declare the `read` scope, so the token carries both.
+  expect(pair.scope).toBe('read write offline_access');
   expect(await resolveOAuthAccess(pair.access_token)).toMatchObject({
     resolved: { grant: { access: 'write', resource: RESOURCE } },
   });
@@ -602,7 +604,9 @@ it('echoes a read-and-change grant and requires the resource on refresh, without
   });
   const rotated = await refreshWith(pair.refresh_token);
   expect(rotated.status).toBe(200);
-  expect(((await rotated.json()) as TokenPair).refresh_token).not.toBe(pair.refresh_token);
+  const next = (await rotated.json()) as TokenPair;
+  expect(next.refresh_token).not.toBe(pair.refresh_token);
+  expect(next.scope).toBe('read write offline_access');
 });
 
 it('refuses a code exchange with the wrong client, redirect, verifier or resource without spending it', async () => {

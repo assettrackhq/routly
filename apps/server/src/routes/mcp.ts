@@ -209,11 +209,14 @@ async function speakMcp(c: Context<Vars>): Promise<Response> {
     } else if (sent !== undefined && response.status === 200) {
       const body: unknown = await response.clone().json();
       await logRequest(c, started, outcomesOf(sent, body));
-      /// RFC 6750: a token too narrow for the call is refused with 403 `insufficient_scope`; a
-      /// call with no credential, or an unusable token, is a 401. The tool result keeps the same
-      /// challenge in `_meta` for clients that read the body rather than the header.
+      /// RFC 6750: a single call with a token too narrow is refused with 403 `insufficient_scope`;
+      /// one with no credential, or an unusable token, is a 401, and the tool result keeps the
+      /// same challenge in `_meta` for clients that read the body rather than the header. A batch
+      /// stays 200: the contract describes 401/403 as one ApiError or one JSON-RPC reply, not an
+      /// array, and a client that treats the status as the whole request's failure would discard
+      /// a sibling message that succeeded. Each challenged message still carries its own `_meta`.
       const challenge = challengeIn(body);
-      if (challenge !== null) {
+      if (challenge !== null && !Array.isArray(sent)) {
         return new Response(JSON.stringify(body), {
           status: challengeError(challenge) === 'insufficient_scope' ? 403 : 401,
           headers: { 'content-type': 'application/json', 'WWW-Authenticate': challenge },

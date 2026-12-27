@@ -25318,7 +25318,7 @@
           },
           "scope": {
             "type": "string",
-            "description": "Space-separated scopes granted: `read` or `write`, and `offline_access`."
+            "description": "Space-separated scopes granted: `read`, `write` (which includes `read`), and `offline_access`."
           }
         },
         "required": ["access_token", "token_type", "expires_in", "refresh_token", "scope"],

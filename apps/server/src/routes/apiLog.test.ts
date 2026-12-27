@@ -18,7 +18,7 @@ vi.mock('../domain/fleet/index.js', async (original) => {
 });
 
 const { db } = await import('../db/client.js');
-const { apiKey, apiRequest, session, user } = await import('../db/schema.js');
+const { apiKey, apiRequest, oauthGrant, session, user } = await import('../db/schema.js');
 const { createApiKey, revokeApiKey } = await import('../access/apikey.js');
 const { hashPassword } = await import('../auth/password.js');
 const { buildApp } = await import('../app.js');
@@ -132,6 +132,37 @@ describe('a live key', () => {
         ip: '',
       }),
     ]);
+  });
+
+  it('names a connected app where a grant id stands, and filters by it', async () => {
+    const grantId = 'grant-log-1';
+    await db.insert(oauthGrant).values({
+      id: grantId,
+      userId: OWNER.id,
+      clientId: 'https://chat.example.com/client.json',
+      clientName: 'Example Chat',
+      resource: 'https://localhost:5181/v1/mcp',
+      access: 'read',
+    });
+    await db.insert(apiRequest).values({
+      id: 'req-log-1',
+      keyId: grantId,
+      ownerId: OWNER.id,
+      ownerName: `${OWNER.name} · Example Chat`,
+      name: 'list_units',
+      result: 'ok',
+      code: null,
+      ms: 5,
+      ip: '',
+      country: null,
+      userAgent: '',
+    });
+    const all = await rows();
+    expect(all).toContainEqual(
+      expect.objectContaining({ keyId: grantId, keyName: 'Example Chat' }),
+    );
+    const filtered = await rows(`?key=${grantId}`);
+    expect(filtered).toMatchObject([{ keyId: grantId, keyName: 'Example Chat' }]);
   });
 
   it('keeps the address the trusted proxy appended, and drops what is not one', async () => {

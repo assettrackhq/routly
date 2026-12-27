@@ -222,6 +222,41 @@ it('lets a key set no outside address, and keep only those a person already set'
   await run('delete_alert', { alertId: id });
 });
 
+it('keeps an outside destination a person removed out of a key’s replacement', async () => {
+  const mail = (addresses: string[]) => ({
+    ...fatigue,
+    name: 'Mailed',
+    actions: [
+      {
+        kind: 'email',
+        to: { userIds: [], roles: ['owner'], groupPeople: false },
+        addresses,
+        subject: 'Tired',
+        body: '',
+      },
+    ],
+  });
+  const owner = { id: null, name: 'Owner' };
+  const first = await saveAlert(mail(['dispatch@outside.test']), owner, undefined, 'owner');
+  if (!first || 'error' in first) throw new Error('the person’s alert was refused');
+  const id = first.id;
+  onTestFinished(async () => {
+    await db.delete(alert).where(eq(alert.id, id));
+  });
+  const removed = await saveAlert(mail([]), owner, id, 'owner');
+  expect(removed).toMatchObject({ id });
+
+  /// The agent's replacement names the address the person just removed; the check reads the
+  /// stored row inside the save, so what was removed cannot come back.
+  const replaced = await run('save_alert', { ...mail(['dispatch@outside.test']), alertId: id });
+  expect(replaced.err).toMatchObject({
+    code: 'not_allowed',
+    error: 'a key may not send to dispatch@outside.test',
+  });
+  const held = await getAlert(id);
+  expect(held?.actions[0]).toMatchObject({ addresses: [] });
+});
+
 it('leaves outside addresses out for a key that may not change alerts', async () => {
   const set = [
     {

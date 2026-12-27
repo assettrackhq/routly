@@ -1,39 +1,18 @@
-import { type AlertAction, alertBody } from '@routly/contract';
+import { alertBody } from '@routly/contract';
 import { z } from 'zod';
 import {
   deleteAlert,
   driverScopeError,
-  getAlert,
   pullsFootage,
   requireDriverPermission,
   saveAlert,
 } from '../../domain/alerts/index.js';
-import { actorOf, agentMay, audited, type Caller, isAgent } from '../caller.js';
+import { actorOf, agentMay, audited, isAgent } from '../caller.js';
 import { noAlert } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { privateDrivers } from '../tools/alertScopes.js';
 import { fail, ok } from '../wire.js';
 import { idempotencyKey, once } from './shared.js';
-
-const outside = (actions: unknown): string[] =>
-  (Array.isArray(actions) ? (actions as AlertAction[]) : []).flatMap((one) => {
-    if (one?.kind === 'email') return (one.addresses ?? []).map((a) => a.toLowerCase());
-    if (one?.kind !== 'webhook' || !one.url) return [];
-    try {
-      return [new URL(one.url).href];
-    } catch {
-      return [one.url];
-    }
-  });
-
-/// A key may not aim the install's letters or posts outside the fleet: an address or webhook URL the
-/// alert does not already hold, as a person set it in the console, is refused.
-async function strangers(caller: Caller, id: string, actions: unknown): Promise<string[]> {
-  const asked = outside(actions);
-  if (!isAgent(caller) || asked.length === 0) return [];
-  const held = new Set(id ? outside((await getAlert(id))?.actions) : []);
-  return asked.filter((one) => !held.has(one));
-}
 
 export const ALERT_WRITES: Record<string, ToolShape> = {
   save_alert: {
@@ -65,21 +44,21 @@ export const ALERT_WRITES: Record<string, ToolShape> = {
             'this key may not set up an alert that pulls footage',
             'Mint a key that includes sd.request, or leave video and image actions out.',
           );
-        const unheld = await strangers(caller, id, body.actions);
-        if (unheld.length > 0)
-          return fail(
-            'not_allowed',
-            `a key may not send to ${unheld.join(', ')}`,
-            'Outside addresses and webhook URLs are set by a person in the console. Leave `addresses` empty and reach people of the fleet through `to`, or send only addresses and URLs the alert already holds.',
-          );
         const saved = await saveAlert(
           body,
           actorOf(caller),
           id || undefined,
           isAgent(caller) ? undefined : 'owner',
+          { agent: isAgent(caller) },
         );
         if (!saved) return noAlert(id);
         if ('error' in saved) {
+          if (saved.outside)
+            return fail(
+              'not_allowed',
+              saved.error,
+              'Outside addresses and webhook URLs are set by a person in the console. Leave `addresses` empty and reach people of the fleet through `to`, or send only addresses and URLs the alert already holds.',
+            );
           if (saved.forbidden)
             return fail(
               'not_allowed',
