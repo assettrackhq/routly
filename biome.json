@@ -48,6 +48,7 @@
     },
     "rules": {
       "preset": "recommended",
+      "suspicious": { "noFocusedTests": "error", "noSkippedTests": "error" },
       "style": {
         "noNonNullAssertion": "off"
       },
