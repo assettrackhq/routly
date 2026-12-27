@@ -19,8 +19,10 @@ does not have.
 - On a personal Free, Plus, Go or Pro plan you cannot add this custom server. Install
   a published ChatGPT plugin from the directory instead; Routly's directory listing is
   a separate submission step. A personal plan can also use [Codex](codex.md) with an API key.
-- Your install sets `FS_PUBLIC_URL` to its public HTTPS origin, such as
-  `https://fleet.example.com`, not an internal address or a console-only website.
+- Your install sets `FS_PUBLIC_URL` to its public HTTPS API origin, such as
+  `https://fleet.example.com`, not an internal address or a console-only website. It also sets
+  `FS_PUBLIC_HOST` to the public HTTPS origin used for shared-clip links, so the review case
+  returns a usable URL rather than a bare `/share/...` path.
 
 ## Add a custom connection
 
@@ -105,8 +107,8 @@ Check all four URLs.
 
 The public `demo.routly.app` address is the console, not this API endpoint. No public
 deployment is confirmed as a complete OAuth target by this package. The maintainer
-must set `FS_PUBLIC_URL` on the chosen installation and verify all four MCP/OAuth
-URLs, including its `/.well-known/oauth-authorization-server` and
+must set `FS_PUBLIC_URL` and `FS_PUBLIC_HOST` on the chosen installation and verify all four
+MCP/OAuth URLs, including its `/.well-known/oauth-authorization-server` and
 `/.well-known/oauth-protected-resource/v1/mcp` documents, against the deployed
 release. The console website and deployed API may use separate origins.
 

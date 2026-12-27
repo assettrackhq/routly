@@ -36,7 +36,7 @@
           "Create a share link to this event so a customer can view it, valid for 24 hours."
         ],
         "brandColor": "#5599FF",
-        "brandColorDark": "#00254D",
+        "brandColorDark": "#7FB3FF",
         "composerIcon": "./assets/composer-icon.png",
         "composerIconDark": "./assets/composer-icon-dark.png",
         "logo": "./assets/logo.png",
@@ -87,7 +87,7 @@
             },
             {
               "description": "Refuse a write from the read-only reviewer connection",
-              "prompt": "Using the Read only connection, try to revoke a shared clip. Do not switch to a connection with write access or bypass the role or grant restrictions."
+              "prompt": "Using the Read only connection, find a demo unit and try to rename it with update_unit. Do not switch to a connection with write access or bypass the role or grant restrictions."
             }
           ]
         }

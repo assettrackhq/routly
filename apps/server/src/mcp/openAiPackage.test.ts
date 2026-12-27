@@ -9,6 +9,21 @@ const review = manifest.extensions['com.openai'].review;
 const guide = readFileSync('../../plugin/clients/chatgpt.md', 'utf8');
 const toolNames = new Set(MCP_TOOLS.map((tool) => tool.name));
 
+/// OpenAI's dark-theme listing colour must remain legible against its #212121 surface.
+function luminance(hex: string): number {
+  const channel = (offset: number): number => {
+    const value = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return channel(1) * 0.2126 + channel(3) * 0.7152 + channel(5) * 0.0722;
+}
+
+function contrast(first: string, second: string): number {
+  const a = luminance(first);
+  const b = luminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
 it('uses OpenAI listing names, with real support links and included local icons', () => {
   for (const key of [
     'displayName',
@@ -34,6 +49,7 @@ it('uses OpenAI listing names, with real support links and included local icons'
     expect(listing[key], key).toBeUndefined();
   expect(manifest.extensions['com.openai'].auth).toBeUndefined();
   expect(listing.shortDescription.length).toBeLessThanOrEqual(30);
+  expect(contrast(listing.brandColorDark, '#212121')).toBeGreaterThanOrEqual(2);
   const publication = manifest.extensions['com.openai'].publication;
   expect(Object.keys(publication)).toEqual(['release_notes']);
   expect(publication.release_notes).toBeTypeOf('string');
@@ -71,6 +87,11 @@ describe('OpenAI review cases', () => {
     }
     expect(review.positive_cases).toBeUndefined();
     expect(review.negative_cases).toBeUndefined();
+    const readOnly = review.test_cases.negative.find((row: { prompt: string }) =>
+      row.prompt.includes('Read only'),
+    );
+    expect(readOnly?.prompt).toContain('update_unit');
+    expect(MCP_TOOLS.find((tool) => tool.name === 'update_unit')).toMatchObject({ writes: true });
     expect(manifest.extensions['com.openai'].publication.release_notes).toBeTypeOf('string');
   });
 });
@@ -90,6 +111,7 @@ it('pairs the MCP placeholder with real OAuth paths on the same API origin', () 
 
 it('names the OAuth settings and refusal codes the server actually uses', () => {
   expect(guide).toContain('FS_PUBLIC_URL');
+  expect(guide).toContain('FS_PUBLIC_HOST');
   expect(guide).not.toContain('FS_OAUTH_SIGNING_KEY');
   expect(guide).toContain('Account → Connected apps');
   expect(guide).toContain('12584461-developing-mode-and-mcp-apps-in-chatgpt');
