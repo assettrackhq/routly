@@ -7,7 +7,7 @@ import { Warning } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
 import { COMMAND_LABEL, carried } from '@/screens/unit/commands/meta';
 import { OutputDialog } from '@/screens/unit/commands/outputs';
-import { QueueWarning } from '@/screens/unit/commands/QueueWarning';
+import { QueueWarning, useQueue } from '@/screens/unit/commands/QueueWarning';
 import { CommandCheck } from './CommandCheck';
 import { runSaved } from './run';
 
@@ -63,13 +63,15 @@ export function SavedCommand({
     if (await confirm()) close();
   };
   const next = { name: template.command, properties: template.properties ?? {} };
+  const { queue, error: queueError } = useQueue(unit.id);
   const ask = {
     busy,
     error,
+    ready: queue !== null,
     onSend: () => void finish(),
     onClose: close,
   };
-  const queue = <QueueWarning unitId={unit.id} next={next} />;
+  const warning = <QueueWarning queue={queue} error={queueError} next={next} />;
 
   if (template.command === 'output.set')
     // An output can stop a vehicle, saved or not: it asks for the unit's name, as its page does.
@@ -79,7 +81,7 @@ export function SavedCommand({
         {...(template.properties as { index: number; on: boolean })}
         {...ask}
       >
-        {queue}
+        {warning}
       </OutputDialog>
     );
   return (
@@ -91,7 +93,7 @@ export function SavedCommand({
       {...ask}
     >
       {unit.connected ? null : <Warning>{m.commands_dialog_offline({ name: unit.name })}</Warning>}
-      {queue}
+      {warning}
     </CommandCheck>
   );
 }

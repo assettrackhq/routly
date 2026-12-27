@@ -3947,6 +3947,18 @@
     },
     "status": 200
   },
+  "/v1/oauth/grants": {
+    "body": {
+      "grants": []
+    },
+    "status": 200
+  },
+  "/v1/oauth/grants/all": {
+    "body": {
+      "grants": []
+    },
+    "status": 200
+  },
   "/v1/oauth/request": {
     "body": {
       "error": "client_id is required"
@@ -6294,6 +6306,7 @@
       "mail": {
         "configured": false
       },
+      "openAiChallenge": "",
       "retentionDays": 90,
       "sharing": {
         "defaultExpiryDays": 7,

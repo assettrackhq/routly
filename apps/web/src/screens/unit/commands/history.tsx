@@ -13,17 +13,23 @@ import { dayAt } from '@/format';
 import { cn } from '@/lib/cn';
 import { usePhone } from '@/lib/usePhone';
 import { m } from '@/paraglide/messages.js';
-import { kindOf, nameOf, removalOf, replyOf, STATE_META } from './meta';
+import { carried, fullNameOf, kindOf, nameOf, removalOf, replyOf, STATE_META } from './meta';
 
 const NOTHING = <span className="text-muted-foreground">—</span>;
 
-/** A direct command has no template to be called by, so its values stand under its kind. */
+/** A template command shows what it carried under its name; a direct command says it with its kind. */
 function Command({ c }: { c: UnitCommand }) {
   const kind = kindOf(c);
+  const values = carried(c);
   return (
-    <p className="font-medium wrap-anywhere" title={kind}>
-      {c.template ? nameOf(c) : kind}
-    </p>
+    <>
+      <p className="font-medium wrap-anywhere" title={kind}>
+        {c.template ? nameOf(c) : kind}
+      </p>
+      {c.template && values ? (
+        <p className="text-label text-muted-foreground wrap-anywhere">{values}</p>
+      ) : null}
+    </>
   );
 }
 
@@ -108,7 +114,10 @@ export function CommandHistory({
         size="sm"
         disabled={busy}
         className={className}
-        aria-label={m.commands_button_remove_label({ command: nameOf(c), at: dayAt(c.createdAt) })}
+        aria-label={m.commands_button_remove_label({
+          command: fullNameOf(c),
+          at: dayAt(c.createdAt),
+        })}
         onClick={() => {
           onRemove(c.id);
           // The button is disabled and then gone, and focus must not land on another command's
@@ -167,7 +176,11 @@ export function CommandHistory({
     {
       key: 'command',
       header: m.commands_table_command(),
-      cell: (c) => <Command c={c} />,
+      cell: (c) => (
+        <div className="py-1">
+          <Command c={c} />
+        </div>
+      ),
       className: 'w-1/5 whitespace-normal',
     },
     {

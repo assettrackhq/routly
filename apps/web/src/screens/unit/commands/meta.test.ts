@@ -2,7 +2,16 @@ import { COMMAND_NAMES, COMMANDS_BY_PROTOCOL } from '@routly/contract';
 import { expect, test } from 'vitest';
 import type { UnitCommand } from '@/api';
 import { m } from '@/paraglide/messages.js';
-import { COMMAND_LABEL, carried, kindOf, nameOf, removalOf, replyOf, STATE_META } from './meta';
+import {
+  COMMAND_LABEL,
+  carried,
+  fullNameOf,
+  kindOf,
+  nameOf,
+  removalOf,
+  replyOf,
+  STATE_META,
+} from './meta';
 
 test('a history row names what the command carried', () => {
   const row = (name: UnitCommand['name'], properties: Record<string, unknown>) =>
@@ -56,4 +65,7 @@ test('a command is called by its template, a direct one by its kind', () => {
     'Night mode',
   );
   expect(kindOf(row)).toBe('Switch output: Output 2 on');
+  expect(
+    fullNameOf({ name: 'reboot', properties: {}, template: { id: 't', name: 'Restart' } } as never),
+  ).toBe('Restart');
 });

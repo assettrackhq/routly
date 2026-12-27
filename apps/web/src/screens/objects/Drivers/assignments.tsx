@@ -110,10 +110,7 @@ export function DriverAssignments({
           path={path}
           edit={form.edit}
           onClose={() => setForm(null)}
-          onDone={() => {
-            setForm(null);
-            changed();
-          }}
+          onDone={changed}
         />
       ) : null}
       <Confirm

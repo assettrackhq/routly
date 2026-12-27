@@ -32,7 +32,17 @@ flowchart LR
 - Every answer is scrubbed of anything shaped like a key (`redact` in `mcp/wire.ts`), error
   messages included, so a key that reaches a log line or a note does not reach the model.
 
-Why keys and not OAuth is argued in [../06-agent-access.md](../06-agent-access.md).
+### A connected app is a person's too
+
+A chat app arrives over OAuth instead of with a key, and the same rules hold: the grant belongs to
+the person who approved it, acts with their role as it stands at each call inside `KEY_ACTIONS`,
+and reaches no further than the read-only or read-and-change access they chose. A call that
+runs, and a read that is refused, is audited with the app's name in `actorName` and the grant id and
+the person's id as `grantId` and `owner` in `detail`; a write the guard refuses before it runs
+leaves no audit row, only its row in the API request log. The grant ends when the
+person disconnects it, is removed, or the organisation is deleted — in the same transaction — and
+its tokens are opaque and stored only as hashes, like a key. [../06-agent-access.md](../06-agent-access.md)
+has the flow, the discovery documents and every threshold.
 
 ### Where a client keeps its key
 
@@ -110,4 +120,7 @@ owner configures or can switch off, each with its `FS_*` variable:
 | a browser's push service  | a notification someone subscribed to                                                            | not subscribing                      |
 | Sentry or GlitchTip       | a server failure, to the owner's own DSN                                                        | `FS_SENTRY_DSN` empty (default)      |
 
-The CLI talks to `ROUTLY_URL` and nothing else.
+The CLI talks to `ROUTLY_URL` and nothing else. One fetch goes out for another reason: when a person
+connects a chat app, the server reads the app's Client ID Metadata Document from the `https`
+address the app named, through the outbound guard that refuses private and loopback addresses
+([../06-agent-access.md](../06-agent-access.md)).

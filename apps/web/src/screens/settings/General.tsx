@@ -1,11 +1,12 @@
 // What the organization is called and how it reads time and keeps video, one setting per row. A
 // change is kept the moment it is made. What the cameras dial into is shown with the units.
 
+import { OPENAI_CHALLENGE_MOST } from '@routly/contract/plain';
 import { useMemo, useState } from 'react';
 import { can } from '@/access';
 import { api, type Settings, type SettingsPatch, useLoad, useSend } from '@/api';
 import { brandChanged } from '@/app/brand';
-import { Archive, Clock, Tag } from '@/components/icons';
+import { Archive, Clock, ShieldCheck, Tag } from '@/components/icons';
 import { ContentColumn } from '@/components/layout/ContentContext';
 import { FormPage } from '@/components/layout/FormPage';
 import { Skeleton } from '@/components/ui/feedback';
@@ -60,10 +61,11 @@ export function General({
     return saved !== undefined;
   }
 
-  async function keepName(installName: string): Promise<unknown> {
-    await ask(() => api.put('/settings', { installName }), m.common_receipt_saved());
+  async function keepInDialog(patch: SettingsPatch): Promise<unknown> {
+    await ask(() => api.put('/settings', patch), m.common_receipt_saved());
     reload();
-    brandChanged();
+    /// The install's name is the brand's name too: the tab title reads it from /brand.
+    if (patch.installName !== undefined) brandChanged();
     return true;
   }
 
@@ -81,7 +83,8 @@ export function General({
         mayDeleteOrganization={can(me, 'organization.delete')}
         onDelete={(name) => api.del('/settings/organization', { name })}
         keep={keep}
-        rename={keepName}
+        rename={(installName) => keepInDialog({ installName })}
+        changeChallenge={(openAiChallenge) => keepInDialog({ openAiChallenge })}
       />
     </ContentColumn>
   );
@@ -119,6 +122,7 @@ export function GeneralForm({
   onDelete,
   keep,
   rename,
+  changeChallenge,
 }: {
   data: Settings;
   mayWrite: boolean;
@@ -128,6 +132,8 @@ export function GeneralForm({
   keep: (patch: SettingsPatch) => unknown;
   /** The Name dialog's write: a refusal rejects into its dialog. */
   rename: (installName: string) => Promise<unknown>;
+  /** The same dialog-aware write path for the OpenAI token. */
+  changeChallenge: (openAiChallenge: string) => Promise<unknown>;
 }) {
   const [shorter, setShorter] = useState<number | null>(null);
   /// Offered only while it is what stands: a zone once picked is changed, never taken back.
@@ -226,6 +232,27 @@ export function GeneralForm({
                 }}
               />
             </>
+          ),
+        },
+        {
+          id: 'openai-verification',
+          title: m.settings_panel_chatgpt_verification(),
+          body: (
+            <div className="*:after:hidden">
+              <TextRow
+                icon={ShieldCheck}
+                label={m.settings_field_openai_verification()}
+                value={data.openAiChallenge}
+                format={(value) => value || m.common_text_not_set()}
+                disabled={!mayWrite}
+                mono
+                maxLength={OPENAI_CHALLENGE_MOST}
+                onChange={changeChallenge}
+              />
+              <p className="pb-2 pl-6.5 text-label text-muted-foreground">
+                {m.settings_text_openai_verification()}
+              </p>
+            </div>
           ),
         },
       ]}

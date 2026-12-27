@@ -65,6 +65,7 @@ test('command templates edit, run on one unit and keep a partial group result', 
   page,
 }, testInfo) => {
   test.slow();
+  page.setDefaultTimeout(testInfo.project.timeout);
   const stamp = Date.now().toString(36);
   const name = `Output template ${stamp}`;
   const units: Units['vehicles'] = [];
@@ -82,7 +83,9 @@ test('command templates edit, run on one unit and keep a partial group result', 
   };
   const choose = async (label: string, option: string) => {
     await page.getByRole('combobox', { name: label, exact: true }).click();
-    await page.getByRole('option', { name: option, exact: true }).click();
+    const item = page.getByRole('option', { name: option, exact: true });
+    await expect(item).toBeVisible();
+    await item.click();
   };
   try {
     await page.goto('/settings/templates/commands/new');
@@ -143,12 +146,14 @@ test('command templates edit, run on one unit and keep a partial group result', 
     expect(madeGroup.ok(), await madeGroup.text()).toBe(true);
     group = (await madeGroup.json()) as UnitGroup;
 
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/units/${units[0].id}?tab=commands`);
     await expect(page.getByText('No template fits its model.', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Send command', exact: true })).toBeDisabled();
     await capture('single-unit-profile-refusal', 1280);
     await capture('single-unit-profile-refusal', 375);
 
+    await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto(`/units/${units[1].id}?tab=commands`);
     await page.getByRole('button', { name: 'Send command', exact: true }).click();
     await page.getByRole('button', { name: `${name} revised — Queue`, exact: true }).click();

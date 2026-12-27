@@ -18,8 +18,10 @@ vi.mock('../domain/fleet/index.js', async (original) => {
 });
 
 const { db } = await import('../db/client.js');
-const { apiKey, apiRequest, session, user } = await import('../db/schema.js');
-const { createApiKey, revokeApiKey } = await import('../access/apikey.js');
+const { apiKey, apiRequest, oauthGrant, oauthToken, session, user } = await import(
+  '../db/schema.js'
+);
+const { createApiKey, hashApiKey, revokeApiKey } = await import('../access/apikey.js');
 const { hashPassword } = await import('../auth/password.js');
 const { buildApp } = await import('../app.js');
 const { deps } = await import('../ports/index.js');
@@ -134,6 +136,70 @@ describe('a live key', () => {
     ]);
   });
 
+  it('names a connected app where a grant id stands, and filters by it', async () => {
+    const grantId = 'grant-log-1';
+    await db.insert(oauthGrant).values({
+      id: grantId,
+      userId: OWNER.id,
+      clientId: 'https://chat.example.com/client.json',
+      clientName: 'Example\u0007 Chat\u200e',
+      resource: 'https://localhost:5181/v1/mcp',
+      access: 'read',
+    });
+    await db.insert(apiRequest).values({
+      id: 'req-log-1',
+      keyId: grantId,
+      ownerId: OWNER.id,
+      ownerName: `${OWNER.name} · Example Chat`,
+      name: 'list_units',
+      result: 'ok',
+      code: null,
+      ms: 5,
+      ip: '',
+      country: null,
+      userAgent: '',
+    });
+    const all = await rows();
+    expect(all).toContainEqual(
+      expect.objectContaining({ keyId: grantId, keyName: 'Example Chat' }),
+    );
+    const filtered = await rows(`?key=${grantId}`);
+    expect(filtered).toMatchObject([{ keyId: grantId, keyName: 'Example Chat' }]);
+  });
+
+  it('names an app’s own call by the person and the app, hiding a credential its name carries', async () => {
+    const access = `fsoa_${'e'.repeat(30)}`;
+    const grantId = 'grant-log-called';
+    const secret = `fsoa_${'f'.repeat(10)}\u200b${'g'.repeat(10)}`;
+    await db.insert(oauthGrant).values({
+      id: grantId,
+      userId: OWNER.id,
+      clientId: 'https://chat.example.com/client.json',
+      clientName: `Example\u0007 Chat ${secret}`,
+      resource: 'http://localhost/v1/mcp',
+      access: 'read',
+    });
+    await db.insert(oauthToken).values({
+      hash: hashApiKey(access),
+      grantId,
+      kind: 'access',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const res = await post(call('list_units'), { authorization: `Bearer ${access}` });
+    expect(res.status).toBe(200);
+    expect(await rows()).toEqual([
+      expect.objectContaining({
+        keyId: grantId,
+        keyName: 'Example Chat fsoa_…',
+        ownerId: OWNER.id,
+        ownerName: `${OWNER.name} · Example Chat fsoa_…`,
+        name: 'list_units',
+        result: 'ok',
+        code: null,
+      }),
+    ]);
+  });
+
   it('keeps the address the trusted proxy appended, and drops what is not one', async () => {
     const was = edge.trustedProxies;
     edge.trustedProxies = 1;
@@ -210,10 +276,14 @@ describe('a live key', () => {
     expect(await said()).toContainEqual(['POST /v1/mcp', 'refused', 'rate_limited']);
   });
 
-  it('stores no key pasted into a name, even one split by an invisible character', async () => {
+  it('stores no key or OAuth token pasted into a name or header, even one split by an invisible character', async () => {
     await post(call(`fsk_${'a'.repeat(20)}`, {}, 1));
     await post(call(`fsk_\u200b${'b'.repeat(20)}`, {}, 1));
-    expect((await rows()).map((r) => r.name)).toEqual(['fsk_…', 'fsk_…']);
+    await post(call(`fsoa_${'c'.repeat(20)}`, {}, 1));
+    await post(call('list_units'), { 'user-agent': `fsor_${'d'.repeat(20)}` });
+    const stored = await rows();
+    expect(stored.map((r) => r.name).sort()).toEqual(['fsk_…', 'fsk_…', 'fsoa_…', 'list_units']);
+    expect(stored.find((r) => r.name === 'list_units')).toMatchObject({ userAgent: 'fsor_…' });
   });
 });
 

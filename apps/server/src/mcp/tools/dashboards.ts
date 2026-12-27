@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import {
+  hasDriverScope,
   listDashboards,
   type Parameters,
   readableDashboard,
   runDashboard,
 } from '../../domain/dashboards/index.js';
 import { installZone } from '../../domain/settings/index.js';
+import { isAgent } from '../caller.js';
 import { noSuchDashboard } from '../common.js';
 import type { ToolShape } from '../shapes.js';
 import { fail, ok, page, window } from '../wire.js';
@@ -29,11 +31,22 @@ export const DASHBOARD_READS: Record<string, ToolShape> = {
         ),
       ...paging,
     },
-    run: async (input) => {
+    run: async (input, caller) => {
       if (typeof input.dashboardId === 'string') {
         const id = input.dashboardId;
         const found = await readableDashboard(id, null);
         if (!found) return noSuchDashboard(id);
+        /// An agent reads no drivers: a definition carrying a driver-scoped question stays with a
+        /// person in the console, the same way `list_saved_reports` keeps those templates from it.
+        if (
+          isAgent(caller) &&
+          found.definition.cards.some((card) => hasDriverScope(card.config.widget?.query))
+        )
+          return fail(
+            'not_allowed',
+            'this dashboard holds a driver-scoped report',
+            'An agent reads no drivers; a person holding drivers.read opens it in the console.',
+          );
         return ok(
           `“${found.name}”: ${found.definition.cards.length} card${found.definition.cards.length === 1 ? '' : 's'}, with the definition \`update_dashboard\` takes.`,
           {
@@ -106,7 +119,7 @@ export const DASHBOARD_READS: Record<string, ToolShape> = {
         await installZone(),
         over,
         input.widgetId as string | undefined,
-        caller.key ? undefined : 'owner',
+        isAgent(caller) ? undefined : 'owner',
       );
       if ('error' in ran) {
         if (ran.error === 'no such dashboard') return noSuchDashboard(id);

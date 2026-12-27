@@ -49,6 +49,7 @@ it('answers every field the console asks for, before anything is written', async
     fleetName: 'Routly Core',
     timezone: 'UTC',
     sharing: { defaultExpiryDays: 7, whoMayShare: ['owner', 'operator'] },
+    openAiChallenge: '',
   });
   /// Distances belong to each person now, so the organisation no longer carries a unit.
   expect(fresh).not.toHaveProperty('distance');
@@ -62,6 +63,17 @@ it('keeps the fleet name and the zone, and ignores no-longer-stored distance', a
 
   expect((await put({ distance: 'mi' })).status).toBe(200);
   expect(await get()).not.toHaveProperty('distance');
+});
+
+it("keeps only OpenAI's printable verification token, with no spaces or line breaks", async () => {
+  const saved = await put({ openAiChallenge: 'openai.verify.abc_123-XYZ' });
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toMatchObject({ openAiChallenge: 'openai.verify.abc_123-XYZ' });
+  for (const openAiChallenge of ['has a space', 'new\nline', 'tab\tstop', 'x'.repeat(513)]) {
+    expect((await put({ openAiChallenge })).status).toBe(400);
+  }
+  expect((await put({ openAiChallenge: '' })).status).toBe(200);
+  expect((await get()).openAiChallenge).toBe('');
 });
 
 it('refuses a zone it cannot use, rather than storing it', async () => {

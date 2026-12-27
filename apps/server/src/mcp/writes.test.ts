@@ -450,6 +450,11 @@ it('refuses a personal card to an API key, including one whose role is owner', a
   });
   const ran = await run('run_dashboard', { dashboardId: made.data.id });
   expect(ran.data.widgets).toMatchObject([{ error: 'Driver selection needs drivers.read.' }]);
+  /// The definition is not disclosed to an agent either; a person at a terminal still reads it.
+  const read = await run('list_dashboards', { dashboardId: made.data.id });
+  expect(read.err.code).toBe('not_allowed');
+  const byPerson = await run('list_dashboards', { dashboardId: made.data.id }, { key: null });
+  expect(byPerson.answer.isError).toBeUndefined();
 });
 
 it('refuses a driver-grouped saved dashboard without an explicit selector', async () => {

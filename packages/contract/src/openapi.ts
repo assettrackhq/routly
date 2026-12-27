@@ -15,16 +15,18 @@ function schemaOf(schema: z.ZodType): Json {
   return z.toJSONSchema(schema, { target: 'draft-2020-12', io: 'output' }) as Json;
 }
 
-function body(schema: z.ZodType): Json {
+function body(route: Route): Json {
+  const schema = route.body!;
   /// A body of bytes is the file itself, sent as it is.
   if (schema.meta()?.id === 'Bytes')
     return {
       required: true,
       content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } },
     };
+  const media = route.form ? 'application/x-www-form-urlencoded' : 'application/json';
   return {
     required: true,
-    content: { 'application/json': { schema: schemaOf(schema) } },
+    content: { [media]: { schema: schemaOf(schema) } },
   };
 }
 
@@ -113,7 +115,7 @@ export function buildDocument(): Json {
       parameters: parameters(route),
       responses: responses(route),
     };
-    if (route.body) operation.requestBody = body(route.body);
+    if (route.body) operation.requestBody = body(route);
     /// A key is not an alternative to the cookie here: it is served only at /v1/mcp.
     if (route.action) operation['x-routly-action'] = route.action;
 
