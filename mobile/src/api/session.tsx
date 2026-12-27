@@ -110,9 +110,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setCleanupPending(true);
           throw reason;
         });
-        const saved = await lastInstall().catch((reason: unknown) => {
+        const saved = await lastInstall().catch(async (reason: unknown) => {
           if (!alive || started !== bootEpoch.current) return null;
-          // An unreadable install is not a session. Retry discovery; do not adopt a fallback host identity.
+          await retryRevocations();
           throw reason;
         });
         if (!alive || started !== bootEpoch.current) return;

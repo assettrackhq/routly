@@ -74,13 +74,14 @@ const closedCookie = (stored: string | null): Pending | null => {
   }
 };
 
-const recoverClosed = async (known?: Pending[]): Promise<void> => {
+const recoverClosed = async (known?: Pending[]): Promise<Pending[]> => {
   const stored = await Store.getItemAsync(COOKIE);
   const closed = closedCookie(stored);
-  if (!closed) return;
+  if (!closed) return known ?? [];
   const owed = known ?? (await readPending());
   await writePending([...owed.filter((one) => !matches(one, closed)), closed]);
   await Store.deleteItemAsync(COOKIE).catch(() => {});
+  return [closed, ...owed.filter((one) => !matches(one, closed))];
 };
 
 export const readDeletion = async (): Promise<Pending | null> => (await read(DELETION))[0] ?? null;
@@ -229,8 +230,7 @@ export const retryRevocations = async (): Promise<void> => {
     try {
       // The unreadable pending record must reach savedCookie's fail-closed guard first.
       const owed = await readPending();
-      await recoverClosed(owed);
-      return owed;
+      return recoverClosed(owed).catch(() => owed);
     } catch {
       publish(true);
       return [];
@@ -313,7 +313,8 @@ export const closeSession = async (
     }
   });
   // The provider keeps a replacement sign-in out until this old-session cancellation has completed.
-  await closed;
+  // Local marker storage must never bypass old-request cancellation or the captured-cookie stop.
+  await closed.catch(() => {});
   cancelRequests();
   await stopLiveFor(at, cookie);
   // Revocation starts only after the captured-cookie stop; its pending record survives a failure.

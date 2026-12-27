@@ -60,6 +60,16 @@ const signIn = (base: string) =>
   });
 const abandonButton = () => mounted?.root.findAll((node) => String(node.type) === 'x-button')[0];
 
+const signedOut = async () => {
+  await start();
+  await act(() => held!.signOut());
+};
+const deferredAnswer = () => {
+  const answer = Promise.withResolvers<Response>();
+  revoke = () => answer.promise;
+  return answer;
+};
+const succeed = async () => Response.json({ ok: true });
 const offline = () => Promise.reject(new Error('offline'));
 const never = () => new Promise<Response>(() => {});
 
@@ -131,10 +141,8 @@ it.each([
   ['a success', () => Response.json({ ok: true })],
   ['a session already gone', () => Response.json({ error: 'gone' }, { status: 401 })],
 ])('retires the revocation on %s', async (_name, answer) => {
-  const answered = Promise.withResolvers<Response>();
-  revoke = () => answered.promise;
-  await start();
-  await act(() => held!.signOut());
+  const answered = deferredAnswer();
+  await signedOut();
   expect(pending()).toEqual(owed('old'));
 
   answered.resolve(answer());
@@ -149,15 +157,14 @@ it.each([
   ['is aborted', () => Promise.reject(new DOMException('Aborted', 'AbortError'))],
 ])('keeps the revocation when the request %s, and the next start confirms it', async (_n, fail) => {
   revoke = fail;
-  await start();
-  await act(() => held!.signOut());
+  await signedOut();
   await tick();
   expect(held?.phase).toBe('out');
   expect(disk.has('routly.cookie')).toBe(false);
   expect(pending()).toEqual(owed('old'));
   expect(abandonButton()).toBeDefined();
 
-  revoke = async () => Response.json({ ok: true });
+  revoke = succeed;
   await restart();
   expect(revoked).toEqual(['old', 'old']);
   expect(disk.has('routly.signout')).toBe(false);
@@ -197,7 +204,7 @@ it.each([
   JSON.stringify({ base: 'not-an-install', cookie: 'old' }),
 ])('fails closed when the pending sign-out record is unreadable: %s', async (invalid) => {
   disk.set('routly.signout', invalid);
-  revoke = async () => Response.json({ ok: true });
+  revoke = succeed;
   await start();
   expect(held).toMatchObject({ phase: 'out', headers: {} });
   expect(disk.get('routly.cookie')).toBe('old');
@@ -234,67 +241,58 @@ it('retains an unreadable marker when its stored cookie cannot be removed', asyn
   expect(disk.get('routly.signout')).toBe('{');
 });
 
-it('fails closed when a pending session has no shared install identity', async () => {
+it.each([
+  ['a record and no shared identity', null, true],
+  ['a record without an install fallback', null, false],
+  ['a marker without an install fallback', `revoked-pending:${JSON.stringify(owed('old'))}`, false],
+])('keeps %s signed out and recoverable', async (_name, marker, shared) => {
   disk.delete('routly.install');
   disk.set('routly.signout', JSON.stringify(owed('old')));
-  vi.stubEnv('EXPO_PUBLIC_ROUTLY_URL', BASE);
+  if (marker) disk.set('routly.cookie', marker);
+  if (shared) vi.stubEnv('EXPO_PUBLIC_ROUTLY_URL', BASE);
   revoke = never;
   await start();
 
   expect(held).toMatchObject({ phase: 'out', headers: {} });
-  expect(held?.trouble).toContain('stored install is missing');
-  expect(disk.get('routly.cookie')).toBe('old');
   expect(pending()).toEqual(owed('old'));
-  await act(async () =>
-    expect(held!.signIn(BASE, 'person@example.com', 'fixture-password')).rejects.toThrow(
+  expect(revoked).toEqual(['old']);
+  expect(abandonButton()).toBeDefined();
+  if (shared) {
+    expect(held?.trouble).toContain('stored install is missing');
+    await expect(held!.signIn(BASE, 'person@example.com', 'fixture-password')).rejects.toThrow(
       'stored install is missing',
-    ),
-  );
-  expect(abandonButton()).toBeDefined();
+    );
+  }
   await act(async () => abandonButton()?.props.onPress());
   expect(disk.has('routly.cookie')).toBe(false);
-  expect(disk.has('routly.signout')).toBe(false);
-  await restart();
-  expect(held).toMatchObject({ phase: 'out', headers: {} });
-});
-
-it('offers explicit abandonment on a cold start without an install fallback', async () => {
-  disk.delete('routly.install');
-  disk.set('routly.signout', JSON.stringify(owed('old')));
-  revoke = never;
-  await start();
-
-  expect(held).toMatchObject({ phase: 'out', headers: {} });
-  expect(abandonButton()).toBeDefined();
-  expect(disk.get('routly.cookie')).toBe('old');
-  expect(pending()).toEqual(owed('old'));
-  await act(async () => abandonButton()?.props.onPress());
-  expect(disk.has('routly.cookie')).toBe(false);
-  expect(disk.has('routly.signout')).toBe(false);
+  expect(pending()).toBeNull();
   await restart();
   expect(abandonButton()).toBeUndefined();
 });
 
-it('continues every revocation when the optional install lookup fails', async () => {
-  disk.delete('routly.cookie');
-  disk.set('routly.signout', JSON.stringify([owed('old'), owed('older')]));
-  store.get.mockImplementation(async (key: string) => {
-    if (key === 'routly.install') throw new Error('Fixture unavailable identity');
-    return disk.get(key) ?? null;
-  });
-  revoke = async () => Response.json({ ok: true });
-
-  await expect(retryRevocations()).resolves.toBeUndefined();
-
-  expect(revoked).toEqual(['old', 'older']);
-  // The rejected identity read must also preserve retirement's fail-closed guard.
-  expect(pending()).toEqual([owed('old'), owed('older')]);
-});
+it.each(['routly.install', 'routly.cookie', 'routly.signout'])(
+  'continues both revocations without the %s store operation',
+  async (identity) => {
+    disk.delete('routly.cookie');
+    disk.set('routly.signout', JSON.stringify([owed('old'), owed('older')]));
+    store.get.mockImplementation(async (key) => {
+      if (key === identity && identity !== 'routly.signout') {
+        throw new Error('Fixture unavailable identity');
+      }
+      return disk.get(key) ?? null;
+    });
+    if (identity === 'routly.signout') store.set.mockRejectedValue(new Error('unavailable'));
+    revoke = succeed;
+    await expect(retryRevocations()).resolves.toBeUndefined();
+    expect(revoked).toEqual(['old', 'older']);
+    expect(pending()).toEqual([owed('old'), owed('older')]);
+  },
+);
 
 it('offers explicit abandonment after an accepted answer loses its install identity', async () => {
   disk.delete('routly.install');
   disk.set('routly.signout', JSON.stringify(owed('old')));
-  revoke = async () => Response.json({ ok: true });
+  revoke = succeed;
   await start();
 
   expect(held).toMatchObject({ phase: 'out', headers: {} });
@@ -306,10 +304,8 @@ it('offers explicit abandonment after an accepted answer loses its install ident
 });
 
 it('keeps a marker whose install is missing when its answer arrives', async () => {
-  const answered = Promise.withResolvers<Response>();
-  revoke = () => answered.promise;
-  await start();
-  await act(() => held!.signOut());
+  const answered = deferredAnswer();
+  await signedOut();
   disk.delete('routly.install');
   disk.set('routly.cookie', 'old');
 
@@ -322,10 +318,8 @@ it('keeps a marker whose install is missing when its answer arrives', async () =
 });
 
 it('uses the install and cookie together when retiring a recorded sign-out', async () => {
-  const answered = Promise.withResolvers<Response>();
-  revoke = () => answered.promise;
-  await start();
-  await act(() => held!.signOut());
+  const answered = deferredAnswer();
+  await signedOut();
   await signIn(NEXT);
   // A later install may receive the same opaque value without owning the old pending session.
   disk.set('routly.cookie', 'old');
@@ -337,8 +331,7 @@ it('uses the install and cookie together when retiring a recorded sign-out', asy
 it('starts and signs in while a recorded revocation is still unanswered', async () => {
   disk.delete('routly.cookie');
   disk.set('routly.signout', JSON.stringify(owed('old')));
-  const answered = Promise.withResolvers<Response>();
-  revoke = () => answered.promise;
+  const answered = deferredAnswer();
   await start();
   expect(held?.phase).toBe('out');
   await signIn(BASE);
@@ -355,10 +348,8 @@ it.each([
   ['succeeds', () => Promise.resolve(Response.json({ ok: true }))],
   ['fails', offline],
 ])('keeps a later sign-in when the older revocation %s', async (_name, finish) => {
-  const answered = Promise.withResolvers<Response>();
-  revoke = () => answered.promise;
-  await start();
-  await act(() => held!.signOut());
+  const answered = deferredAnswer();
+  await signedOut();
   await signIn(NEXT);
 
   answered.resolve(finish());
@@ -375,8 +366,7 @@ it.each([
 
 it('keeps each unconfirmed sign-out until its own answer', async () => {
   revoke = offline;
-  await start();
-  await act(() => held!.signOut());
+  await signedOut();
   await signIn(NEXT);
   await act(() => held!.signOut());
   await tick();
@@ -390,8 +380,7 @@ it('keeps each unconfirmed sign-out until its own answer', async () => {
 
 it('abandons the revocation on request without restoring the session', async () => {
   revoke = offline;
-  await start();
-  await act(() => held!.signOut());
+  await signedOut();
   await tick();
   await act(async () => abandonButton()?.props.onPress());
   expect(disk.has('routly.signout')).toBe(false);
