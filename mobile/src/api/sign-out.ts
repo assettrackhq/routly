@@ -2,6 +2,7 @@
 import * as Store from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 import { clearHandoffFiles } from '../media/handoff';
+import { stopLiveFor } from '../media/liveStop';
 import { ApiError, call, cancelRequests } from './client';
 import { addressOf, INSTALL } from './install';
 
@@ -233,6 +234,8 @@ export const closeSession = async (
   owner?: string,
 ): Promise<void> => {
   const record = cookie ? { base: at, cookie, owner } : null;
+  // A delayed HLS stop still needs this cookie; the local sign-out transition has already happened.
+  await stopLiveFor(at, cookie);
   // The independently cookied revocation starts before competing work is cancelled.
   const revocation = record && revoke(record.base, record.cookie);
   cancelRequests();

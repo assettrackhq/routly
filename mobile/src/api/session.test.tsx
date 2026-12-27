@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@/config/limits';
+import { holdLive } from '../media/liveStop';
 import { call, holdCookie } from './client';
 import { closeSession, type Session, SessionProvider, useSession } from './session';
 
@@ -145,6 +146,45 @@ describe('native session transport', () => {
     await vi.waitFor(() => expect(store.remove).toHaveBeenCalledWith('routly.signout'));
     expect(disk.has('routly.signout')).toBe(false);
     expect(forget).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
+  it('waits for the delayed live stop before revoking its cookie', async () => {
+    vi.useFakeTimers();
+    memoryStore();
+    let finishStop!: () => void;
+    const stopped = new Promise<void>((resolve) => {
+      finishStop = resolve;
+    });
+    const requests: string[] = [];
+    fetched.mockImplementation(async (url) => {
+      const path = new URL(String(url)).pathname;
+      requests.push(path);
+      if (path === '/v1/live/unit-1') await stopped;
+      return Response.json({});
+    });
+    const release = holdLive(BASE, 'fs_session=session-secret', 'unit-1', 1, () =>
+      call(BASE, 'post', '/v1/live/{vehicleId}', {
+        params: { vehicleId: 'unit-1' },
+        body: { channel: 1, stop: true },
+        cookie: 'fs_session=session-secret',
+        independent: true,
+      }).then(() => undefined),
+    );
+    const forget = vi.fn().mockResolvedValue(undefined);
+    const closing = closeSession(BASE, 'session-secret', forget);
+    void release();
+    await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
+    expect(requests).toEqual(['/v1/live/unit-1']);
+    expect(forget).not.toHaveBeenCalled();
+    finishStop();
+    await closing;
+    expect(requests).toEqual(['/v1/live/unit-1', '/v1/auth/sign-out']);
+    expect(fetched.mock.calls[1]?.[1]?.headers).toMatchObject({
+      Cookie: 'fs_session=session-secret',
+    });
+    expect(forget).toHaveBeenCalledOnce();
+    vi.useRealTimers();
   });
 
   it('cancels pending sign-in completion after its headers have arrived', async () => {

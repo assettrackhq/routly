@@ -1,0 +1,82 @@
+// A local stop can outlive its view, but must not outlive the session that authenticates it.
+import { LIMITS } from '@/config/limits';
+
+interface Holder {
+  owners: number;
+  base: string;
+  cookie: string | null;
+  stop: () => Promise<void>;
+  timer?: ReturnType<typeof setTimeout>;
+  stopping?: Promise<void>;
+  finish?: () => void;
+}
+
+const holders = new Map<string, Holder>();
+
+function release(key: string, held: Holder): Promise<void> {
+  if (held.stopping) return held.stopping;
+  // Keep the grace period even for sign-out: the session stays authenticated until the stop answers.
+  let done!: () => void;
+  held.stopping = new Promise<void>((resolve) => {
+    done = resolve;
+  });
+  const finish = () => {
+    done();
+    held.stopping = undefined;
+    held.timer = undefined;
+    held.finish = undefined;
+    if (held.owners === 0 && holders.get(key) === held) holders.delete(key);
+  };
+  held.finish = finish;
+  held.timer = setTimeout(() => {
+    held.timer = undefined;
+    if (held.owners > 0) return finish();
+    void held.stop().then(finish, finish);
+  }, LIMITS.stopGraceMs);
+  return held.stopping;
+}
+
+export function holdLive(
+  base: string,
+  cookie: string | null,
+  vehicleId: string,
+  channel: number,
+  stop: () => Promise<void>,
+): () => Promise<void> {
+  // The install is part of the key: a same-ID unit elsewhere cannot cancel this channel's stop.
+  const key = `${base}:${vehicleId}:${channel}`;
+  const held = holders.get(key) ?? { owners: 0, base, cookie, stop };
+  // The newest viewer owns the channel: its cookie must authenticate the eventual stop.
+  held.cookie = cookie;
+  held.stop = stop;
+  if (held.timer !== undefined) {
+    clearTimeout(held.timer);
+    held.finish?.();
+  }
+  held.owners += 1;
+  holders.set(key, held);
+  let returned = false;
+  return () => {
+    if (returned) return Promise.resolve();
+    returned = true;
+    held.owners = Math.max(0, held.owners - 1);
+    return held.owners === 0 ? release(key, held) : Promise.resolve();
+  };
+}
+
+export function liveHeld(base: string, vehicleId: string, channel: number): boolean {
+  return (holders.get(`${base}:${vehicleId}:${channel}`)?.owners ?? 0) > 0;
+}
+
+/** Explicit revocation waits only for this cookie's live cleanup, never somebody else's session. */
+export function stopLiveFor(base: string, cookie: string | null): Promise<void> {
+  // The stored session is raw; media requests carry its cookie-header representation.
+  const header = cookie === null ? null : `fs_session=${cookie}`;
+  return Promise.all(
+    [...holders].map(([key, held]) => {
+      if (held.base !== base || held.cookie !== header) return Promise.resolve();
+      held.owners = 0;
+      return release(key, held);
+    }),
+  ).then(() => undefined);
+}
