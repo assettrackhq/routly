@@ -74,6 +74,7 @@ vi.mock('@/api/access', () => ({
   }),
 }));
 vi.mock('@/api/hooks', () => ({
+  useWatching: () => true,
   useLoad: (path: string, options?: Record<string, unknown>) => {
     probe.loads.push({ path, options });
     return probe.reads[path] ?? reading(null, { loading: true, pending: true });

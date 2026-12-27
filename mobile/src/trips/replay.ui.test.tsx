@@ -92,6 +92,7 @@ vi.mock('expo-router', () => ({
   router: { push: probe.push, setParams: probe.setParams },
 }));
 vi.mock('@/api/hooks', () => ({
+  useWatching: () => true,
   useLoad: (path: string, options?: Record<string, unknown>) => {
     probe.loads.push({ path, options });
     const params = (options?.params ?? {}) as { id?: string };

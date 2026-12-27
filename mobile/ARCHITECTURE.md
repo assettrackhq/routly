@@ -179,7 +179,8 @@ which features a box around the fingertip covers, because a dot is smaller than 
 callbacks and own no query. Replay is a pure model in `src/trips/replay.ts`: a window is the
 reader's local day or a chosen trip with both ends included, and the cursor is an exact returned
 point or none — no coordinate is ever interpolated between points or across a gap. `useReplay.ts`
-runs the clock (play, pause, seek, speed, follow), `replayMemory.ts` remembers unit, day, time and
+runs the clock (play, pause, seek, speed, follow) and pauses when another screen covers it or the
+app goes to background, `replayMemory.ts` remembers unit, day, time and
 speed between visits without holding an old position, and the track reads belong to `useLoad` so
 leaving the screen, changing the day or signing out cancels them. `ReplayControls`, `ReplayPoints`
 and `ReplayCompare` show the same facts as text, VoiceOver labels and a shared multi-unit clock.

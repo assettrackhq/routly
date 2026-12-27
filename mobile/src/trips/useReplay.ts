@@ -1,6 +1,7 @@
 // A replay clock over a track's returned points: play, pause, seek, speed, follow and the reading
 // the cursor shows. No position is ever held between returned points.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useWatching } from '@/api/hooks';
 import type { TrackPoint } from '@/api/schema';
 import type { ReplayCursor } from '@/map';
 import {
@@ -48,6 +49,9 @@ export function useReplay(
 ): Replay {
   const { from, to } = window;
   const key = windowKey(window);
+  // A screen behind another screen or an app in a pocket is nobody's replay: it stops at the
+  // moment it was left and stays paused there when looked at again.
+  const watching = useWatching();
   const frames = useMemo(() => framesOf(points, { from, to }), [points, from, to]);
   const savedRef = useRef(saved);
   savedRef.current = saved;
@@ -81,7 +85,14 @@ export function useReplay(
   }, [frames]);
 
   useEffect(() => {
-    if (!held.clock.playing) return;
+    if (watching || !held.clock.playing) return;
+    setHeld((current) =>
+      current.clock.playing ? { ...current, clock: pauseClock(current.clock) } : current,
+    );
+  }, [watching, held.clock.playing]);
+
+  useEffect(() => {
+    if (!watching || !held.clock.playing) return;
     const at = held.clock.at;
     const timer = setTimeout(
       () =>
@@ -95,7 +106,7 @@ export function useReplay(
       frameHoldMs(held.clock.speed),
     );
     return () => clearTimeout(timer);
-  }, [held.clock.playing, held.clock.at, held.clock.speed, frames]);
+  }, [watching, held.clock.playing, held.clock.at, held.clock.speed, frames]);
 
   const reading = useMemo(
     () => readingAt(points, { from, to }, held.clock.at),
