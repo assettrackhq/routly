@@ -100,7 +100,7 @@ const ENTRIES: {
   {
     name: 'account',
     title: 'Account',
-    subtitle: 'Identity, alarm preference and sign-out',
+    subtitle: 'Identity, alarm preferences and sign-out',
     icon: 'person.crop.circle',
     href: to('account'),
   },

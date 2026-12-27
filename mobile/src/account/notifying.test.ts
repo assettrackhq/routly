@@ -4,17 +4,17 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Notifying } from '@/api/schema';
 import {
   addMute,
-  clockInstant,
   deviceZone,
   dropMute,
   isClock,
-  isDay,
   isQuiet,
   isZone,
   liveMutes,
+  MUTE_SPANS,
   mergeNotifying,
   muteKey,
   muteLabel,
+  muteUntil,
   nightHours,
   notifyingOf,
   PLAIN_NOTIFYING,
@@ -55,13 +55,11 @@ describe('the plain alarm set', () => {
     expect(severityValue(10.6)).toBe(10);
   });
 
-  it('reads clocks, days and zones the server accepts', () => {
+  it('reads clocks and zones the server accepts', () => {
     expect(isClock('00:00')).toBe(true);
     expect(isClock('23:59')).toBe(true);
     expect(isClock('24:00')).toBe(false);
     expect(isClock('7:00')).toBe(false);
-    expect(isDay('2026-12-27')).toBe(true);
-    expect(isDay('27-12-2026')).toBe(false);
     expect(isZone('Europe/Berlin')).toBe(true);
     expect(isZone('Not/AZone')).toBe(false);
     expect(isZone(deviceZone())).toBe(true);
@@ -122,17 +120,6 @@ describe('quiet hours', () => {
     expect(isQuiet(berlin, new Date('2026-10-25T05:59:00Z'))).toBe(true);
     expect(isQuiet(berlin, new Date('2026-10-25T06:00:00Z'))).toBe(false);
   });
-
-  it('turns a day and a clock time into the instant that zone means', () => {
-    expect(clockInstant('2026-01-15', '04:30', 'Europe/Berlin')).toBe('2026-01-15T03:30:00.000Z');
-    expect(clockInstant('2026-07-15', '04:30', 'Europe/Berlin')).toBe('2026-07-15T02:30:00.000Z');
-    expect(clockInstant('2026-01-15', '04:30', 'Asia/Tokyo')).toBe('2026-01-14T19:30:00.000Z');
-    expect(clockInstant('2026-03-29', '04:30', 'Europe/Berlin')).toBe('2026-03-29T02:30:00.000Z');
-    expect(clockInstant('2026-10-25', '02:30', 'Europe/Berlin')).toBe('2026-10-25T01:30:00.000Z');
-    expect(clockInstant('2026-01-15', '04:30', 'Not/AZone')).toBeNull();
-    expect(clockInstant('15-01-2026', '04:30', 'UTC')).toBeNull();
-    expect(clockInstant('2026-01-15', '25:00', 'UTC')).toBeNull();
-  });
 });
 
 describe('mutes', () => {
@@ -162,6 +149,15 @@ describe('mutes', () => {
   it('takes off only the target asked for', () => {
     expect(dropMute([unitOnly, typeOnly, both], both)).toEqual([unitOnly, typeOnly]);
     expect(dropMute([unitOnly, typeOnly], everything)).toEqual([unitOnly, typeOnly]);
+  });
+
+  it('turns a chosen span into an end instant, and forever into no end', () => {
+    const now = new Date('2026-01-15T12:00:00Z');
+    expect(MUTE_SPANS.map((span) => span.value)).toEqual(['1h', '8h', '24h', 'forever']);
+    expect(muteUntil('1h', now)).toBe('2026-01-15T13:00:00.000Z');
+    expect(muteUntil('8h', now)).toBe('2026-01-15T20:00:00.000Z');
+    expect(muteUntil('24h', now)).toBe('2026-01-16T12:00:00.000Z');
+    expect(muteUntil('forever', now)).toBeNull();
   });
 
   it('names what a mute covers from the names the screen knows', () => {

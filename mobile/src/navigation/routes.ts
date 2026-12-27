@@ -167,6 +167,11 @@ export const ROUTES = {
     parameters: ['id'],
   },
   account: { pathname: '/more/account', file: '(app)/(more)/more/account.tsx', parameters: [] },
+  notifications: {
+    pathname: '/more/notifications',
+    file: '(app)/(more)/more/notifications.tsx',
+    parameters: [],
+  },
   profile: { pathname: '/more/profile', file: '(app)/(more)/more/profile.tsx', parameters: [] },
   password: { pathname: '/more/password', file: '(app)/(more)/more/password.tsx', parameters: [] },
   email: { pathname: '/more/email', file: '(app)/(more)/more/email.tsx', parameters: [] },
@@ -243,6 +248,7 @@ export interface RouteParams {
   dashboards: None;
   dashboard: { id: string };
   account: None;
+  notifications: None;
   profile: None;
   password: None;
   email: None;

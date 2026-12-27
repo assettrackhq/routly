@@ -52,6 +52,12 @@ export const screenWrites: readonly FixtureWrite[] = [
     answer: { ok: true },
   }),
   wrote({
+    method: 'put',
+    path: '/v1/auth/notifying',
+    status: 200,
+    answer: { ok: true },
+  }),
+  wrote({
     method: 'post',
     path: '/v1/auth/email',
     status: 503,

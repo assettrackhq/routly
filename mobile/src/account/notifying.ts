@@ -1,5 +1,7 @@
 // Every choice that decides which alarms reach one person. The install stores the whole set, so
 // each write carries all six fields: what the person changed laid over what the server holds now.
+// The pure rules mirror `packages/contract/src/plain/notifying.ts` because mobile is outside the
+// workspace and its generated schema carries types only.
 
 import { same } from '@/api/same';
 import type { Me, Mute, Notifying, QuietHours } from '@/api/schema';
@@ -31,10 +33,8 @@ export const severityValue = (value: number): number =>
   Math.min(SEVERITY_MAX, Math.max(SEVERITY_MIN, Math.round(value)));
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export const isClock = (text: string): boolean => CLOCK.test(text);
-export const isDay = (text: string): boolean => DAY.test(text);
 
 export const isZone = (zone: string): boolean => {
   try {
@@ -115,6 +115,25 @@ export const addMute = (mutes: Mute[], mute: Mute): Mute[] => [
 export const dropMute = (mutes: Mute[], target: Mute): Mute[] =>
   mutes.filter((one) => !sameMute(one, target));
 
+export type MuteSpan = '1h' | '8h' | '24h' | 'forever';
+
+const MUTE_SPAN_MS: Record<Exclude<MuteSpan, 'forever'>, number> = {
+  '1h': 60 * 60 * 1000,
+  '8h': 8 * 60 * 60 * 1000,
+  '24h': 24 * 60 * 60 * 1000,
+};
+
+/** The spans a person picks from when a mute starts; forever stays until it is taken off. */
+export const MUTE_SPANS: { value: MuteSpan; label: string }[] = [
+  { value: '1h', label: 'For 1 hour' },
+  { value: '8h', label: 'For 8 hours' },
+  { value: '24h', label: 'For 24 hours' },
+  { value: 'forever', label: 'Until removed' },
+];
+
+export const muteUntil = (span: MuteSpan, now = new Date()): string | null =>
+  span === 'forever' ? null : new Date(now.getTime() + MUTE_SPAN_MS[span]).toISOString();
+
 /** How a mute reads in a list: what it covers, once the names are known. */
 export function muteLabel(
   mute: Mute,
@@ -127,53 +146,6 @@ export function muteLabel(
   if (unit) return unit;
   if (type) return type;
   return 'Everything';
-}
-
-const offsetOf = (ms: number, zone: string): number | null => {
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone: zone,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hourCycle: 'h23',
-    }).formatToParts(new Date(ms));
-    const read = (kind: string) => Number(parts.find((one) => one.type === kind)?.value ?? 0);
-    return (
-      Date.UTC(
-        read('year'),
-        read('month') - 1,
-        read('day'),
-        read('hour'),
-        read('minute'),
-        read('second'),
-      ) - ms
-    );
-  } catch {
-    return null;
-  }
-};
-
-/**
- * The instant a calendar day and clock time name in `zone`, or null for anything unreadable. Two
- * offset passes settle the zone's own offset, including either side of a clock change.
- */
-export function clockInstant(day: string, clock: string, zone: string): string | null {
-  if (!DAY.test(day) || !CLOCK.test(clock) || !isZone(zone)) return null;
-  const [year = 0, month = 0, date = 0] = day.split('-').map(Number);
-  const [hours = 0, mins = 0] = clock.split(':').map(Number);
-  const wall = Date.UTC(year, month - 1, date, hours, mins, 0);
-  if (!Number.isFinite(wall)) return null;
-  let guess = wall;
-  for (let pass = 0; pass < 2; pass += 1) {
-    const offset = offsetOf(guess, zone);
-    if (offset === null) return null;
-    guess = wall - offset;
-  }
-  return new Date(guess).toISOString();
 }
 
 function mergeMutes(previous: Mute[], held: Mute[], fresh: Mute[]): Mute[] {
