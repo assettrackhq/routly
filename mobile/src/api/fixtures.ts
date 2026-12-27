@@ -3,6 +3,7 @@
 export { FIXTURE_ORIGIN } from './fixture-origin';
 
 import { FIXTURE_ORIGIN } from './fixture-origin';
+import type { Answer, Route, Status, Verb } from './schema';
 
 export interface FixtureRead {
   /** The contract's route template, kept so the contract test can narrow the real route row. */
@@ -11,6 +12,26 @@ export interface FixtureRead {
   readonly params?: Readonly<Record<string, string>>;
   readonly query?: readonly (readonly [string, string])[];
   readonly answer: unknown;
+}
+export interface FixtureWrite {
+  readonly method: string;
+  readonly path: string;
+  readonly status: number;
+  readonly answer: unknown;
+}
+
+/** A contract-typed write fixture: the journal keeps its method uppercase like fetch does. */
+export function wrote<
+  P extends Route,
+  M extends Verb<P>,
+  S extends Extract<Status<P, M>, number>,
+>(write: { method: M; path: P; status: S; answer: Answer<P, M, S> }): FixtureWrite {
+  return {
+    method: String(write.method).toUpperCase(),
+    path: write.path,
+    status: write.status,
+    answer: write.answer,
+  };
 }
 export interface FixtureRequest {
   readonly method: string;
@@ -25,8 +46,11 @@ export interface FixtureResponse {
 }
 export type FixtureReply = (url: URL, init?: RequestInit) => FixtureResponse | null;
 export interface FixtureTransportOptions {
-  /** Exact method and path pairs this named fixture accepts, beyond its authentication forms. */
-  readonly writes?: readonly { readonly method: string; readonly path: string }[];
+  /**
+   * Exact method and path pairs this named fixture accepts, beyond its authentication forms. A
+   * typed write with its status and answer is returned directly once the handler declines it.
+   */
+  readonly writes?: readonly (FixtureWrite | { readonly method: string; readonly path: string })[];
 }
 export type FixtureReport = (request: FixtureRequest) => void | Promise<void>;
 export interface FixtureTransport {
@@ -47,10 +71,22 @@ export function fixtureTransport(
     const url = new URL(request.url);
     const method = request.method.toUpperCase();
     const writes = new Set(['/v1/auth/sign-in', '/v1/auth/sign-out', '/v1/users/join']);
-    const listed = (options.writes ?? []).some(
+    const matching = (options.writes ?? []).filter(
       (write) => write.method === method && write.path === url.pathname,
     );
+    const listed = matching.length > 0;
     const allowed = method === 'GET' || (method === 'POST' && writes.has(url.pathname)) || listed;
+    const listedWrite = matching.find(
+      (write): write is FixtureWrite => 'status' in write && 'answer' in write,
+    );
+    const listedAnswer: FixtureResponse | null = listedWrite
+      ? url.searchParams.size > 0
+        ? {
+            status: 400,
+            answer: { error: 'This exact fixture query is not listed for evidence.' },
+          }
+        : { status: listedWrite.status, answer: listedWrite.answer }
+      : null;
     const answer =
       url.origin !== FIXTURE_ORIGIN
         ? {
@@ -62,7 +98,8 @@ export function fixtureTransport(
               status: 405,
               answer: { error: 'The hosted fixture accepts only its explicit writes.' },
             }
-          : (reply(url, { ...init, method: request.method }) ?? {
+          : (reply(url, { ...init, method: request.method }) ??
+            listedAnswer ?? {
               status: 503,
               answer: { error: `No fixture for ${method}: ${url.pathname}${url.search}` },
             });

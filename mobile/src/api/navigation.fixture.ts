@@ -2,18 +2,24 @@
 import { PASSWORD_MINIMUM } from '@/invitation/join';
 import { LIMITS } from '../config/limits';
 import { accessFixture } from './access.fixtures';
+import { PERSON, screenWrites } from './account.fixture';
 import {
   type FixtureRead,
   type FixtureRequest,
   type FixtureResponse,
+  type FixtureTransportOptions,
+  type FixtureWrite,
   fixtureTransport,
   read,
   requestPath,
+  wrote,
 } from './fixtures';
 import { MANAGEMENT_GROUP, MANAGEMENT_WRITES, managementFixture } from './management.fixture';
 import type { Answer, Me, Params, Query, Readable, Units, Zone, ZoneVisits } from './schema';
 import { newTachoFixtureStage, tachoDueRead, tachoReads } from './tacho.fixture';
 import { UNIT_GROUPS, VISITS, ZONE_GROUPS, ZONES } from './zone.fixture';
+
+export { screenWrites } from './account.fixture';
 
 const NOW = Date.parse('2026-12-25T06:00:00.000Z');
 const COOKIE = 'fs_session=fixture-session; Path=/; HttpOnly; Secure; SameSite=Lax';
@@ -26,32 +32,6 @@ export const INVITATION_FIXTURE = {
   password: 'fixture-secret-password',
 } as const;
 
-const PERSON: Me = {
-  id: 'fixture-user',
-  email: 'evidence@fixture.invalid',
-  name: 'Evidence Reader',
-  firstName: 'Evidence',
-  lastName: 'Reader',
-  role: 'viewer',
-  twoFactor: false,
-  appearance: null,
-  measurement: { distance: 'km', speed: 'kmh', volume: 'l', temperature: 'c' },
-  notifying: null,
-  readerTimezone: 'UTC',
-  organizationTimezone: null,
-  timezone: null,
-  limits: {
-    shareDefaultDays: 7,
-    shareMostDays: 90,
-    pullLongestMinutes: 120,
-    recordingLongestMinutes: 60,
-    cardWatchMinutes: 60,
-    liveTilesMost: 1,
-    unitSpanDays: 31,
-    mediaPageMost: 100,
-    mailsLinks: false,
-  },
-};
 const EVENTS = { events: [], total: 0, page: 1, pageSize: LIMITS.pageSize };
 export function fixtureUnit(index: number): Units['vehicles'][number] {
   const when = new Date(NOW).toISOString();
@@ -142,8 +122,34 @@ function bound<P extends Readable>(fixture: {
     answer: fixture.answer,
   };
 }
+
+// Only writes the hosted navigation flow itself performs belong in its expected journal: the
+// wrong password, the reset letter ask with no mail, and its used reset link.
+export const navigationWrites: readonly FixtureWrite[] = [
+  wrote({
+    method: 'post',
+    path: '/v1/auth/password',
+    status: 401,
+    answer: { error: 'wrong password' },
+  }),
+  wrote({
+    method: 'post',
+    path: '/v1/auth/forgot',
+    status: 503,
+    answer: { error: 'this install sends no mail — ask an owner to set a new password' },
+  }),
+  wrote({
+    method: 'post',
+    path: '/v1/auth/reset',
+    status: 400,
+    answer: { error: 'this link has been used already, or never existed' },
+  }),
+];
+
 export const navigationReads: readonly FixtureRead[] = [
   listed({ path: '/v1/auth/me', answer: PERSON }),
+  // The Account screen carries Account security, whose passkey list loads on mount.
+  listed({ path: '/v1/auth/passkeys', answer: { passkeys: [] } }),
   // Fleet reads its controls from the server; this is the viewer's ALLOW answer for PERSON.
   listed({
     path: '/v1/users/allowed',
@@ -231,18 +237,23 @@ export const screenReads: readonly FixtureRead[] = [
 ];
 
 const allReads: readonly FixtureRead[] = [...navigationReads, ...screenReads];
+const allWrites: readonly FixtureWrite[] = [...navigationWrites, ...screenWrites];
 
 export const createFixtureTransport = (report?: (request: FixtureRequest) => void) => {
   const management = process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'unit-management';
   const person: Me = management ? { ...PERSON, role: 'owner' } : PERSON;
   const groups = [{ ...MANAGEMENT_GROUP, unitIds: [...MANAGEMENT_GROUP.unitIds] }];
   const tachoStage = newTachoFixtureStage();
+  const writes: NonNullable<FixtureTransportOptions['writes']> = management
+    ? [...MANAGEMENT_WRITES, ...allWrites]
+    : allWrites;
   return fixtureTransport(
     (url, init): FixtureResponse | null => {
-      if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/users/join') {
-        const cookie = init.headers ? new Headers(init.headers).get('Cookie') : null;
+      const method = init?.method?.toUpperCase() ?? 'GET';
+      if (method === 'POST' && url.pathname === '/v1/users/join') {
+        const cookie = init?.headers ? new Headers(init?.headers).get('Cookie') : null;
         try {
-          const value: unknown = JSON.parse(String(init.body));
+          const value: unknown = JSON.parse(String(init?.body));
           if (
             !cookie &&
             typeof value === 'object' &&
@@ -263,12 +274,12 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
         }
         return { status: 400, answer: { error: 'This invitation no longer works.' } };
       }
-      if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/auth/sign-out') {
+      if (method === 'POST' && url.pathname === '/v1/auth/sign-out') {
         return { status: 200, answer: { ok: true } };
       }
-      if (init?.method?.toUpperCase() === 'POST' && url.pathname === '/v1/auth/sign-in') {
+      if (method === 'POST' && url.pathname === '/v1/auth/sign-in') {
         try {
-          const value: unknown = JSON.parse(String(init.body));
+          const value: unknown = JSON.parse(String(init?.body));
           if (
             typeof value === 'object' &&
             value !== null &&
@@ -289,14 +300,22 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
       if (management && url.pathname === '/v1/users/allowed') {
         return { status: 200, answer: accessFixture('owner', ['settings.write']) };
       }
-      if (
-        management &&
-        init?.method?.toUpperCase() === 'GET' &&
-        url.pathname === '/v1/unit-groups'
-      ) {
+      if (management && method === 'GET' && url.pathname === '/v1/unit-groups') {
         return { status: 200, answer: { groups } };
       }
-      if (init?.method && init.method.toUpperCase() !== 'GET') return null; // Shared transport refuses writes.
+      if (method !== 'GET') {
+        const write = allWrites.find(
+          (item) => item.method === method && item.path === url.pathname,
+        );
+        if (!write) return null; // Shared transport refuses unsupported writes.
+        if (url.searchParams.size > 0) {
+          return {
+            status: 400,
+            answer: { error: 'This exact fixture query is not listed for evidence.' },
+          };
+        }
+        return { status: write.status, answer: write.answer };
+      }
       const tacho = tachoDueRead(url, tachoStage);
       if (tacho) return tacho;
       if (
@@ -323,7 +342,7 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
       return null; // The shared transport answers a visible 503, never a fabricated empty screen.
     },
     report,
-    management ? { writes: MANAGEMENT_WRITES } : undefined,
+    { writes },
   );
 };
 
