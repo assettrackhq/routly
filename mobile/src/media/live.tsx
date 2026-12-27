@@ -1,15 +1,21 @@
 // A camera played over the install's HLS playlist, live or from its SD card. The gateway closes a
 // stream nobody asks about, so it is asked again on a beat for as long as a view holds it.
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { PlayerError } from 'expo-video';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, type StyleProp, View, type ViewStyle } from 'react-native';
-import { ApiError, endpoint, refusal, send } from '@/api/client';
+import { ApiError, endpoint, send } from '@/api/client';
 import { useWatching } from '@/api/hooks';
 import type { LiveBody } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { FIXED, SPACE } from '@/theme';
 import { Icon, Tap, Txt } from '@/ui';
+import { Player } from './livePlayer';
+import { openLive } from './liveRequest';
+import { holdLive } from './liveStop';
+import { playerFailure } from './liveText';
+
+export { openLive } from './liveRequest';
 
 export interface Stream {
   vehicleId: string;
@@ -20,93 +26,50 @@ export interface Stream {
 }
 
 export type LivePhase =
-  { state: 'starting' } | { state: 'playing'; uri: string } | { state: 'refused'; error: string };
-
-/** A wait that ends early, without an error, when `signal` aborts. */
-const pause = (ms: number, signal?: AbortSignal) =>
-  new Promise<void>((done) => {
-    const end = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', end);
-      done();
-    };
-    const timer = setTimeout(end, ms);
-    signal?.addEventListener('abort', end);
-  });
-
-const stopped = () => new ApiError(0, 'The view was closed.');
-
-/**
- * A camera still dialling in answers 502 or 409; it is asked again a few times before giving up.
- * Once `signal` aborts the request in flight is cut off and no further ask is made. An ask whose
- * answer had already arrived resolves all the same, so the caller must still stop the stream.
- */
-export async function openLive(
-  base: string,
-  vehicleId: string,
-  body: LiveBody,
-  signal?: AbortSignal,
-): Promise<void> {
-  for (let left = LIMITS.startTries; ; left--) {
-    if (signal?.aborted) throw stopped();
-    let answer: Response;
-    try {
-      answer = await send(base, 'post', '/v1/live/{vehicleId}', {
-        params: { vehicleId },
-        body,
-        signal,
-      });
-    } catch (reason) {
-      throw signal?.aborted ? stopped() : reason;
-    }
-    if (answer.ok) return;
-    if (left <= 1 || (answer.status !== 502 && answer.status !== 409))
-      throw new ApiError(answer.status, await refusal(answer));
-    await pause(LIMITS.startAgainMs, signal);
-  }
-}
+  | { state: 'asking'; uri?: string }
+  | { state: 'playing' | 'stalled'; uri: string }
+  | { state: 'stopped' }
+  | { state: 'failed'; error: string };
 
 // The stop names a channel, not a viewer: the grid, the unit's header and the live screen may hold
 // the same channel in turn, and the one let go must not cut off the one that took it. A stop waits
 // out a grace period and is dropped if anyone holds the channel again by then.
-const holders = new Map<string, number>();
-
-const hold = (key: string) => holders.set(key, (holders.get(key) ?? 0) + 1);
-
-const release = (key: string, stop: () => void) => {
-  const left = (holders.get(key) ?? 1) - 1;
-  if (left > 0) {
-    holders.set(key, left);
-    return;
-  }
-  holders.delete(key);
-  setTimeout(() => {
-    if (!holders.has(key)) stop();
-  }, LIMITS.stopGraceMs);
-};
-
 function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = true) {
-  const { base, lost } = useSession();
+  const { base, lost, phase: session, headers } = useSession();
   const watching = useWatching();
-  const [phase, setPhase] = useState<LivePhase>({ state: 'starting' });
+  const [phase, setPhase] = useState<LivePhase>({ state: 'asking' });
   const [turn, setTurn] = useState(0);
-  const live = on && watching;
+  const cookie = headers.Cookie ?? null;
+  const live = on && watching && session === 'in' && base !== '';
+  const fail = useCallback(
+    (error: string, expired = false) => {
+      setPhase({ state: 'failed', error });
+      if (expired) lost();
+    },
+    [lost],
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: bumping turn is what retry() does
   useEffect(() => {
-    if (!live) return;
+    if (!live) {
+      setPhase({ state: 'stopped' });
+      return;
+    }
     const gone = new AbortController();
-    const key = `${vehicleId}:${channel}`;
-    const stop = () => {
-      void send(base, 'post', '/v1/live/{vehicleId}', {
+    const stop = () =>
+      send(base, 'post', '/v1/live/{vehicleId}', {
         params: { vehicleId },
         body: { channel, stop: true },
-      }).catch(() => undefined);
-    };
-    // An open that lands after the view left is not covered by the grace-period stop, which may
-    // already have run; a view that took the channel since keeps it.
+        cookie,
+        independent: true,
+      }).then(
+        () => undefined,
+        () => undefined,
+      );
+    const release = holdLive(base, cookie, vehicleId, channel, stop);
+    // A late open uses only the shared graceful path; cleanup already covers a departed channel.
     const stray = () => {
-      if (gone.signal.aborted && !holders.has(key)) stop();
+      if (gone.signal.aborted) void release();
     };
     const body: LiveBody = from ? { channel, sub: !hd, from } : { channel, sub: !hd };
     const uri = endpoint(
@@ -115,19 +78,20 @@ function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = t
       { vehicleId, channel, file: 'index.m3u8' },
       { q: hd ? 'hd' : 'sd', from: from ?? undefined },
     );
-    hold(key);
-    setPhase({ state: 'starting' });
+    setPhase({ state: 'asking' });
     openLive(base, vehicleId, body, gone.signal).then(
       () => {
         if (gone.signal.aborted) return stray();
-        setPhase({ state: 'playing', uri });
+        setPhase({ state: 'asking', uri });
       },
       (reason: unknown) => {
         // An abort mid-flight may still have reached the server and started the stream.
         if (gone.signal.aborted) return stray();
-        if (reason instanceof ApiError && reason.status === 401) return lost();
+        if (reason instanceof ApiError && reason.status === 401) {
+          return fail(reason.message, true);
+        }
         setPhase({
-          state: 'refused',
+          state: 'failed',
           error: reason instanceof Error ? reason.message : String(reason),
         });
       },
@@ -136,40 +100,33 @@ function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = t
       () =>
         void openLive(base, vehicleId, body, gone.signal).then(
           () => stray(),
-          () => undefined,
+          (reason: unknown) => {
+            if (gone.signal.aborted) return stray();
+            if (reason instanceof ApiError) fail(reason.message, reason.status === 401);
+          },
         ),
       LIMITS.keepaliveMs,
     );
     return () => {
       gone.abort();
       clearInterval(beat);
-      release(key, stop);
+      void release();
     };
-  }, [base, vehicleId, channel, hd, from, live, lost, turn]);
+  }, [base, vehicleId, channel, hd, from, live, cookie, fail, turn]);
 
-  return { phase, retry: useCallback(() => setTurn((n) => n + 1), []) };
-}
-
-function Player({ uri, muted, controls }: { uri: string; muted: boolean; controls: boolean }) {
-  const { headers } = useSession();
-  const source = useMemo(() => ({ uri, headers }), [uri, headers]);
-  const player = useVideoPlayer(source, (ready) => {
-    ready.muted = muted;
-    ready.play();
-  });
-  useEffect(() => {
-    player.muted = muted;
-  }, [player, muted]);
-  return (
-    <VideoView
-      player={player}
-      style={{ flex: 1 }}
-      nativeControls={controls}
-      contentFit={controls ? 'contain' : 'cover'}
-      allowsPictureInPicture={controls}
-      fullscreenOptions={{ enable: controls }}
-    />
-  );
+  return {
+    phase,
+    retry: useCallback(() => setTurn((n) => n + 1), []),
+    played: useCallback((uri: string) => setPhase({ state: 'playing', uri }), []),
+    stalled: useCallback((uri: string) => setPhase({ state: 'stalled', uri }), []),
+    playerFailed: useCallback(
+      (error: PlayerError) => {
+        const next = playerFailure(error.message);
+        fail(next.error, next.expired);
+      },
+      [fail],
+    ),
+  };
 }
 
 export interface LiveViewProps {
@@ -179,9 +136,44 @@ export interface LiveViewProps {
   muted?: boolean;
   /** The system's own transport bar, for the full-screen view; a tile has none. */
   controls?: boolean;
-  /** Drawn while the stream is not playing: a tile's status, a header's name. */
+  /** Drawn while the stream is off: a tile's status, a header's name. */
   idle?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+}
+
+function Cover({ children, over = false }: { children: React.ReactNode; over?: boolean }) {
+  return (
+    <View
+      style={{
+        ...(over
+          ? { position: 'absolute' as const, top: 0, right: 0, bottom: 0, left: 0 }
+          : { flex: 1 }),
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: SPACE.sm,
+        backgroundColor: over ? '#00000066' : undefined,
+        padding: SPACE.md,
+      }}
+    >
+      {children}
+    </View>
+  );
+}
+
+function Retry({ reason, retry }: { reason: string; retry: () => void }) {
+  return (
+    <Tap onPress={retry} label="Try the camera again">
+      <View style={{ alignItems: 'center', gap: SPACE.xs }}>
+        <Icon name="video.slash.fill" size={22} colour={FIXED.inkDim} />
+        <Txt face="footnote" align="center" style={{ color: FIXED.inkDim }} numberOfLines={4}>
+          {reason}
+        </Txt>
+        <Txt face="footnote" weight="600" style={{ color: FIXED.ink }}>
+          Try again
+        </Txt>
+      </View>
+    </Tap>
+  );
 }
 
 export function LiveView({
@@ -192,43 +184,66 @@ export function LiveView({
   idle,
   style,
 }: LiveViewProps) {
-  const { phase, retry } = useLive(stream, on);
-  const playing = on && phase.state === 'playing';
-  // Video is drawn on black whatever the theme, as every player on the phone draws it. A view with
-  // nothing playing yet is the dark grey of a photo still loading, so a grid of them on a black page
-  // still shows where one tile ends.
+  const { phase, retry, played, stalled, playerFailed } = useLive(stream, on);
+  const video = on && 'uri' in phase && phase.uri !== undefined;
+  const playing = phase.state === 'playing';
   return (
     <View
       style={[{ backgroundColor: playing ? FIXED.ground : FIXED.still, overflow: 'hidden' }, style]}
     >
-      {playing ? (
-        <Player uri={phase.uri} muted={muted} controls={controls} />
-      ) : (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: SPACE.sm }}>
-          {!on ? (
-            idle
-          ) : phase.state === 'refused' ? (
-            <Tap onPress={retry} label="Try the camera again">
-              <View style={{ alignItems: 'center', gap: SPACE.xs, padding: SPACE.md }}>
-                <Icon name="video.slash.fill" size={22} colour={FIXED.inkDim} />
-                <Txt
-                  face="footnote"
-                  align="center"
-                  style={{ color: FIXED.inkDim }}
-                  numberOfLines={3}
-                >
-                  {phase.error}
-                </Txt>
-                <Txt face="footnote" weight="600" style={{ color: FIXED.ink }}>
-                  Try again
-                </Txt>
-              </View>
-            </Tap>
-          ) : (
-            <ActivityIndicator color={FIXED.ink} />
-          )}
+      {on && phase.state !== 'stopped' && phase.state !== 'failed' && phase.uri !== undefined ? (
+        <Player
+          uri={phase.uri}
+          muted={muted}
+          controls={controls}
+          onPlaying={() => played(phase.uri!)}
+          onStalled={() => stalled(phase.uri!)}
+          onFailed={playerFailed}
+        />
+      ) : null}
+      {!on ? <Cover>{idle}</Cover> : null}
+      {on && phase.state === 'asking' ? (
+        <Cover over={video}>
+          <ActivityIndicator color={FIXED.ink} />
+          <Txt face="footnote" style={{ color: FIXED.ink }}>
+            Asking the camera…
+          </Txt>
+        </Cover>
+      ) : null}
+      {on && phase.state === 'playing' ? (
+        <View
+          style={{
+            position: 'absolute',
+            right: SPACE.sm,
+            bottom: SPACE.sm,
+            paddingHorizontal: SPACE.sm,
+            paddingVertical: SPACE.xs,
+            borderRadius: SPACE.xs,
+            backgroundColor: '#00000088',
+          }}
+        >
+          <Txt face="caption" style={{ color: FIXED.ink }}>
+            Playing
+          </Txt>
         </View>
-      )}
+      ) : null}
+      {on && phase.state === 'stalled' ? (
+        <Cover over>
+          <Retry reason="Stalled. The camera stopped sending video." retry={retry} />
+        </Cover>
+      ) : null}
+      {on && phase.state === 'stopped' ? (
+        <Cover>
+          <Txt face="footnote" style={{ color: FIXED.inkDim }}>
+            Stopped
+          </Txt>
+        </Cover>
+      ) : null}
+      {on && phase.state === 'failed' ? (
+        <Cover>
+          <Retry reason={phase.error} retry={retry} />
+        </Cover>
+      ) : null}
     </View>
   );
 }

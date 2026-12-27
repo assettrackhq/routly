@@ -2,10 +2,12 @@
 import * as Store from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 import { clearHandoffFiles } from '../media/handoff';
+import { stopLiveFor } from '../media/liveStop';
 import { ApiError, call, cancelRequests } from './client';
 import { addressOf, INSTALL } from './install';
 
 const PENDING = 'routly.signout';
+const RECOVERY = 'routly.recovery';
 const DELETION = 'routly.deletion';
 export const COOKIE = 'routly.cookie';
 export const NAME = 'fs_session';
@@ -28,6 +30,16 @@ export const commitStore = <T>(write: () => Promise<T>): Promise<T> => {
   return committed;
 };
 
+const validPending = (one: Pending): boolean => {
+  if (typeof one?.base !== 'string' || typeof one.cookie !== 'string') return false;
+  if (!one.base || !one.cookie.trim()) return false;
+  try {
+    return addressOf(one.base) === one.base;
+  } catch {
+    return false;
+  }
+};
+
 const read = async (key: string): Promise<Pending[]> => {
   const raw = await Store.getItemAsync(key);
   // SecureStore distinguishes an absent value (null) from a present empty string.
@@ -35,18 +47,7 @@ const read = async (key: string): Promise<Pending[]> => {
   try {
     const records = [JSON.parse(raw) as Pending | Pending[]].flat();
     if (key === PENDING && records.length === 0) throw new Error('Malformed sign-out record');
-    if (
-      key === PENDING &&
-      !records.every((one) => {
-        if (typeof one?.base !== 'string' || typeof one.cookie !== 'string') return false;
-        if (!one.base || !one.cookie.trim()) return false;
-        try {
-          return addressOf(one.base) === one.base;
-        } catch {
-          return false;
-        }
-      })
-    ) {
+    if (key === PENDING && !records.every(validPending)) {
       throw new Error('Malformed sign-out record');
     }
     return records.filter((one) => typeof one?.base === 'string' && typeof one.cookie === 'string');
@@ -60,6 +61,41 @@ const read = async (key: string): Promise<Pending[]> => {
   }
 };
 const readPending = () => read(PENDING);
+const CLOSED = 'revoked-pending:';
+const preserve = (key: string, value: string) =>
+  Store.setItemAsync(key, value, { keychainAccessible: Store.WHEN_UNLOCKED });
+
+// A pending record in the credential slot is not a cookie; it can never restore an identity.
+const closedCookie = (stored: string | null): Pending | null => {
+  if (!stored?.startsWith(CLOSED)) return null;
+  try {
+    const record = JSON.parse(stored.slice(CLOSED.length)) as Pending;
+    if (!validPending(record)) throw new Error('Invalid pending credential');
+    return record;
+  } catch {
+    throw new Error('The saved sign-out credential is invalid. Abandon it to continue.');
+  }
+};
+
+const recoverClosed = async (known?: Pending[]): Promise<Pending[]> => {
+  const [stored, recovery] = await Promise.all([
+    Store.getItemAsync(COOKIE),
+    Store.getItemAsync(RECOVERY),
+  ]);
+  const escaped = closedCookie(recovery);
+  const closed = [closedCookie(stored), escaped].filter((one) => one !== null);
+  if (closed.length === 0) return known ?? [];
+  const owed = known ?? (await readPending());
+  const records = [...closed, ...owed].filter(
+    (one, index, all) => all.findIndex((other) => matches(one, other)) === index,
+  );
+  await writePending(records);
+  // Never delete a raw cookie here: a later install may already own it. savedCookie matches it.
+  if (closedCookie(stored)) await Store.deleteItemAsync(COOKIE).catch(() => {});
+  if (escaped) await Store.deleteItemAsync(RECOVERY).catch(() => {});
+  return records;
+};
+
 export const readDeletion = async (): Promise<Pending | null> => (await read(DELETION))[0] ?? null;
 
 const matches = (one: Pending, other: Pending): boolean =>
@@ -88,9 +124,7 @@ const writePending = async (owed: Pending[]): Promise<void> => {
     publish(false);
     return;
   }
-  await Store.setItemAsync(PENDING, JSON.stringify(owed.length === 1 ? owed[0] : owed), {
-    keychainAccessible: Store.WHEN_UNLOCKED,
-  });
+  await preserve(PENDING, JSON.stringify(owed.length === 1 ? owed[0] : owed));
 };
 
 const dropPending = async (retired: (one: Pending) => boolean): Promise<void> => {
@@ -105,9 +139,7 @@ export const markDeletion = async (record: Pending): Promise<void> => {
   if (existing && !matches(existing, record)) {
     throw new ApiError(0, 'Another account needs local cleanup before a new sign-in.');
   }
-  await Store.setItemAsync(DELETION, JSON.stringify({ ...record, deleted: true }), {
-    keychainAccessible: Store.WHEN_UNLOCKED,
-  });
+  await preserve(DELETION, JSON.stringify({ ...record, deleted: true }));
 };
 
 /** Every accepted account deletion has a durable record before this can remove auth. */
@@ -159,31 +191,52 @@ const retire = (retired: (one: Pending) => boolean, abandon = false): Promise<vo
       await Store.deleteItemAsync(COOKIE);
       // The guard must survive a failure to remove the credential it protects.
       await Store.deleteItemAsync(PENDING);
+      await Store.deleteItemAsync(RECOVERY);
       publish(false);
       return;
     }
     const base = await Store.getItemAsync(INSTALL);
     const cookie = await Store.getItemAsync(COOKIE);
+    const escaped = abandon ? null : closedCookie(await Store.getItemAsync(RECOVERY));
+    const captured = abandon ? null : closedCookie(cookie);
+    const discarded = abandon || (escaped && retired(escaped));
     if (!abandon && cookie && owed.length > 0 && !base) {
       throw new Error('The stored install is missing. Abandon the pending sign-out to continue.');
     }
     if (
       cookie &&
-      (abandon || (base && owed.some((one) => retired(one) && matches(one, { base, cookie }))))
+      (abandon ||
+        (base && [...owed].some((one) => retired(one) && matches(one, { base, cookie }))) ||
+        (escaped && retired(escaped) && matches(escaped, { base: base ?? '', cookie })) ||
+        (captured && retired(captured)))
     ) {
       await Store.deleteItemAsync(COOKIE);
     }
+    if (discarded && !(await Store.getItemAsync(COOKIE))) await Store.deleteItemAsync(RECOVERY);
     await dropPending(retired);
+    if (abandon) publish(false);
   });
 
 /** Gives up on every recorded revocation. The sessions stay signed out on this phone. */
 export const abandonSignOut = (): Promise<void> => retire(() => true, true);
 
 // Only the storage steps are queued: an install that never answers holds up no sign-in.
-const settle = async (record: Pending, revocation: Promise<boolean>): Promise<void> => {
+const settle = async (
+  record: Pending,
+  revocation: Promise<boolean>,
+  interrupted = false,
+): Promise<void> => {
   try {
     if (await revocation) await retire((one) => matches(one, record));
-    else await commitStore(async () => publish((await readPending()).length > 0));
+    else
+      await commitStore(async () =>
+        publish(
+          interrupted ||
+            (await readPending()).length > 0 ||
+            closedCookie(await Store.getItemAsync(COOKIE)) !== null ||
+            closedCookie(await Store.getItemAsync(RECOVERY)) !== null,
+        ),
+      );
   } catch {
     // An unresolved identity must not hide the explicit recovery action after a restart.
     publish(true);
@@ -193,7 +246,12 @@ const settle = async (record: Pending, revocation: Promise<boolean>): Promise<vo
 export const retryRevocations = async (): Promise<void> => {
   const owed = await commitStore(async () => {
     try {
-      return await readPending();
+      // The unreadable pending record must reach savedCookie's fail-closed guard first.
+      const owed = await readPending();
+      return recoverClosed(owed).catch(() => {
+        publish(true);
+        return owed;
+      });
     } catch {
       publish(true);
       return [];
@@ -210,19 +268,34 @@ export const retryRevocations = async (): Promise<void> => {
 
 /** The cookie to restore; one a sign-out has on record is removed instead. Run it in commitStore. */
 export const savedCookie = async (): Promise<string | null> => {
+  // Preserve the pending-record-first fault boundary: a cookie read must not block its recovery.
   const owed = await readPending();
+  const pending = await recoverClosed(owed);
   const cookie = await Store.getItemAsync(COOKIE);
-  if (!cookie || owed.length === 0) {
+  // The captured credential is for explicit revocation only, never for automatic session adoption.
+  if (closedCookie(cookie)) return null;
+  if (!cookie || pending.length === 0) {
     return cookie;
   }
+  // This identity is only for matching an old revocation, never for adopting a credential.
+  // A missing install is not fatal unless a cookie has a matching pending sign-out to exclude.
   const base = await Store.getItemAsync(INSTALL);
   if (!base) {
     publish(true);
     throw new Error('The stored install is missing. Abandon the pending sign-out to continue.');
   }
-  if (!base || !owed.some((one) => matches(one, { base, cookie }))) return cookie;
+  if (!base || !pending.some((one) => matches(one, { base, cookie }))) return cookie;
   await Store.deleteItemAsync(COOKIE).catch(() => {});
   return null;
+};
+
+/** One boot's restore precedes its independent revocation retry, including a failed credential read. */
+export const restoreCookie = async (): Promise<string | null> => {
+  try {
+    return await savedCookie();
+  } finally {
+    void retryRevocations();
+  }
 };
 
 /** Resolves once this phone is signed out; the install's answer is settled behind it. */
@@ -233,19 +306,44 @@ export const closeSession = async (
   owner?: string,
 ): Promise<void> => {
   const record = cookie ? { base: at, cookie, owner } : null;
-  // The independently cookied revocation starts before competing work is cancelled.
-  const revocation = record && revoke(record.base, record.cookie);
-  cancelRequests();
   const closed = commitStore(async () => {
-    // The record precedes the removal: a stop between the two still finds the sign-out.
+    let markerInCookie = false;
+    // A repeated sign-out must not discard a revocation marker it has not promoted.
+    if (!record) await recoverClosed();
     if (record) {
       await readPending()
-        .then((owed) => writePending([...owed.filter((one) => !matches(one, record)), record]))
-        .catch(() => {});
+        .then(async (owed) => {
+          await writePending([...owed.filter((one) => !matches(one, record)), record]);
+        })
+        .catch(async () => {
+          // Preserve the credential, without restoring it, in an independent protected slot.
+          const marker = `${CLOSED}${JSON.stringify(record)}`;
+          await preserve(COOKIE, marker).then(
+            () => {
+              markerInCookie = true;
+            },
+            () => preserve(RECOVERY, marker),
+          );
+        });
     }
-    await forget();
+    // Forgetting the raw cookie must not delete the only protected closure record.
+    if (markerInCookie) return;
+    try {
+      await forget();
+    } catch (reason) {
+      // A durable primary record or the marker above already disowns this captured session.
+      if (!record) throw reason;
+    }
   });
-  // Queued behind the record, so even an immediate answer finds it to retire.
-  if (record && revocation) void settle(record, revocation);
-  await closed;
+  // Preserve the original credential if no protected closure record is writable: local sign-out
+  // has not completed durably. Captured-cookie cleanup cannot bypass this error boundary.
+  const failure = await closed.catch((reason: unknown) => reason);
+  cancelRequests();
+  await stopLiveFor(at, cookie);
+  // Revocation starts only after the captured-cookie stop; its pending record survives a failure.
+  if (record) void settle(record, revoke(record.base, record.cookie), failure !== null);
+  if (failure) {
+    publish(true);
+    throw failure;
+  }
 };

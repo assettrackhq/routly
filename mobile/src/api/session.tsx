@@ -19,14 +19,15 @@ import type { AccountDeletion, Me, Measurement } from './schema';
 import {
   abandonSignOut,
   COOKIE,
-  closeSession,
   commitStore,
   cookieHeader,
   recoverDeletion,
+  restoreCookie,
   retryRevocations,
   savedCookie,
   useStalledSignOut,
 } from './sign-out';
+import { useSignOut } from './useSignOut';
 
 const PLAIN: Measurement = { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' };
 
@@ -83,6 +84,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOutStalled = useStalledSignOut();
   // A refresh carries the session and amendment it started under; any change drops its answer.
   const sequence = useRef(0);
+  const signingOut = useRef(false);
   const epoch = useRef(0);
   const amended = useRef(0);
   const bootEpoch = useRef(0);
@@ -108,15 +110,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           setCleanupPending(true);
           throw reason;
         });
-        void retryRevocations();
-        const saved = await lastInstall();
+        const saved = await lastInstall().catch((reason: unknown) => {
+          if (alive && started === bootEpoch.current) void retryRevocations();
+          throw reason;
+        });
         if (!alive || started !== bootEpoch.current) return;
         setCleanupPending(false);
-        setBase(cleared?.base ?? saved);
+        setBase(cleared?.base ?? saved ?? '');
         keep(null);
         setTrouble(null);
-        if (cleared || !saved) return setPhase('out');
-        const held = await commitStore(savedCookie);
+        if (cleared || !saved) {
+          void retryRevocations();
+          return setPhase('out');
+        }
+        const held = await commitStore(restoreCookie);
         if (!alive || started !== bootEpoch.current) return;
         keep(held);
         const who = await call(saved, 'get', '/v1/auth/me', { signal: outstanding?.signal });
@@ -127,7 +134,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       } catch (reason) {
         // This flag is synchronous: no state render is needed to supersede a delayed boot.
         if (!alive || started !== bootEpoch.current) return;
-        if (reason instanceof ApiError && reason.status === 401) return setPhase('out');
         setPhase('out');
         setTrouble(reason instanceof Error ? reason.message : String(reason));
       }
@@ -154,7 +160,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [keep]);
   const forget = useCallback(async () => {
     invalidate();
-    await commitStore(() => Store.deleteItemAsync(COOKIE).catch(() => {}));
+    await commitStore(() => savedCookie().catch(() => {}));
   }, [invalidate]);
 
   const deletionOwner = useRef({ base, cookie, id: me?.id });
@@ -183,6 +189,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (url: string, email: string, password: string, code?: string) => {
+      if (signingOut.current) throw new Error('Wait for sign-out to finish before signing in.');
       const at = addressOf(url);
       const loginSequence = ++sequence.current;
       cancelRequests();
@@ -245,13 +252,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     [deletion, keep],
   );
-  const signOut = useCallback(async () => {
-    // Never abandon accepted deletion; a later sign-out retries incomplete local cleanup.
-    if (deletion.inFlight()) await deletion.settle();
-    if (deletion.claimed()) return retryDeletion();
-    invalidate();
-    await closeSession(base, cookie, () => Store.deleteItemAsync(COOKIE).catch(() => {}), me?.id);
-  }, [base, cookie, deletion, invalidate, me?.id, retryDeletion]);
+  const signOut = useSignOut(signingOut, base, cookie, me?.id, deletion, invalidate, retryDeletion);
 
   const amend = useCallback((change: Partial<Me>) => {
     amended.current += 1;
