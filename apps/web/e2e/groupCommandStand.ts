@@ -54,7 +54,7 @@ export async function stand(page: Page) {
     name: 'Restart after service',
     command: 'reboot',
     protocol: 'jt808',
-    profiles: ['JC400P', 'JC450'],
+    profiles: ['JC400P'],
     properties: {},
     revision: 3,
     ownerId: null,
