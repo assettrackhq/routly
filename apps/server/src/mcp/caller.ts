@@ -225,10 +225,13 @@ const NOT_FOR_PROVIDER = new Set([
   'get_settings',
   'show_player',
   'media_resources',
-  // Event and thread reads carry media identifiers or addresses and people's comments.
+  // Fleet context only: media, device logs, account records and personal attribution stay inside.
   'get_event',
   'list_events',
   'get_trip_thread',
+  'list_commands',
+  'list_alerts',
+  'list_saved_reports',
   'read_device_log',
 ]);
 export function assistantAllowed(

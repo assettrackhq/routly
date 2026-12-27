@@ -41,6 +41,8 @@ it('offers guarded fleet reads, not writes or private or media tools', async () 
   expect(names).not.toContain('get_event');
   expect(names).not.toContain('list_events');
   expect(names).not.toContain('get_trip_thread');
+  for (const name of ['list_commands', 'list_alerts', 'list_saved_reports'])
+    expect(names).not.toContain(name);
   const denied = await session.call('send_command', {});
   expect(JSON.stringify(denied)).toContain('Tool send_command not found');
 });
@@ -69,8 +71,8 @@ it('keeps driver-scoped reports out of provider reads, even for a person', async
   };
   await db.insert(dashboard).values(screen);
   const session = await start('owner');
-  const reports = (await session.call('list_saved_reports', {})) as { rows?: { id: string }[] };
-  expect(reports.rows?.map((row) => row.id)).not.toContain(kept.id);
+  const reports = (await session.call('list_saved_reports', {})) as { code?: string };
+  expect(reports).toMatchObject({ code: 'not_allowed' });
   const ran = await session.call('run_dashboard', { dashboardId: screen.id });
   expect(JSON.stringify(ran)).toContain('Driver selection needs drivers.read.');
   expect(JSON.stringify(ran)).not.toContain('assistant-private-driver');

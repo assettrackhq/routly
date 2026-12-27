@@ -18,6 +18,11 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
   const [answer, setAnswer] = useState<AssistantAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  function changeQuestion(value: string) {
+    setQuestion(value);
+    setConfirmed(false);
+  }
+
   async function ask() {
     // Consent belongs to this attempt alone: a new or changed question needs a new checkbox.
     setConfirmed(false);
@@ -89,7 +94,7 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
           id="assistant-question"
           data-autofocus
           value={question}
-          onChange={(event) => setQuestion(event.target.value)}
+          onChange={(event) => changeQuestion(event.target.value)}
           placeholder={m.assistant_field_placeholder()}
           maxLength={assistantProtocol.questionMost}
           rows={3}
