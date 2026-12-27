@@ -7,7 +7,7 @@ import { Warning } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
 import { COMMAND_LABEL, carried } from '@/screens/unit/commands/meta';
 import { OutputDialog } from '@/screens/unit/commands/outputs';
-import { QueueWarning, useQueue } from '@/screens/unit/commands/QueueWarning';
+import { QueueWarning, removalsNamed, useQueue } from '@/screens/unit/commands/QueueWarning';
 import { CommandCheck } from './CommandCheck';
 import { runSaved } from './run';
 
@@ -27,6 +27,8 @@ export function SavedCommand({
   onClose: () => void;
 }) {
   const { send, busy, error } = useSend();
+  const next = { name: template.command, properties: template.properties ?? {} };
+  const { queue, error: queueError, refresh } = useQueue(unit.id);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -43,14 +45,16 @@ export function SavedCommand({
     requestAnimationFrame(() => from?.focus());
   };
   const confirm = async () => {
+    if (!queue) return false;
     const state = await send(async () => {
       try {
-        return await runSaved(unit.id, template);
+        return await runSaved(unit.id, template, removalsNamed(queue, next));
       } catch (failed) {
         // Closed meanwhile: there is no dialog left to say it in, and it was asked for.
         if (!open.current) say(named((failed as Error).message), { failed: true });
         throw failed;
       } finally {
+        refresh();
         onRun();
       }
     });
@@ -62,8 +66,6 @@ export function SavedCommand({
   const finish = async () => {
     if (await confirm()) close();
   };
-  const next = { name: template.command, properties: template.properties ?? {} };
-  const { queue, error: queueError } = useQueue(unit.id);
   const ask = {
     busy,
     error,

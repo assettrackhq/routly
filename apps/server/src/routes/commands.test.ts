@@ -221,3 +221,26 @@ it('fails at once what the unit never takes, and leaves a full queue as it was',
   expect(await waiting()).toEqual(before);
   expect(await db.select().from(audit).where(eq(audit.action, 'unit.command.dropped'))).toEqual([]);
 });
+
+it('answers a stale named removal with 409 and leaves the queue untouched', async () => {
+  await db
+    .insert(vehicle)
+    .values({ id: 'confirmed-full', ident: '356307042441055', name: 'Confirmed truck' });
+  for (let index = 0; index < 10; index += 1)
+    await call('POST', '/v1/vehicles/confirmed-full/commands', asOwner, { name: 'reboot' });
+  const waiting = async () => {
+    const page = await call('GET', '/v1/vehicles/confirmed-full/commands', asOwner);
+    return ((await page.json()) as { waiting: { id: string }[] }).waiting.map((one) => one.id);
+  };
+  const [named] = await waiting();
+  await call('POST', '/v1/vehicles/confirmed-full/commands', asOwner, { name: 'reboot' });
+  const before = await waiting();
+
+  const refused = await call('POST', '/v1/vehicles/confirmed-full/commands', asOwner, {
+    name: 'position.request',
+    expectedRemovals: [named],
+  });
+  expect(refused.status).toBe(409);
+  expect(await errorOf(refused)).toContain('Read the updated warning');
+  expect(await waiting()).toEqual(before);
+});

@@ -34,7 +34,9 @@ import {
   templateBody,
 } from './templates.js';
 
-type Target = { kind: 'unit'; unitId: string } | { kind: 'group'; groupId: string };
+type Target = ({ kind: 'unit'; unitId: string } | { kind: 'group'; groupId: string }) & {
+  expectedRemovals?: string[];
+};
 type Unit = {
   id: string;
   name: string;
@@ -152,7 +154,17 @@ export async function runTemplate(
   const { body, targets, template } = prepared.data;
   for (const row of targets.filter((one) => one.compatible)) {
     try {
-      const sent = await enqueueCommand(row.unitId, body, actor, undefined, row.id);
+      const expected =
+        target.kind === 'unit' && target.expectedRemovals !== undefined
+          ? { expectedRemovals: target.expectedRemovals }
+          : {};
+      const sent = await enqueueCommand(
+        row.unitId,
+        { ...body, ...expected },
+        actor,
+        undefined,
+        row.id,
+      );
       if (sent)
         await db
           .update(commandTemplateTarget)

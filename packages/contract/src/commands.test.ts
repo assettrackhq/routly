@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { displacedBy } from './commands.js';
+import { displacedBy, unitCommandSendBody } from './commands.js';
 
 const reboot = (id: string) => ({ id, name: 'reboot' as const, properties: {} });
 const output = (id: string, index: number) => ({
@@ -10,6 +10,14 @@ const output = (id: string, index: number) => ({
 const ids = (done: { replaced: { id: string }[]; dropped: { id: string }[] }) => ({
   replaced: done.replaced.map((one) => one.id),
   dropped: done.dropped.map((one) => one.id),
+});
+
+it('distinguishes a legacy send from a confirmation that named nobody', () => {
+  expect(unitCommandSendBody.parse({ name: 'reboot' })).toEqual({ name: 'reboot' });
+  expect(unitCommandSendBody.parse({ name: 'reboot', expectedRemovals: [] })).toEqual({
+    name: 'reboot',
+    expectedRemovals: [],
+  });
 });
 
 it('takes nothing out while there is room', () => {

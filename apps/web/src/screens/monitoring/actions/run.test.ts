@@ -12,11 +12,23 @@ const answer = (target: unknown) => {
 };
 afterEach(() => vi.unstubAllGlobals());
 
-it('runs a saved command at the revision that was read, on this unit alone', async () => {
+it('runs a saved command with the waiting command IDs its question named', async () => {
   const fetch = answer({ compatible: true, state: 'queued' });
-  await expect(runSaved('u1', saved)).resolves.toBe('queued');
+  await expect(runSaved('u1', saved, ['old-1', 'old-2'])).resolves.toBe('queued');
   const [path, init] = fetch.mock.calls[0]!;
   expect(path).toBe('/v1/commands/templates/t1/run');
+  expect(JSON.parse(String(init?.body))).toEqual({
+    kind: 'unit',
+    unitId: 'u1',
+    revision: 4,
+    expectedRemovals: ['old-1', 'old-2'],
+  });
+});
+
+it('omits the confirmation identifiers for a legacy run', async () => {
+  const fetch = answer({ compatible: true, state: 'queued' });
+  await runSaved('u1', saved);
+  const [, init] = fetch.mock.calls[0]!;
   expect(JSON.parse(String(init?.body))).toEqual({ kind: 'unit', unitId: 'u1', revision: 4 });
 });
 

@@ -86,6 +86,19 @@ export const unitCommandBody = z
   .meta({ id: 'UnitCommandBody' });
 export type UnitCommandBody = z.infer<typeof unitCommandBody>;
 
+/** Waiting command IDs the sender's question named; omitted keeps the unguarded legacy send. */
+export const expectedRemovals = z
+  .array(z.string().min(1))
+  .optional()
+  .describe(
+    'IDs of the queued commands this send confirmed for removal. Omit for the legacy behavior; an empty list confirms that nothing was named.',
+  );
+const sendVariants = unitCommandBody.options.map((variant) => variant.extend({ expectedRemovals }));
+export const unitCommandSendBody = z
+  .discriminatedUnion('name', [sendVariants[0]!, ...sendVariants.slice(1)])
+  .meta({ id: 'UnitCommandSendBody' });
+export type UnitCommandSendBody = z.infer<typeof unitCommandSendBody>;
+
 export const unitCommand = answer({
   id: z.string(),
   vehicleId: z.string(),
@@ -168,13 +181,14 @@ export const COMMAND_ROUTES: Route[] = [
     summary:
       'Send a command to a unit: at once when it is connected and nothing waits before it, else in its turn, however long the unit stays away. When as many as `waitingLimit` wait already, the oldest of them is removed with the error `queue full`. `unit.control` lets a person ask at all; the command named in the body needs its action from `COMMAND_ACTION` too, so an output or a configuration change answers 403 without `unit.output` or `unit.configure`.',
     action: 'unit.control',
-    body: unitCommandBody,
+    body: unitCommandSendBody,
     answers: {
       201: unitCommand,
       400: apiError,
       401: apiError,
       403: apiError,
       404: apiError,
+      409: apiError,
       413: apiError,
     },
   },

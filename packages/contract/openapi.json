@@ -4395,6 +4395,16 @@
               }
             }
           },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "413": {
             "description": "A refusal.",
             "content": {
@@ -4411,7 +4421,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UnitCommandBody"
+                "$ref": "#/components/schemas/UnitCommandSendBody"
               }
             }
           }
@@ -21454,6 +21464,14 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 9007199254740991
+              },
+              "expectedRemovals": {
+                "description": "IDs of the queued commands this send confirmed for removal. Omit for the legacy behavior; an empty list confirms that nothing was named.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             },
             "required": ["kind", "unitId", "revision"],
@@ -32668,6 +32686,222 @@
                 },
                 "required": ["text"],
                 "additionalProperties": false
+              }
+            },
+            "required": ["name", "properties"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "UnitCommandSendBody": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "const": "output.set"
+              },
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "index": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 4
+                  },
+                  "on": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["index", "on"],
+                "additionalProperties": false
+              },
+              "expectedRemovals": {
+                "description": "IDs of the queued commands this send confirmed for removal. Omit for the legacy behavior; an empty list confirms that nothing was named.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": ["name", "properties"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "const": "config.get"
+              },
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "keys": {
+                    "minItems": 1,
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  }
+                },
+                "required": ["keys"],
+                "additionalProperties": false
+              },
+              "expectedRemovals": {
+                "description": "IDs of the queued commands this send confirmed for removal. Omit for the legacy behavior; an empty list confirms that nothing was named.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": ["name", "properties"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "const": "config.set"
+              },
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "values": {
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "additionalProperties": {
+                      "type": "string",
+                      "maxLength": 256
+                    }
+                  }
+                },
+                "required": ["values"],
+                "additionalProperties": false
+              },
+              "expectedRemovals": {
+                "description": "IDs of the queued commands this send confirmed for removal. Omit for the legacy behavior; an empty list confirms that nothing was named.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": ["name", "properties"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "const": "reboot"
+              },
+              "expectedRemovals": {
+                "description": "IDs of the queued commands this send confirmed for removal. Omit for the legacy behavior; an empty list confirms that nothing was named.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": ["name"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "const": "position.request"
+              },
+              "expectedRemovals": {
+                "description": "IDs of the queued commands this send confirmed for removal. Omit for the legacy behavior; an empty list confirms that nothing was named.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": ["name"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "const": "device.message"
+              },
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "driverId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The recipient driver; dispatch cancels the text if they no longer drive this unit."
+                  }
+                },
+                "required": ["text", "driverId"],
+                "additionalProperties": false
+              },
+              "expectedRemovals": {
+                "description": "IDs of the queued commands this send confirmed for removal. Omit for the legacy behavior; an empty list confirms that nothing was named.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": ["name", "properties"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "const": "custom"
+              },
+              "properties": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  }
+                },
+                "required": ["text"],
+                "additionalProperties": false
+              },
+              "expectedRemovals": {
+                "description": "IDs of the queued commands this send confirmed for removal. Omit for the legacy behavior; an empty list confirms that nothing was named.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             },
             "required": ["name", "properties"],

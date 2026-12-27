@@ -8,6 +8,7 @@ import { Select } from '@/components/ui/field/select';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
+import { QueueWarning, removalsNamed, useQueue } from '@/screens/unit/commands/QueueWarning';
 
 export function RunTemplate({
   template,
@@ -28,21 +29,27 @@ export function RunTemplate({
   const [targetRevision] = useState(revision);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { queue, error: queueError, refresh } = useQueue(kind === 'unit' ? unitId || null : null);
+  const next = { name: template.command, properties: template.properties ?? {} };
   const members = units?.vehicles ?? [];
   const choices = groups?.groups ?? [];
   const value = kind === 'unit' ? unitId : groupId;
   const go = async () => {
+    if (kind === 'unit' && !queue) return;
     setBusy(true);
     setError(null);
     try {
       const run = await api.post<CommandTemplateRun>(`/commands/templates/${template.id}/run`, {
         revision: targetRevision,
-        ...(kind === 'unit' ? { kind, unitId } : { kind, groupId }),
+        ...(kind === 'unit'
+          ? { kind, unitId, expectedRemovals: removalsNamed(queue!, next) }
+          : { kind, groupId }),
       });
       say(m.settings_command_receipt_run());
       onRun(run);
       onClose();
     } catch (e) {
+      if (kind === 'unit') refresh();
       setError(e instanceof ApiError ? e.message : m.settings_command_error_run());
     } finally {
       setBusy(false);
@@ -61,7 +68,7 @@ export function RunTemplate({
           </Button>
           <Button
             variant="primary"
-            disabled={!value || busy}
+            disabled={!value || busy || (kind === 'unit' && !queue)}
             onClick={go}
             aria-label={m.settings_command_button_run()}
             title={m.settings_command_button_run()}
@@ -73,6 +80,9 @@ export function RunTemplate({
     >
       <div className="grid gap-3">
         <Problem error={unitError || groupError || error} />
+        {kind === 'unit' && value ? (
+          <QueueWarning queue={queue} error={queueError} next={next} />
+        ) : null}
         <Row label={m.settings_command_select_target()}>
           <Select value={kind} onChange={(e) => setKind(e.currentTarget.value as 'unit' | 'group')}>
             <option value="unit">{m.settings_command_select_unit()}</option>
