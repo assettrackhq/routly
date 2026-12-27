@@ -198,20 +198,21 @@ const retire = (retired: (one: Pending) => boolean, abandon = false): Promise<vo
     const base = await Store.getItemAsync(INSTALL);
     const cookie = await Store.getItemAsync(COOKIE);
     const escaped = abandon ? null : closedCookie(await Store.getItemAsync(RECOVERY));
+    const captured = abandon ? null : closedCookie(cookie);
+    const discarded = abandon || (escaped && retired(escaped));
     if (!abandon && cookie && owed.length > 0 && !base) {
       throw new Error('The stored install is missing. Abandon the pending sign-out to continue.');
     }
     if (
       cookie &&
       (abandon ||
-        (base &&
-          [...owed, closedCookie(cookie)].some(
-            (one) => one && retired(one) && matches(one, { base, cookie }),
-          )))
+        (base && [...owed].some((one) => retired(one) && matches(one, { base, cookie }))) ||
+        (escaped && retired(escaped)) ||
+        (captured && retired(captured)))
     ) {
       await Store.deleteItemAsync(COOKIE);
     }
-    if (abandon || (escaped && retired(escaped))) await Store.deleteItemAsync(RECOVERY);
+    if (discarded && !(await Store.getItemAsync(COOKIE))) await Store.deleteItemAsync(RECOVERY);
     await dropPending(retired);
     if (abandon) publish(false);
   });
