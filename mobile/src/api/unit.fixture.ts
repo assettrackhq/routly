@@ -1,0 +1,67 @@
+import type { Units } from './schema';
+
+const NOW = Date.parse('2026-12-25T06:00:00.000Z');
+
+export function fixtureUnit(index: number): Units['vehicles'][number] {
+  const when = new Date(NOW).toISOString();
+  return {
+    id: `fixture-${index}`,
+    ident: `fixture-${index}`,
+    name: `Evidence vehicle ${index}`,
+    plate: `CI-${index}`,
+    vin: `FIXTURE${index}`,
+    model: 'Evidence van',
+    icon: 'van',
+    color: 'blue',
+    position: {
+      latitude: 36.7 + index / 100,
+      longitude: -4.5,
+      speed: 0,
+      direction: 0,
+      satellites: 12,
+    },
+    odometerKm: 1234,
+    acc: false,
+    lastSeenAt: when,
+    connected: true,
+    lastActiveAt: when,
+    protocol: 'jt808',
+    expectedProtocol: 'jt808',
+    cameraChannels: 4,
+    cameraSd: 'unknown',
+    cameraObstructed: false,
+    cameraLostChannels: [],
+    cameraLastClipAt: null,
+    cameraHealthAt: when,
+    cameraSdSince: null,
+    cameraObstructedSince: null,
+    cameraLostSince: {},
+    channels: [],
+    createdAt: new Date(NOW - 86_400_000).toISOString(),
+    status: 'idle',
+    stateMs: 60_000,
+    address: null,
+    distanceTodayKm: 0,
+    engineHours: 2,
+    dataMonthBytes: 1024,
+    dataTotalBytes: 2048,
+    openEvents: 0,
+    fix: true,
+    cameraHealth: { status: 'working', reasons: [] },
+    zones: [],
+    trip: {
+      settings: {
+        detection: 'speed',
+        movingKmh: 5,
+        stillSeconds: 60,
+        minMovingSeconds: 60,
+        shortestSeconds: 300,
+        leastKm: 0.1,
+        idleShortestSeconds: 300,
+        gapMinutes: 30,
+      },
+      own: [],
+      ignitionSensor: false,
+    },
+  };
+}

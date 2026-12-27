@@ -16,15 +16,17 @@ import {
 } from './fixtures';
 import { MANAGEMENT_GROUP, MANAGEMENT_WRITES, managementFixture } from './management.fixture';
 import type { Answer, Me, Params, Query, Readable, Units, Zone, ZoneVisits } from './schema';
+import { SETTINGS_FIXTURE } from './settings.fixture';
 import { newTachoFixtureStage, tachoDueRead, tachoReads } from './tacho.fixture';
+import { fixtureUnit } from './unit.fixture';
 import { UNIT_GROUPS, VISITS, ZONE_GROUPS, ZONES } from './zone.fixture';
 
 export { screenWrites } from './account.fixture';
 
-const NOW = Date.parse('2026-12-25T06:00:00.000Z');
 const COOKIE = 'fs_session=fixture-session; Path=/; HttpOnly; Secure; SameSite=Lax';
 
 export { FIXTURE_ORIGIN, requestPath } from './fixtures';
+export { fixtureUnit } from './unit.fixture';
 
 // Synthetic invitation material is compared in memory and never included in the evidence journal.
 export const INVITATION_FIXTURE = {
@@ -33,69 +35,6 @@ export const INVITATION_FIXTURE = {
 } as const;
 
 const EVENTS = { events: [], total: 0, page: 1, pageSize: LIMITS.pageSize };
-export function fixtureUnit(index: number): Units['vehicles'][number] {
-  const when = new Date(NOW).toISOString();
-  return {
-    id: `fixture-${index}`,
-    ident: `fixture-${index}`,
-    name: `Evidence vehicle ${index}`,
-    plate: `CI-${index}`,
-    vin: `FIXTURE${index}`,
-    model: 'Evidence van',
-    icon: 'van',
-    color: 'blue',
-    position: {
-      latitude: 36.7 + index / 100,
-      longitude: -4.5,
-      speed: 0,
-      direction: 0,
-      satellites: 12,
-    },
-    odometerKm: 1234,
-    acc: false,
-    lastSeenAt: when,
-    connected: true,
-    lastActiveAt: when,
-    protocol: 'jt808',
-    expectedProtocol: 'jt808',
-    cameraChannels: 4,
-    cameraSd: 'unknown',
-    cameraObstructed: false,
-    cameraLostChannels: [],
-    cameraLastClipAt: null,
-    cameraHealthAt: when,
-    cameraSdSince: null,
-    cameraObstructedSince: null,
-    cameraLostSince: {},
-    channels: [],
-    createdAt: new Date(NOW - 86_400_000).toISOString(),
-    status: 'idle',
-    stateMs: 60_000,
-    address: null,
-    distanceTodayKm: 0,
-    engineHours: 2,
-    dataMonthBytes: 1024,
-    dataTotalBytes: 2048,
-    openEvents: 0,
-    fix: true,
-    cameraHealth: { status: 'working', reasons: [] },
-    zones: [],
-    trip: {
-      settings: {
-        detection: 'speed',
-        movingKmh: 5,
-        stillSeconds: 60,
-        minMovingSeconds: 60,
-        shortestSeconds: 300,
-        leastKm: 0.1,
-        idleShortestSeconds: 300,
-        gapMinutes: 30,
-      },
-      own: [],
-      ignitionSensor: false,
-    },
-  };
-}
 
 /** Both the runtime and the contract test enumerate this list, rather than hand-copying it. */
 // Generic inference narrows each answer and its query names to that generated path's operation.
@@ -201,6 +140,7 @@ export const screenReads: readonly FixtureRead[] = [
   bound({ path: '/v1/zones/{id}', params: { id: 'fixture-road' }, answer: ZONES[1] as Zone }),
   bound({ path: '/v1/zones/{id}', params: { id: 'fixture-port' }, answer: ZONES[2] as Zone }),
   listed({ path: '/v1/unit-groups', answer: { groups: UNIT_GROUPS } }),
+  listed({ path: '/v1/settings', answer: SETTINGS_FIXTURE }),
   listed({ path: '/v1/zone-groups', answer: { groups: ZONE_GROUPS } }),
   bound({
     path: '/v1/zones/{id}/visits',

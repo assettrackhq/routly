@@ -9,18 +9,18 @@ A phone client for one Routly Core install: where the fleet is now, what one veh
 doing, what the cameras filed, and the clip of a moment somebody is asking about. Four tabs, each
 answering a question somebody asks while walking.
 
-| Screen   | The question it answers                                                                       |
-| -------- | --------------------------------------------------------------------------------------------- |
-| Sign in  | Which install, and who am I.                                                                  |
-| Fleet    | Where is everything, and what is moving: a grid of cameras, live, or a map.                   |
-| Unit     | What is this vehicle doing; its live view, its route, its settings.                           |
-| Track    | Where has it been today, trip by trip.                                                        |
-| Events   | What did the cameras flag, by day, and what still needs a decision.                           |
-| Event    | What happened: the footage per camera, the speed, the review, the export.                     |
-| Find     | Who passed this place around this time, and the clip of it.                                   |
-| Videos   | What was saved, what is still coming off an SD card, what is shared.                          |
-| Account  | Who is signed in, your name, password, email, units, appearance, alarm level and signing out. |
-| Recovery | A forgotten password or a new sign-in address, by mailed link.                                |
+| Screen   | The question it answers                                                                                        |
+| -------- | -------------------------------------------------------------------------------------------------------------- |
+| Sign in  | Which install, and who am I.                                                                                   |
+| Fleet    | Where is everything, and what is moving: a grid of cameras, live, or a map.                                    |
+| Unit     | What is this vehicle doing; its live view, its route, its settings.                                            |
+| Track    | Where has it been today, trip by trip.                                                                         |
+| Events   | What did the cameras flag, by day, and what still needs a decision.                                            |
+| Event    | What happened: the footage per camera, the speed, the review, the export.                                      |
+| Find     | Who passed this place around this time, and the clip of it.                                                    |
+| Videos   | What was saved, what is still coming off an SD card, what is shared.                                           |
+| Account  | Who is signed in, your name, password, email, units, appearance, alarm preferences and mutes, and signing out. |
+| Recovery | A forgotten password or a new sign-in address, by mailed link.                                                 |
 
 A long press on a vehicle or an event opens its menu (live, route, find; or a review state), the
 way a long press does everywhere on iOS.
@@ -82,6 +82,27 @@ fields are secure and cleared after every send, and no screen logs or stores the
 on Account comes from `me.role`; the app never changes it. The server keeps no session list, so the
 app shows none. No `POST /v1/auth/token`, bearer token, API-key sign-in or CSRF mechanism is
 invented here.
+
+### Alarm preferences
+
+Account → Notifications owns the signed-in person's own alarm set. It reads `notifying` from
+`GET /v1/auth/me`; a null row is the install's plain values (`desktop: true`, severity 0, no type
+or group filter, no quiet hours, no mutes). Every save sends the whole set back with
+`PUT /v1/auth/notifying`, reloading `GET /v1/auth/me` first and laying only the person's own edits
+over what the server holds now, so a change made elsewhere survives. A failed or offline save keeps
+the form standing and shows the reason.
+
+Severity runs from 0 to 10. Empty `types` means every event type and empty `groups` means the whole
+fleet; with groups chosen, a unit in no group raises no alarm. Group names come from
+`GET /v1/unit-groups`. Quiet hours store a start, an end, a zone and `letCritical`: an end before
+the start runs over midnight, equal times mean no quiet hours, and the zone is the person's own
+clock across daylight-saving changes. Quiet alarms are skipped, not delivered later. A mute covers
+a unit, an event type, an event type on one unit or everything, until a chosen span or until
+removed; it can also be started from an event without changing the event or its review.
+
+`desktop` is the console's browser-notification preference. This native app does not deliver alarms
+while it is closed and does not claim native push notifications; delivery to a closed app remains
+#498.
 
 ## 6. Build order
 

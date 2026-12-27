@@ -60,6 +60,10 @@ export default function MoreStack() {
       <Stack.Screen name="more/dashboards" options={{ title: 'Dashboards', headerLeft: back }} />
       <Stack.Screen name="more/dashboard/[id]" options={{ title: 'Dashboard', headerLeft: back }} />
       <Stack.Screen name="more/account" options={{ title: 'Account', headerLeft: back }} />
+      <Stack.Screen
+        name="more/notifications"
+        options={{ title: 'Notifications', headerLeft: back }}
+      />
       <Stack.Screen name="more/profile" options={{ title: 'Profile', headerLeft: back }} />
       <Stack.Screen name="more/password" options={{ title: 'Password', headerLeft: back }} />
       <Stack.Screen name="more/email" options={{ title: 'Email', headerLeft: back }} />
