@@ -2,6 +2,7 @@
 // published card untouched; the returned event is the only review state this screen adopts.
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
+import { EventMute } from '@/account/EventMute';
 import { useAccess } from '@/api/access';
 import { readFailure } from '@/api/failure';
 import { useLoad, useSend } from '@/api/hooks';
@@ -168,6 +169,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
           </Txt>
         </Inset>
       ) : null}
+      <EventMute event={event} unitName={held.vehicleName} />
       <Speed vehicleId={event.vehicleId} at={event.occurredAt} />
       {seat ? (
         <Frame height={180}>
