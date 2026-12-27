@@ -21,8 +21,8 @@ const named = {
 };
 await db.insert(user).values({ ...named, passwordHash: await hashPassword(password) });
 const app = buildApp(ports.deps());
-async function request(path: string, body: unknown, cookie = '', target = app) {
-  return target.request(path, {
+async function request(path: string, body: unknown, cookie = '') {
+  return app.request(path, {
     method: 'POST',
     headers: { 'content-type': 'application/json', cookie },
     body: JSON.stringify(body),
@@ -42,29 +42,32 @@ it('defaults to not connected, never inventing an account or a tool answer', asy
   expect(response.status).toBe(409);
   expect(await response.json()).toMatchObject({ code: 'NOT_CONNECTED' });
 });
-it('requires a person, confirmation and a real guarded read', async () => {
-  expect(['TOO_BIG', 'ROUND_LIMIT'].map(failureStatus)).toEqual([400, 400]);
-  expect((await ask({ question: 'Q', confirmed: true }, '')).status).toBe(401);
-  expect((await ask({ question: 'Q', confirmed: false })).status).toBe(400);
-  expect((await ask({ question: 'x'.repeat(4001), confirmed: true })).status).toBe(400);
-  const named = (await db.select().from(user).where(eq(user.id, 'assistant-owner')))[0]!;
-  const supportLogger = vi.spyOn(logging, 'failed');
-  const accessGuard = vi.spyOn(access, 'guard');
-  let providerCalls = 0;
-  const edition = new Hono<Vars>()
+it('refuses support sessions', async () => {
+  const supportUser = (await db.select().from(user).where(eq(user.id, named.id)))[0]!;
+  const support = new Hono<Vars>()
     .use('/v1/*', async (c, next) => {
-      c.set('session', { user: named, org: ORG });
+      c.set('session', { user: supportUser, org: ORG });
       c.set('actingFor', { name: 'Support', until: new Date().toISOString(), readOnly: true });
       await next();
     })
     .route('/', app);
-  const support = await request(
-    '/v1/ask-panel/ask',
-    { question: 'Q', confirmed: true },
-    '',
-    edition,
-  );
-  expect(support.status).toBe(403);
+  const response = await support.request('/v1/ask-panel/ask', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ question: 'Q', confirmed: true }),
+  });
+  expect(response.status).toBe(403);
+});
+it('requires a person, confirmation and a real guarded read', async () => {
+  expect(['TOO_BIG', 'ROUND_LIMIT', 'unsupported_model'].map(failureStatus)).toEqual([
+    400, 400, 409,
+  ]);
+  expect((await ask({ question: 'Q', confirmed: true }, '')).status).toBe(401);
+  expect((await ask({ question: 'Q', confirmed: false })).status).toBe(400);
+  expect((await ask({ question: 'x'.repeat(4001), confirmed: true })).status).toBe(400);
+  const supportLogger = vi.spyOn(logging, 'failed');
+  const accessGuard = vi.spyOn(access, 'guard');
+  let providerCalls = 0;
   const factory = createChatGptAssistant(
     async () => ({ accessToken: 'fixture-token' }),
     (async () =>

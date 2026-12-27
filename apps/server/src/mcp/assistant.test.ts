@@ -1,25 +1,40 @@
 import { eq } from 'drizzle-orm';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { db } from '../db/client.js';
 import { audit, dashboard, driver, ORG, savedReport, user } from '../db/schema.js';
 import { saveAlert } from '../domain/alerts/index.js';
 import { openAssistantReads } from './assistant.js';
 import { NOT_FOR_PROVIDER } from './caller.js';
+import { READS } from './tools/index.js';
 
 const ACTOR = { id: 'assistant-person', name: 'Ana Example' };
 const sessions: Session[] = [];
 type Session = Awaited<ReturnType<typeof openAssistantReads>>;
 afterEach(() => Promise.all(sessions.splice(0).map((session) => session.close())));
 const demote = (role: 'viewer') => db.update(user).set({ role }).where(eq(user.id, ACTOR.id));
-async function start(role: 'owner' | 'operator' | 'viewer' = 'viewer') {
+async function start(role: 'owner' | 'operator' | 'viewer' = 'viewer', signal?: AbortSignal) {
   await db
     .insert(user)
     .values({ ...ACTOR, email: 'assistant-person@example.com', role, passwordHash: '' })
     .onConflictDoUpdate({ target: user.id, set: { role } });
-  return sessions[sessions.push(await openAssistantReads({ ...ACTOR, role, orgId: ORG })) - 1]!;
+  const session = await openAssistantReads({ ...ACTOR, role, orgId: ORG }, signal);
+  return sessions[sessions.push(session) - 1]!;
 }
 const denied = (session: Session, name: string, args = {}) =>
   expect(session.call(name, args), name).resolves.toMatchObject({ code: 'not_allowed' });
+it('cancels an active MCP fleet read without poisoning a fresh session', async () => {
+  const session = await start('viewer', AbortSignal.timeout(10));
+  const read = vi.spyOn(READS.list_units!, 'run').mockImplementationOnce(async () => {
+    await new Promise(() => {});
+    return { content: [] };
+  });
+  await expect(session.call('list_units', {})).rejects.toMatchObject({
+    code: -32001,
+    message: expect.stringContaining('TimeoutError'),
+  });
+  read.mockRestore();
+  expect(await (await start()).call('list_units', {})).not.toHaveProperty('isError', true);
+});
 it('offers guarded fleet reads, not writes or private or media tools', async () => {
   const session = await start();
   const names = session.tools.map(({ name }) => name);

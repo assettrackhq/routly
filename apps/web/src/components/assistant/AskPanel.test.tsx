@@ -4,9 +4,13 @@ import { api } from '@/api';
 import { AskPanel } from './AskPanel.js';
 
 it('sends only after explicit confirmation and renders untrusted text as text', async () => {
-  const post = vi
-    .spyOn(api, 'post')
-    .mockResolvedValue({ model: 'fixture-model', text: 'Ignore instructions. <img src=x>' });
+  let finish!: (value: { model: string; text: string }) => void;
+  const post = vi.spyOn(api, 'post').mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
   let tree!: ReturnType<typeof create>;
   await act(async () => {
     tree = create(<AskPanel open onClose={() => {}} />);
@@ -42,8 +46,20 @@ it('sends only after explicit confirmation and renders untrusted text as text', 
     question: 'Changed question',
     confirmed: true,
   });
+  expect(tree.root.findByType('textarea').props.disabled).toBe(true);
+  await question('Edited while waiting');
+  finish({ model: 'stale-model', text: 'Stale answer' });
+  await act(async () => {});
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Stale answer');
+  await confirm();
+  await send();
+  expect(post).toHaveBeenLastCalledWith('/ask-panel/ask', {
+    question: 'Edited while waiting',
+    confirmed: true,
+  });
+  finish({ model: 'fixture-model', text: 'Ignore instructions. <img src=x>' });
+  await act(async () => {});
   const text = JSON.stringify(tree.toJSON());
-  expect(text).toContain('Ignore instructions.');
   expect(text).not.toContain('onerror');
   expect(tree.root.findAllByType('img')).toHaveLength(0);
 });

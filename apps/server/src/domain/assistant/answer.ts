@@ -14,8 +14,8 @@ export async function askAssistant(
   const enabled = (await readSettings()).assistantEnabled;
   if (!enabled) throw new ProviderError('THE_ASSISTANT_IS_OFF', 'The assistant is off.');
   if (!assistant) throw new ProviderError('NOT_CONNECTED', 'The ChatGPT account is not connected.');
-  const reads = await openAssistantReads(input.person);
   const signal = AbortSignal.any([input.signal, AbortSignal.timeout(limits.assistant.timeout)]);
+  const reads = await openAssistantReads(input.person, signal);
   try {
     return await assistant.answer({ ...input, signal, ...reads });
   } finally {

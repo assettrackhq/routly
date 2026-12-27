@@ -18,7 +18,6 @@ import type { ToolShape } from './shapes.js';
 import { answerFor, inputFor, measurementFor, resourceFor } from './units.js';
 import { type Answer, fail, REFUSED_MARK, redact, scrub } from './wire.js';
 
-/// Audit arguments contain no transcript; explicit credential fields are removed before redaction.
 function detailOf(asked: Record<string, unknown>): Record<string, unknown> {
   const safe = scrub(
     Object.fromEntries(

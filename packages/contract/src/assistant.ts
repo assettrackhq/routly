@@ -6,6 +6,7 @@ import type { Route } from './route.js';
 const question = z.string().trim().min(1).max(assistantProtocol.questionMost);
 export const assistantQuestion = z.strictObject({ question, confirmed: z.literal(true) });
 const errorCode = z.enum([
+  'unsupported_model',
   'NOT_CONNECTED',
   'THE_ASSISTANT_IS_OFF',
   'PROVIDER_FAILED',

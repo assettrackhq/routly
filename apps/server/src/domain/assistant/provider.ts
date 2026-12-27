@@ -105,9 +105,8 @@ function strictSchema(value: unknown, optional = false): unknown {
     ]),
   );
   if (object(schema.properties)) schema.required = Object.keys(schema.properties);
-  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
   const union = schema.anyOf ?? schema.oneOf;
-  if (types[0] === undefined && Array.isArray(union) && union.length === 2) {
+  if (schema.type === undefined && Array.isArray(union) && union.length === 2) {
     const nullKind = union.find((part) => object(part) && part.type === 'null');
     const concrete = union.find((part) => object(part) && 'type' in part && part.type !== 'null');
     if (nullKind && concrete) {
@@ -115,9 +114,8 @@ function strictSchema(value: unknown, optional = false): unknown {
       for (const key of ['anyOf', 'oneOf']) delete schema[key];
     }
   }
-  if (typeof schema.type !== 'string' && !Array.isArray(schema.type)) {
-    return optional ? { anyOf: [schema, { type: 'null' }] } : schema;
-  }
+  const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+  if (schema.type === undefined) return optional ? { anyOf: [schema, { type: 'null' }] } : schema;
   if (optional) {
     schema.type = [...new Set([...types, 'null'])];
     if (Array.isArray(schema.enum)) schema.enum = [...schema.enum, null];
@@ -177,13 +175,20 @@ export function createChatGptAssistant(
         parameters: strictSchema(tool.inputSchema),
         strict: true,
       }));
+      const supported = [
+        { model: 'gpt-4.1', temperature: 0 },
+        { model: 'gpt-5.4', reasoning: { effort: 'low' } },
+      ].find(({ model }) => limits.assistant.model === model);
+      if (!supported) fail('Supported models are gpt-4.1 and gpt-5.4.', 'unsupported_model');
+      const { model: _, ...options } = supported;
       const defaults = {
         model: limits.assistant.model,
         instructions: INSTRUCTIONS,
         tools,
         store: false,
-        reasoning: { effort: 'low' },
+        ...options,
         stream: true,
+        max_output_tokens: 20_000,
       };
       let callCount = 0;
       for (let round = 0; round < limits.assistant.roundsMost; round++) {
@@ -220,6 +225,7 @@ export function createChatGptAssistant(
         callCount += calls.length;
         if (callCount > limits.assistant.callsMost) return invalid('Total call limit');
         for (const call of calls) {
+          request.signal.throwIfAborted();
           const source = request.tools.find((tool) => tool.name === call.name);
           if (!source) fail(`unavailable tool: ${call.name}`);
           let args: Record<string, unknown>;
@@ -234,6 +240,7 @@ export function createChatGptAssistant(
           try {
             result = await request.call(call.name, args);
           } catch {
+            request.signal.throwIfAborted();
             result = {
               error: 'The fleet read failed; do not infer a result.',
               code: 'READ_FAILED',

@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { ORG, user } from '../../db/schema.js';
 import { openAssistantReads } from '../../mcp/assistant.js';
@@ -22,18 +23,14 @@ type JsonSchema = Record<string, unknown> & {
   properties: Record<string, { type: string[] | string; items: { type: string }; enum: unknown[] }>;
 };
 type Body = {
-  tools: { parameters: JsonSchema; name: string; strict: boolean; type: string }[];
   input: unknown[];
+  reasoning?: unknown;
+  tools: { name: string; parameters: JsonSchema; strict: boolean }[];
 };
-function stream(
-  events: unknown[] | ((body: Body, count: number) => unknown[]),
-  broken = false,
-): typeof fetch {
-  const bodies: Body[] = [];
+function stream(events: unknown[] | ((body: Body) => unknown[]), broken = false): typeof fetch {
   return async (_url, init) => {
     const body = JSON.parse(String(init?.body)) as Body;
-    const list = typeof events === 'function' ? events(body, bodies.length) : events;
-    bodies.push(body);
+    const list = typeof events === 'function' ? events(body) : events;
     const payload = list.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('');
     return new Response(payload + (broken ? 'data: {' : ''), { status: 200 });
   };
@@ -46,22 +43,23 @@ function answer(
   fetcher: typeof fetch,
   call: AssistantRequest['call'] = async () => ({}),
   offered: AssistantRequest['tools'] = tools,
+  signal = AbortSignal.timeout(1000),
 ) {
   return createChatGptAssistant(credential, fetcher).answer({
     question: 'Q',
     person,
     tools: offered,
-    signal: AbortSignal.timeout(1000),
+    signal,
     call,
   });
 }
-function assertStrict(value: unknown): void {
-  if (typeof value !== 'object' || value === null) return;
-  const schema = value as Record<string, unknown>;
-  Object.values(schema).forEach(assertStrict);
-  if (schema.properties && typeof schema.properties === 'object') {
-    expect(schema.required, JSON.stringify(schema)).toEqual(Object.keys(schema.properties));
-  }
+function assertStrict(schema: unknown): void {
+  if (typeof schema !== 'object' || schema === null) return;
+  const record = schema as Record<string, unknown>;
+  Object.values(record).forEach(assertStrict);
+  for (const [key, object] of Object.entries(record))
+    if (key === 'properties' && typeof object === 'object' && object)
+      expect(record.required, JSON.stringify(record)).toEqual(Object.keys(object));
 }
 async function roundTrip(
   offered: AssistantRequest['tools'],
@@ -74,12 +72,9 @@ async function roundTrip(
     stream((body) => {
       for (const tool of body.tools) assertStrict(tool.parameters);
       bodies.push(body);
-      const output = completed(name, JSON.stringify(args)).response.output;
-      if (bodies.length > 1) output.length = 0;
-      return [
-        { type: 'response.completed', response: { output } },
-        { type: 'response.output_text.delta', delta: 'Answer.' },
-      ];
+      const pending = completed(name, JSON.stringify(args));
+      if (bodies.length > 1) pending.response.output.length = 0;
+      return [pending, { type: 'response.output_text.delta', delta: 'Answer.' }];
     }),
     async (_name, args) => {
       argument = args;
@@ -102,6 +97,7 @@ it('maps the real guarded catalog through strict OpenAI schemas', async () => {
   expect(list.parameters.properties.status).toMatchObject({ type: ['string', 'null'] });
   expect(list.parameters.properties.fields!.items.type).toBe('string');
   expect(list.parameters.properties.status!.enum).toContain(null);
+  expect(bodies[0]).not.toHaveProperty('reasoning');
   expect(z.object(schemas.list_units).safeParse(argument).success).toBe(true);
 });
 
@@ -128,7 +124,7 @@ it('restores nested optionals and retains required nulls in the real owner catal
       activeFrom: null,
       activeTo: null,
     };
-    const { argument } = await roundTrip(session.tools, 'test_alert', {
+    const { bodies, argument } = await roundTrip(session.tools, 'test_alert', {
       alertId: null,
       alert,
       unitId: 'u',
@@ -138,10 +134,47 @@ it('restores nested optionals and retains required nulls in the real owner catal
     expect(argument?.alert).toHaveProperty('enabled', undefined);
     expect(argument?.alert).toHaveProperty('timing.forAtLeastS', undefined);
     expect(argument?.alert).toHaveProperty('actions.0.assignee', null);
+    const schema = (
+      bodies[0]!.tools.find((tool) => tool.name === 'test_alert')!.parameters.definitions as {
+        AlertBody: JsonSchema;
+      }
+    ).AlertBody;
+    const timingSchema = schema.properties.timing as unknown as JsonSchema;
+    expect(schema.properties.activeFrom?.type).toEqual(['string', 'null']);
+    expect(schema.properties.activeTo?.type).toEqual(['string', 'null']);
+    expect(timingSchema.properties.capPerDay?.type).toEqual(['integer', 'null']);
   } finally {
     await session.close();
   }
 });
+it('sends reasoning only for supported models', async () => {
+  const model = limits.assistant.model;
+  try {
+    for (const [model, options] of [
+      ['gpt-4.1', { temperature: 0 }],
+      ['gpt-5.4', { reasoning: { effort: 'low' } }],
+    ] as const) {
+      limits.assistant.model = model;
+      const { bodies } = await roundTrip(tools, 'list_units', {});
+      expect(bodies[0]).toMatchObject({ model, max_output_tokens: 20_000, ...options });
+    }
+    limits.assistant.model = 'not-supported';
+    await expect(answer(stream([]))).rejects.toMatchObject({ code: 'unsupported_model' });
+  } finally {
+    limits.assistant.model = model;
+  }
+});
+it('rethrows cancellation without dispatching the next fleet read', async () => {
+  const controller = new AbortController();
+  const call = vi.fn(async () => {
+    controller.abort();
+    throw controller.signal.reason;
+  });
+  const pending = answer(stream([completed(), completed()]), call, tools, controller.signal);
+  await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  expect(call).toHaveBeenCalledOnce();
+});
+
 it('rejects forged tool names, invalid arguments and incomplete streams', async () => {
   const invoked = async () => {
     throw new Error('must not execute');

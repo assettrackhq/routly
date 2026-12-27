@@ -74,6 +74,7 @@ const jsonRpcReply = z.object({
 export const settingsPatch = storedSettings
   .omit({ timezoneSet: true })
   .partial()
+  .extend({ assistantEnabled: storedSettings.shape.assistantEnabled.unwrap().optional() })
   .meta({ id: 'SettingsPatch' });
 export type SettingsPatch = z.infer<typeof settingsPatch>;
 

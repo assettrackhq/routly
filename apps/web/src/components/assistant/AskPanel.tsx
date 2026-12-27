@@ -1,6 +1,6 @@
 import type { AssistantAnswer } from '@routly/contract';
 import { assistantProtocol } from '@routly/contract/plain';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '@/api';
 import { RotateCcw, Send } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -16,14 +16,18 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
   const [pending, setPending] = useState(false);
   const [answer, setAnswer] = useState<AssistantAnswer | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const revision = useRef(0);
 
   function changeQuestion(value: string) {
+    revision.current += 1;
     setQuestion(value);
     setConfirmed(false);
+    setError(null);
     setAnswer(null);
   }
 
   async function ask() {
+    const asked = revision.current;
     setConfirmed(false);
     setPending(true);
     setError(null);
@@ -33,13 +37,15 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
         question,
         confirmed: true,
       });
+      if (revision.current !== asked) return;
       if (!result.text) throw new Error(m.assistant_error_empty());
       setAnswer(result);
       setReviewing(false);
     } catch (failed) {
-      setError(failed instanceof Error ? failed.message : m.assistant_error_answer());
+      if (revision.current === asked)
+        setError(failed instanceof Error ? failed.message : m.assistant_error_answer());
     } finally {
-      setPending(false);
+      if (revision.current === asked) setPending(false);
     }
   }
 
@@ -97,6 +103,7 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
           placeholder={m.assistant_nav_ask()}
           maxLength={assistantProtocol.questionMost}
           rows={3}
+          disabled={pending}
           className="max-h-40"
         />
         <p className="text-label text-muted-foreground">{m.assistant_text_privacy()}</p>

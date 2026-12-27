@@ -20587,6 +20587,7 @@
           "code": {
             "type": "string",
             "enum": [
+              "unsupported_model",
               "NOT_CONNECTED",
               "THE_ASSISTANT_IS_OFF",
               "PROVIDER_FAILED",
@@ -29471,7 +29472,6 @@
             "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
           },
           "assistantEnabled": {
-            "description": "Whether people may use the assistant.",
             "type": "boolean"
           }
         },

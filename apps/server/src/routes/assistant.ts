@@ -12,6 +12,7 @@ const failureStatuses = {
   THE_ASSISTANT_IS_OFF: 409,
   PROVIDER_FAILED: 502,
   BAD_RESPONSE: 502,
+  unsupported_model: 409,
   TOO_BIG: 400,
   ROUND_LIMIT: 400,
 } as const satisfies Record<AssistantErrorCode, 400 | 409 | 502>;
