@@ -13,7 +13,7 @@ import { dayAt } from '@/format';
 import { cn } from '@/lib/cn';
 import { usePhone } from '@/lib/usePhone';
 import { m } from '@/paraglide/messages.js';
-import { carried, kindOf, nameOf, removalOf, replyOf, STATE_META } from './meta';
+import { carried, fullNameOf, kindOf, nameOf, removalOf, replyOf, STATE_META } from './meta';
 
 const NOTHING = <span className="text-muted-foreground">—</span>;
 
@@ -108,15 +108,16 @@ export function CommandHistory({
   const none = commands
     ? (empty ?? <EmptyState title={m.commands_empty_none()} text={m.commands_empty_none_text()} />)
     : null;
-  const remove = (c: UnitCommand, className?: string) => {
-    const values = carried(c);
-    const command = values ? m.commands_text_kind({ kind: nameOf(c), values }) : nameOf(c);
-    return c.state === 'queued' && mayRemove(c) ? (
+  const remove = (c: UnitCommand, className?: string) =>
+    c.state === 'queued' && mayRemove(c) ? (
       <Button
         size="sm"
         disabled={busy}
         className={className}
-        aria-label={m.commands_button_remove_label({ command, at: dayAt(c.createdAt) })}
+        aria-label={m.commands_button_remove_label({
+          command: fullNameOf(c),
+          at: dayAt(c.createdAt),
+        })}
         onClick={() => {
           onRemove(c.id);
           // The button is disabled and then gone, and focus must not land on another command's
@@ -127,7 +128,6 @@ export function CommandHistory({
         {m.common_button_remove()}
       </Button>
     ) : null;
-  };
 
   if (pane || phone)
     return (

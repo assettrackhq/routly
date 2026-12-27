@@ -38,6 +38,14 @@ it('names the oldest waiting command, who sent it and when, once the queue is fu
 it('says that a switch of the same output is replaced, and then nobody is dropped', () => {
   waiting.rows = [row('1', 'reboot', 'Restart'), row('2', 'output.set', 'Night mode', 2)];
   const html = ask('output.set', { index: 2, on: false });
-  expect(html).toMatch(/“Night mode”.*will be replaced/);
+  expect(html).toMatch(/“Night mode: Output 2 on”.*will be replaced/);
   expect(html).not.toContain('The queue is full.');
+});
+
+it('names the dropped command with its output when two of one template wait in a full queue', () => {
+  waiting.rows = [row('1', 'output.set', 'Night mode', 2), row('2', 'output.set', 'Night mode', 3)];
+  const html = ask('position.request');
+  expect(html).toContain('The queue is full.');
+  expect(html).toMatch(/“Night mode: Output 2 on”.*will be removed\./);
+  expect(html).not.toContain('Night mode: Output 3 on');
 });

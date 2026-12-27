@@ -8,11 +8,11 @@ import { POLL_MS } from '@/api/rhythm';
 import { Problem, Warning } from '@/components/ui/notice';
 import { dayAt } from '@/format';
 import { m } from '@/paraglide/messages.js';
-import { nameOf } from './meta';
+import { fullNameOf } from './meta';
 import { commandsPath } from './send';
 
 const said = (c: UnitCommand) => ({
-  command: nameOf(c),
+  command: fullNameOf(c),
   at: dayAt(c.createdAt),
   name: c.askedBy ?? m.commands_text_system(),
 });
