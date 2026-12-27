@@ -1,5 +1,8 @@
 process.env.FS_CONTRACT_CHECK = 'on';
 process.env.FS_GATEWAY_URL = 'http://gateway.test';
+delete process.env.FS_GATEWAY_TOKEN;
+
+global.fetch = () => Promise.reject(new TypeError('no gateway in these tests'));
 
 import type { CommandName, SupportedProtocol } from '@routly/contract';
 import { commandTemplateCheck, commandTemplateRun, groupCommandTemplates } from '@routly/contract';
