@@ -5,6 +5,7 @@
 import { LIMITS } from '../config/limits';
 import type { FixtureRead, FixtureResponse } from './fixtures';
 import type { TachoDueList } from './schema';
+import { tachoFilesReads } from './tachoFiles.fixture';
 
 export const TACHO_DUE: TachoDueList = {
   due: [
@@ -90,6 +91,7 @@ export const tachoReads: readonly FixtureRead[] = [
   { path: '/v1/tacho/due', query: TACHO_DUE_VEHICLE, answer: VEHICLE },
   { path: '/v1/tacho/due', query: TACHO_DUE_DRIVER, answer: DRIVER },
   { path: '/v1/tacho/due', query: TACHO_DUE_DRIVER_OVERDUE, answer: TACHO_DUE_EMPTY },
+  ...tachoFilesReads,
 ];
 
 export interface TachoFixtureStage {
