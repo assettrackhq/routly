@@ -6,6 +6,7 @@ import {
   runDashboard,
 } from '../../domain/dashboards/index.js';
 import { installZone } from '../../domain/settings/index.js';
+import { isAgent } from '../caller.js';
 import { noSuchDashboard } from '../common.js';
 import type { ToolShape } from '../shapes.js';
 import { fail, ok, page, window } from '../wire.js';
@@ -106,7 +107,7 @@ export const DASHBOARD_READS: Record<string, ToolShape> = {
         await installZone(),
         over,
         input.widgetId as string | undefined,
-        caller.key ? undefined : 'owner',
+        isAgent(caller) ? undefined : 'owner',
       );
       if ('error' in ran) {
         if (ran.error === 'no such dashboard') return noSuchDashboard(id);

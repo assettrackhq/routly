@@ -10,7 +10,7 @@ import { installZone } from '../domain/settings/index.js';
 import { failed } from '../infra/log.js';
 import { VERSION } from '../infra/version.js';
 import { deps } from '../ports/index.js';
-import { audited, type Caller, clientName, guard } from './caller.js';
+import { audited, type Caller, clientName, guard, isAgent } from './caller.js';
 import { HANDLERS, SERVED } from './handlers.js';
 import { INSTRUCTIONS } from './instructions.js';
 import type { ToolShape } from './shapes.js';
@@ -85,11 +85,11 @@ async function attempt(
   asked: Record<string, unknown>,
   caller: Caller,
 ): Promise<Answer> {
-  const context = { tool: spec.name, keyId: caller.key?.id };
+  const context = { tool: spec.name, keyId: caller.key?.id ?? caller.grant?.id };
   const dry = spec.writes && asked.dryRun === true;
   let answer: Answer;
   try {
-    const refused = guard(spec.action, caller);
+    const refused = guard(spec.action, caller, spec.writes);
     if (refused) answer = refused;
     else {
       const measurement = await measurementFor(caller);
@@ -108,7 +108,7 @@ async function attempt(
     failed('mcp tool', err, context);
     answer = refusedInside(spec.name);
   }
-  if ((spec.writes && !dry) || !caller.key) return answer;
+  if ((spec.writes && !dry) || !isAgent(caller)) return answer;
   try {
     await askedOf(caller, spec.name, asked, answer);
   } catch (err) {
@@ -139,6 +139,10 @@ const REGISTERED = SERVED.flatMap((spec) => {
         description: spec.does,
         inputSchema: z.object(spec.writes ? { ...shape.input, dryRun: DRY_RUN } : shape.input),
         annotations: { title: shape.title, ...shape.annotations },
+        /// What a client holding an OAuth token needs to call it: `read` for a tool that only
+        /// looks, `write` for one that changes something. A key or a person at a terminal needs
+        /// no scope. Declared per tool, so a chat app can tell which calls ask for write.
+        _meta: { securitySchemes: [{ type: 'oauth2', scopes: [spec.writes ? 'write' : 'read'] }] },
       },
     },
   ];
@@ -218,13 +222,13 @@ function addressed(
       }
       if (!answer && !found) answer = missing(what, id);
     } catch (err) {
-      failed('mcp resource', err, { tool, keyId: caller.key?.id });
+      failed('mcp resource', err, { tool, keyId: caller.key?.id ?? caller.grant?.id });
       answer = refusedInside(tool);
     }
     try {
-      if (caller.key) await askedOf(caller, tool, { id }, answer);
+      if (isAgent(caller)) await askedOf(caller, tool, { id }, answer);
     } catch (err) {
-      failed('mcp audit', err, { tool, keyId: caller.key?.id });
+      failed('mcp audit', err, { tool, keyId: caller.key?.id ?? caller.grant?.id });
       return contents(uri.href, refusedInside(tool));
     }
     return contents(uri.href, answer ?? scrub(found ?? {}));

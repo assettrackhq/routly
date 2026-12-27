@@ -5,6 +5,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { DeadKey } from '../access/apikey.js';
+import type { ResolvedOAuth } from '../access/oauthToken.js';
 import { type Action, can } from '../access/rbac.js';
 import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
@@ -26,6 +27,12 @@ export type Vars = {
     keyOffered?: boolean;
     /// Why a key that was sent at /v1/mcp resolved to nothing.
     unresolved?: 'revoked' | 'unknown' | null;
+    /// The OAuth grant an access token at /v1/mcp opens, with the person's role and organisation.
+    oauth?: ResolvedOAuth | null;
+    /// Why an OAuth bearer sent at /v1/mcp resolved to nothing.
+    oauthUnresolved?: 'revoked' | 'unknown' | 'expired' | null;
+    /// This endpoint's protected resource metadata address, which every OAuth challenge names.
+    oauthMetadata?: string;
     requestId: string;
     /// The name of the person a resolved key acts for, for the request log.
     keyOwner?: string;

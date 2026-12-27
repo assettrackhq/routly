@@ -171,7 +171,7 @@ export const SETTINGS_ROUTES: Route[] = [
     summary: 'A person reads the endpoint card here; a key speaks JSON-RPC to the same address.',
     action: null,
     kind: 'opaque',
-    serves: 'McpInfo to a signed-in person, a JSON-RPC answer to a key',
+    serves: 'McpInfo to a signed-in person, a JSON-RPC answer to a key or a connected app',
     answers: { 200: bytes, 400: apiError, 401: apiError, 403: apiError },
   },
   {
@@ -181,7 +181,7 @@ export const SETTINGS_ROUTES: Route[] = [
     action: null,
     kind: 'opaque',
     serves: 'JSON-RPC 2.0',
-    answers: { 200: bytes, 400: bytes, 403: apiError, 413: bytes },
+    answers: { 200: bytes, 400: bytes, 401: apiError, 403: apiError, 413: bytes },
   },
   {
     method: 'delete',
@@ -190,6 +190,6 @@ export const SETTINGS_ROUTES: Route[] = [
     action: null,
     kind: 'opaque',
     serves: 'JSON-RPC 2.0',
-    answers: { 200: bytes, 403: apiError },
+    answers: { 200: bytes, 401: apiError, 403: apiError },
   },
 ];

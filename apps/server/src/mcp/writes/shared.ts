@@ -3,7 +3,7 @@ import type { EventReview } from '../../domain/core/index.js';
 import { atomically, keepToolCall, lockKey, recallToolCall } from '../../domain/core/index.js';
 import { sortedJson } from '../../domain/dashboards/index.js';
 import { reviewEvent } from '../../domain/events/index.js';
-import { actorOf, audited, type Caller } from '../caller.js';
+import { actorOf, agentId, audited, type Caller } from '../caller.js';
 import { type Answer, fail, ok } from '../wire.js';
 
 /// A link on a configured origin, or the path on its own with a hint naming what is unset: an MCP
@@ -50,7 +50,7 @@ async function onceIn(
   const key = typeof input.idempotencyKey === 'string' ? input.idempotencyKey.trim() : '';
   if (key === '') return run();
 
-  const id = `${tool}:${caller.key?.id ?? 'local'}:${key}`;
+  const id = `${tool}:${agentId(caller)}:${key}`;
   /// A rehearsal is the same call: one sent with `dryRun` after the real one replays its answer.
   const shape = sortedJson(
     Object.fromEntries(

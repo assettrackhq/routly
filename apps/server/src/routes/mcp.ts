@@ -7,12 +7,13 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { keyState, needsRole } from '../access/apikey.js';
 import { noteCountry } from '../access/keyCountries.js';
+import type { ResolvedOAuth } from '../access/oauthToken.js';
 import { type RestrictionRefusal, restrictionRefusal } from '../access/restrictions.js';
 import { limits } from '../config/limits.js';
 import { callerAddress } from '../infra/audit.js';
 import { countryOf } from '../infra/geoip.js';
 import { HOST, publicOrigin } from '../infra/publicOrigin.js';
-import { clientName } from '../mcp/caller.js';
+import { bearerChallenge, clientName, type GrantCaller, WWW_AUTHENTICATE } from '../mcp/caller.js';
 import { SERVED } from '../mcp/handlers.js';
 import { createFleetMcpServer } from '../mcp/server.js';
 import { logRequest, outcomesOf, refusal, whole } from './apiLog.js';
@@ -37,6 +38,23 @@ function endpointOf(c: Context): string {
   return `${proto}://${host}/v1/mcp`;
 }
 
+/** Where this endpoint's protected resource metadata is published, from the one origin the OAuth
+ * documents name; null when the install cannot name a public address and no challenge may point
+ * anywhere a client could go. */
+function addresses(c: Context): { origin: string; metadata: string } | null {
+  const origin = publicOrigin(c.req.raw.headers, c.req.url);
+  return origin
+    ? { origin, metadata: `${origin}/.well-known/oauth-protected-resource/v1/mcp` }
+    : null;
+}
+
+/// Why an OAuth bearer at `/v1/mcp` opened no grant, said the way RFC 6750 names the failure.
+const INVALID_TOKEN: Record<'revoked' | 'expired' | 'unknown', string> = {
+  revoked: "this app's connection was ended; reconnect it to continue",
+  expired: 'this access token has expired; refresh it or reconnect the app',
+  unknown: 'this access token is not known here',
+};
+
 export const mcp = new Hono<Vars>();
 
 const NOT_FROM_HERE: Record<RestrictionRefusal, string> = {
@@ -57,6 +75,35 @@ mcp.use('/', async (c, next) => {
   }
   await logRequest(c, performance.now(), [refusal(whole(c), code)]);
   return c.json({ error: NOT_FROM_HERE[code] }, 403);
+});
+
+/**
+ * An OAuth bearer is only good for the resource it was minted for (RFC 8707): a grant for another
+ * address is not one this endpoint accepts, whatever stands behind it. A token that opened no live
+ * grant is sent back to its authorization server with the challenge RFC 6750 asks for, before the
+ * transport runs, so a revoked or expired token is an HTTP 401 and not a tool refusal.
+ */
+mcp.use('/', async (c, next) => {
+  const unresolved = c.get('oauthUnresolved');
+  const oauth = c.get('oauth');
+  if (!unresolved && !oauth) return await next();
+  const where = addresses(c);
+  if (!where) {
+    return c.json({ error: 'this install cannot name its public address: set FS_PUBLIC_URL' }, 400);
+  }
+  const refuseToken = (why: string) =>
+    c.json({ error: why }, 401, {
+      'WWW-Authenticate': bearerChallenge(where.metadata, {
+        error: 'invalid_token',
+        error_description: why,
+      }),
+    });
+  if (unresolved) return refuseToken(INVALID_TOKEN[unresolved]);
+  if (oauth!.grant.resource !== `${where.origin}/v1/mcp`) {
+    return refuseToken('this access token was issued for another resource');
+  }
+  c.set('oauthMetadata', where.metadata);
+  await next();
 });
 
 /**
@@ -94,9 +141,31 @@ function cardFor(c: Context<Vars>) {
  * one middleware is what the server answers for; `tools/list` still answers without one, which is
  * the whole reason the scope check sits on the tool call and not here.
  */
+/// An OAuth grant as a caller: the person behind it, their role at this call, and the access the
+/// person approved at consent.
+const grantOf = (oauth: ResolvedOAuth, metadata: string): GrantCaller => ({
+  id: oauth.grant.id,
+  userId: oauth.user.id,
+  access: oauth.grant.access,
+  role: oauth.user.role,
+  clientName: oauth.grant.clientName,
+  metadata,
+});
+
+/// The Bearer challenge a refused tool result carried in `_meta["mcp/www_authenticate"]`, if any.
+function challengeIn(answered: unknown): string | null {
+  for (const one of [answered].flat()) {
+    const meta = (one as { result?: { _meta?: Record<string, unknown> } })?.result?._meta;
+    const listed = meta?.[WWW_AUTHENTICATE];
+    if (Array.isArray(listed) && typeof listed[0] === 'string') return listed[0];
+  }
+  return null;
+}
+
 async function speakMcp(c: Context<Vars>): Promise<Response> {
   const started = performance.now();
   const key = c.get('key');
+  const oauth = c.get('oauth') ?? null;
   /// Parsed here to bound a batch and to log each message; a body that does not parse is left for
   /// the transport to refuse in its own words.
   const sent: unknown =
@@ -114,7 +183,8 @@ async function speakMcp(c: Context<Vars>): Promise<Response> {
   /// client is known by its user agent.
   const server = createFleetMcpServer({
     key,
-    unresolved: key ? null : (c.get('unresolved') ?? null),
+    grant: oauth ? grantOf(oauth, c.get('oauthMetadata') ?? '') : null,
+    unresolved: key || oauth ? null : (c.get('unresolved') ?? null),
     client: clientName(c.req.header('x-routly-client') ?? c.req.header('user-agent')),
   });
   const transport = new WebStandardStreamableHTTPServerTransport({
@@ -131,7 +201,17 @@ async function speakMcp(c: Context<Vars>): Promise<Response> {
       const result = response.status >= 500 ? 'error' : 'refused';
       await logRequest(c, started, [{ name: whole(c), result, code }]);
     } else if (sent !== undefined && response.status === 200) {
-      await logRequest(c, started, outcomesOf(sent, await response.clone().json()));
+      const body: unknown = await response.clone().json();
+      await logRequest(c, started, outcomesOf(sent, body));
+      /// RFC 6750: a token too narrow for the call is refused with 403 and the challenge in the
+      /// header. The tool result keeps the same challenge in `_meta` for clients that read the body.
+      const challenge = challengeIn(body);
+      if (challenge !== null) {
+        return new Response(JSON.stringify(body), {
+          status: 403,
+          headers: { 'content-type': 'application/json', 'WWW-Authenticate': challenge },
+        });
+      }
     }
     return response;
   } catch (err) {
@@ -161,14 +241,14 @@ mcp.delete('/', speakMcp);
 /// stream the stateless transport does not keep, and is told so by the transport itself.
 mcp.get('/', async (c) => {
   if (c.get('user')) return cardFor(c);
-  if (c.get('key')) return await speakMcp(c);
+  if (c.get('key') || c.get('oauth')) return await speakMcp(c);
   /// The challenge RFC 9728 asks for, so a client that arrived with nothing is pointed at the
   /// metadata rather than left to guess which header this endpoint wants.
-  const origin = publicOrigin(c.req.raw.headers, c.req.url);
-  if (!origin) {
+  const where = addresses(c);
+  if (!where) {
     return c.json({ error: 'this install cannot name its public address: set FS_PUBLIC_URL' }, 400);
   }
   return c.json({ error: 'sign in' }, 401, {
-    'WWW-Authenticate': `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/v1/mcp"`,
+    'WWW-Authenticate': `Bearer resource_metadata="${where.metadata}"`,
   });
 });

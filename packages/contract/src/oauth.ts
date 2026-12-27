@@ -189,7 +189,7 @@ export type OAuthTokenErrorCode = (typeof OAUTH_TOKEN_ERRORS)[number];
 /// A token or revocation endpoint refusal: `error` is one of `OAUTH_TOKEN_ERRORS`, and the optional
 /// `error_description` is a sentence an app's author can act on, as RFC 6749 §5.2 defines it.
 export const oauthTokenError = answer({
-  error: z.string().describe(`One of: ${OAUTH_TOKEN_ERRORS.join(', ')}.`),
+  error: z.enum(OAUTH_TOKEN_ERRORS).describe(`One of: ${OAUTH_TOKEN_ERRORS.join(', ')}.`),
   error_description: z.string().optional(),
 }).meta({ id: 'OAuthTokenError' });
 

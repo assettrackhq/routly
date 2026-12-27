@@ -6,6 +6,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { getCookie } from 'hono/cookie';
 import { requestId } from 'hono/request-id';
 import { readApiKey, readApiKeyHeader } from './access/apikey.js';
+import { readOAuthBearer, resolveOAuthAccess } from './access/oauthToken.js';
 import { COOKIE, readSession } from './auth/session.js';
 import { limits } from './config/limits.js';
 import { withOrg } from './db/org.js';
@@ -123,6 +124,23 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
       await (read && 'org' in read ? withOrg(read.org, next) : next());
       return;
     }
+    /// A bearer that is no key at /v1/mcp is an OAuth access token: the grant names the person and
+    /// the organisation, and the same single lookup runs for the rest of the request. Anywhere
+    /// else a bearer that is no key is left to the session reader.
+    if (isMcpPath(c.req.path)) {
+      const bearer = readOAuthBearer(c.req);
+      if (bearer !== null) {
+        const read = await resolveOAuthAccess(bearer);
+        if (read && 'resolved' in read) {
+          c.set('oauth', read.resolved);
+          await withOrg(read.resolved.org, next);
+          return;
+        }
+        c.set('oauthUnresolved', read && 'unresolved' in read ? read.unresolved : 'unknown');
+        await next();
+        return;
+      }
+    }
     const preset = c.get('session');
     const person = preset !== undefined ? preset : await readSession(getCookie(c, COOKIE));
     c.set('user', person?.user ?? null);
@@ -149,8 +167,8 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
       path: loggedPath(c.req.path),
       status,
       ms: Math.round(performance.now() - started),
-      user: c.get('user')?.id,
-      key: c.get('key')?.id,
+      user: c.get('user')?.id ?? c.get('oauth')?.user.id,
+      key: c.get('key')?.id ?? c.get('oauth')?.grant.id,
     });
   });
 
@@ -160,7 +178,11 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   /// one, so a shared office address is not one bucket; otherwise it is the address.
   app.use('/v1/*', async (c, next) => {
     const who =
-      c.get('key')?.id ?? c.get('deadKey')?.id ?? c.get('user')?.id ?? (callerIp(c) || 'anon');
+      c.get('key')?.id ??
+      c.get('deadKey')?.id ??
+      c.get('oauth')?.grant.id ??
+      c.get('user')?.id ??
+      (callerIp(c) || 'anon');
     const wait = await waitSeconds(who, bucketOf(c.req.path));
     if (wait > 0) {
       if (c.req.path === '/v1/mcp') {

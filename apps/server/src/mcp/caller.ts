@@ -1,14 +1,38 @@
+// Whoever is calling the MCP server and what they may do: an API key, an OAuth grant a chat app
+// speaks through, or a person at a terminal. The guard in front of every tool lives here too.
+import type { OAuthAccess } from '@routly/contract';
 import { actionsOf, KEY_ACTIONS, keyMay, keyState, needsRole } from '../access/apikey.js';
-import { type Action, can } from '../access/rbac.js';
+import { type Action, can, type Role } from '../access/rbac.js';
 import type { ApiKey } from '../db/schema.js';
 import type { Actor } from '../domain/core/index.js';
 import { writeAudit } from '../infra/audit.js';
 import { type Answer, fail } from './wire.js';
 
-/// Whoever is calling. A key today; a person at a terminal through `routly mcp` later, which is
-/// why the handler is handed a caller rather than reading a request it will not have.
+/// A connected app speaking over OAuth: the grant names the person it acts for and the access they
+/// approved at consent, and the role is theirs as it stands at this call, read fresh by the bearer
+/// lookup, so a demotion or a removal bites on the next call.
+export interface GrantCaller {
+  /// The grant row, which the audit and the idempotency receipts name where a key's id stands.
+  id: string;
+  /// The person who connected the app: the deed is theirs, and their units are what it reads.
+  userId: string;
+  /// `read` or `write`: what the person approved at consent. A read-only grant may only call reads.
+  access: OAuthAccess;
+  /// The person's role as it stands at this call, read fresh with the bearer: a demotion or a
+  /// removal bites on the next call.
+  role: Role;
+  /// The app's own name from its metadata document, as the audit log names it.
+  clientName: string;
+  /// This endpoint's protected resource metadata address, the one every challenge names.
+  metadata: string;
+}
+
+/// Whoever is calling. A key, a connected app's grant, or a person at a terminal through
+/// `routly mcp`, which is why the handler is handed a caller rather than reading a request.
 export interface Caller {
   key: ApiKey | null;
+  /// Set when an OAuth access token at `/v1/mcp` opened a live grant.
+  grant?: GrantCaller | null;
   /// Set when a token arrived but named no live key, which is a different mistake from sending none.
   unresolved?: 'revoked' | 'unknown' | null;
   /// What the call came through, as the client named itself: `claude-code/2.1`, `routly-cli/0.2.2
@@ -29,21 +53,75 @@ export function clientName(raw: string | undefined | null): string | undefined {
   return line || undefined;
 }
 
+/// The `_meta` key a tool refusal carries so a client is told to authenticate again or widen its
+/// scope: the challenge the HTTP layer sends, kept inside the tool result for clients that read the
+/// body rather than the header.
+export const WWW_AUTHENTICATE = 'mcp/www_authenticate';
+
+/// RFC 6750's Bearer challenge naming this resource's metadata document (RFC 9728): what failed,
+/// what it means, the scope a too-narrow token lacks, and where to authorize again.
+export function bearerChallenge(
+  metadata: string,
+  fields: { error: string; error_description: string; scope?: string },
+): string {
+  const parts = [
+    `error="${fields.error}"`,
+    ...(fields.scope ? [`scope="${fields.scope}"`] : []),
+    `error_description="${fields.error_description}"`,
+    `resource_metadata="${metadata}"`,
+  ];
+  return `Bearer ${parts.join(', ')}`;
+}
+
+/// Whether the caller is an automated agent — a key or a connected app — rather than a person at a
+/// terminal. An agent acts with its owner's role, holds no private screens and reads no drivers.
+export const isAgent = (caller: Caller): boolean => caller.key !== null || caller.grant != null;
+
+/// The person an agent acts as: a key's owner, or the person who connected the app.
+export const ownerOf = (caller: Caller): string | undefined =>
+  caller.key?.ownerUserId ?? caller.grant?.userId ?? undefined;
+
+/// The role an agent carries at this call: its owner's role as it stands now.
+export const agentRole = (caller: Caller): Role | undefined =>
+  caller.key?.role ?? caller.grant?.role ?? undefined;
+
+/// The id a receipt or a log names an agent by; `local` for a caller that is neither key nor app.
+export const agentId = (caller: Caller): string => caller.key?.id ?? caller.grant?.id ?? 'local';
+
+/// What an agent may do right now: for a key its own set narrowed to the role; for an app the key
+/// ceiling narrowed to the person's role (its read/write access is checked on the call itself, not
+/// here). A person at a terminal has no agent ceiling, so true.
+export const agentMay = (caller: Caller, action: Action): boolean => {
+  if (caller.key) return keyMay(caller.key, action);
+  if (caller.grant) return appMay(caller.grant, action);
+  return true;
+};
+
+/// The ceiling an app reaches: the same actions a key may, never wider than the person's role now.
+const appMay = (grant: GrantCaller, action: Action): boolean =>
+  KEY_ACTIONS.includes(action) && can(grant.role, action);
+
+/// How the audit log names an agent: a key by its name, an app by its own name with "(app)".
+const appName = (grant: GrantCaller): string => `${grant.clientName || 'app'} (app)`;
+
 /**
- * Who a key is, as the audit log and the domain both need it. A key has no user row behind it, so
- * the id stays null and the name says what it was: an audit line reading "Nightly digest (key)" is
- * the one thing somebody looking at a changed card actually wants to know.
+ * Who an agent is, as the audit log and the domain both need it. Neither a key nor a grant has a
+ * user row of its own, so the id stays null and the name says what it was: an audit line reading
+ * "Nightly digest (key)" or "ChatGPT (app)" is the one thing somebody looking at a changed card
+ * wants to know.
  */
 export const actorOf = (caller: Caller): Actor => ({
   id: null,
-  name: caller.key ? `${caller.key.name} (key)` : 'mcp',
+  name: caller.key ? `${caller.key.name} (key)` : caller.grant ? appName(caller.grant) : 'mcp',
 });
 
-/// The key's own name, as the audit page lists it next to the people. Text a person reads elsewhere
-/// (a comment, a saved report) says "(key)" instead, because there it stands alone.
-const agentName = (caller: Caller): string => caller.key?.name ?? 'mcp';
+/// The agent's own name, as the audit page lists it next to the people. Text a person reads
+/// elsewhere (a comment, a saved report) says "(key)" instead, because there it stands alone.
+const agentName = (caller: Caller): string =>
+  caller.key ? caller.key.name : caller.grant ? appName(caller.grant) : 'mcp';
 
-/// An audit row naming the key rather than the token: a tool call is a deed like any other.
+/// An audit row naming the key or the grant rather than the token: a tool call is a deed like any
+/// other.
 export async function audited(
   caller: Caller,
   action: string,
@@ -60,6 +138,7 @@ export async function audited(
       ...detail,
       ...(caller.key ? { keyId: caller.key.id } : {}),
       ...(caller.key?.ownerUserId ? { owner: caller.key.ownerUserId } : {}),
+      ...(caller.grant ? { grantId: caller.grant.id, owner: caller.grant.userId } : {}),
       ...(caller.client ? { client: caller.client } : {}),
     },
   });
@@ -67,25 +146,29 @@ export async function audited(
 
 /**
  * The scope check, run before every tool and no later. A tool whose action is null is a read every
- * role may do — but a key is still needed, because the endpoint is only reachable with one.
+ * role may do — but a key or a connected app is still needed, because the endpoint is only
+ * reachable with one. `writes` is the tool's own flag: a read-only grant may only call reads.
  */
-export function guard(action: Action | null, caller: Caller): Answer | null {
-  const key = caller.key;
-  if (!key && caller.unresolved === 'revoked') return revoked();
-  if (!key && caller.unresolved === 'unknown') {
+export function guard(action: Action | null, caller: Caller, writes = false): Answer | null {
+  if (caller.key) return guardKey(action, caller.key);
+  if (caller.grant) return guardGrant(action, writes, caller.grant);
+  if (caller.unresolved === 'revoked') return revoked();
+  if (caller.unresolved === 'unknown') {
     return fail(
       'unknown_key',
       'this key is not known here',
       'Check the token was copied whole, and that it was minted on this install. Make one in the console under Account → API keys.',
     );
   }
-  if (!key) {
-    return fail(
-      'no_key',
-      'this endpoint needs an API key',
-      'Send it as `Authorization: Bearer fsk_…`. Make one in the console under Account → API keys.',
-    );
-  }
+  return fail(
+    'no_key',
+    'this endpoint needs an API key',
+    'Send it as `Authorization: Bearer fsk_…`. Make one in the console under Account → API keys.',
+  );
+}
+
+/// A key's own state and set, checked before its role: a dead key is told so, not "not allowed".
+function guardKey(action: Action | null, key: ApiKey): Answer | null {
   const state = keyState(key);
   if (state === 'revoked') return revoked();
   if (state === 'expired') {
@@ -101,8 +184,38 @@ export function guard(action: Action | null, caller: Caller): Answer | null {
   return null;
 }
 
+/// An app acts with its person's role as it stands now, inside the key ceiling, and only as far as
+/// the access approved at consent. The role is a wall no new token moves, so it is checked first;
+/// a read-only app calling a write is the one refusal a step-up can fix, and it carries the
+/// challenge that says so.
+function guardGrant(action: Action | null, writes: boolean, grant: GrantCaller): Answer | null {
+  if (action && !appMay(grant, action)) {
+    return fail('not_allowed', `this app may not ${action}`, whyNotApp(grant, action));
+  }
+  if (writes && grant.access !== 'write') return readOnly(grant);
+  return null;
+}
+
 const revoked = () =>
   fail('not_allowed', 'this key is revoked', 'Make a new one under Account → API keys.');
+
+/// The refusal a step-up authorization fixes: the app holds a live token with the person's role
+/// behind it, and only the access approved at consent is too narrow. Carries
+/// `_meta["mcp/www_authenticate"]` so a chat app offers to reconnect the app with the write scope,
+/// and the route lifts the same challenge to the HTTP 403 the MCP authorization rules ask for.
+function readOnly(grant: GrantCaller): Answer {
+  const description =
+    'this app was connected with read-only access; writing needs the write scope. Reconnect the app and allow change.';
+  const challenge = bearerChallenge(grant.metadata, {
+    error: 'insufficient_scope',
+    scope: 'write',
+    error_description: description,
+  });
+  return {
+    ...fail('insufficient_scope', 'this app was connected with read-only access', description),
+    _meta: { [WWW_AUTHENTICATE]: [challenge] },
+  };
+}
 
 /// Which of the three questions said no, because an agent that is told only "not allowed" retries.
 function whyNot(key: ApiKey, action: Action): string {
@@ -113,4 +226,11 @@ function whyNot(key: ApiKey, action: Action): string {
     return `Its owner's role is ${key.role}; ${action} wants ${needsRole(action)}. A key acts with its owner's role, so a person with that role has to make the key; retrying will not help.`;
   }
   return `Its role allows ${action} but the key was not given it. It carries ${actionsOf(key).join(', ') || 'nothing'}. Mint a key that includes ${action}.`;
+}
+
+function whyNotApp(grant: GrantCaller, action: Action): string {
+  if (!KEY_ACTIONS.includes(action)) {
+    return `No app or key may ${action}, whatever the person's role: it is reserved for a person signed in to the console.`;
+  }
+  return `The person who connected this app has role ${grant.role}; ${action} wants ${needsRole(action)}. The app acts with their role as it stands now, so retrying will not help.`;
 }

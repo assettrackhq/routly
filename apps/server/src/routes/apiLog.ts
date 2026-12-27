@@ -45,7 +45,14 @@ function whose(c: Context<Vars>) {
     return { keyId, ownerId, ownerName: c.get('keyOwner') ?? '', org: currentOrg(), dead };
   }
   const gone = c.get('deadKey');
-  if (!gone) return null;
+  if (!gone) {
+    /// An OAuth call names the person and the app as the key column names a key.
+    const oauth = c.get('oauth');
+    if (!oauth) return null;
+    const { grant, user, org } = oauth;
+    const ownerName = grant.clientName ? `${user.name} · ${grant.clientName}` : user.name;
+    return { keyId: grant.id, ownerId: user.id, ownerName, org, dead: null };
+  }
   const { id: keyId, ownerId, ownerName, org } = gone;
   return { keyId, ownerId, ownerName, org, dead: 'revoked' as const };
 }

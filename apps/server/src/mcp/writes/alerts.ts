@@ -1,6 +1,5 @@
 import { type AlertAction, alertBody } from '@routly/contract';
 import { z } from 'zod';
-import { keyMay } from '../../access/apikey.js';
 import {
   deleteAlert,
   driverScopeError,
@@ -9,7 +8,7 @@ import {
   requireDriverPermission,
   saveAlert,
 } from '../../domain/alerts/index.js';
-import { actorOf, audited, type Caller } from '../caller.js';
+import { actorOf, agentMay, audited, type Caller, isAgent } from '../caller.js';
 import { noAlert } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { privateDrivers } from '../tools/alertScopes.js';
@@ -31,7 +30,7 @@ const outside = (actions: unknown): string[] =>
 /// alert does not already hold, as a person set it in the console, is refused.
 async function strangers(caller: Caller, id: string, actions: unknown): Promise<string[]> {
   const asked = outside(actions);
-  if (!caller.key || asked.length === 0) return [];
+  if (!isAgent(caller) || asked.length === 0) return [];
   const held = new Set(id ? outside((await getAlert(id))?.actions) : []);
   return asked.filter((one) => !held.has(one));
 }
@@ -54,13 +53,13 @@ export const ALERT_WRITES: Record<string, ToolShape> = {
       once('save_alert', caller, input, async () => {
         const id = typeof input.alertId === 'string' ? input.alertId : '';
         const { alertId: _, idempotencyKey: __, ...body } = input;
-        if (requireDriverPermission(body, caller.key ? undefined : 'owner'))
+        if (requireDriverPermission(body, isAgent(caller) ? undefined : 'owner'))
           return fail(
             'not_allowed',
             driverScopeError,
             'Driver selection needs drivers.read; API keys cannot hold it.',
           );
-        if (pullsFootage(body.actions) && caller.key && !keyMay(caller.key, 'sd.request'))
+        if (pullsFootage(body.actions) && isAgent(caller) && !agentMay(caller, 'sd.request'))
           return fail(
             'not_allowed',
             'this key may not set up an alert that pulls footage',
@@ -77,7 +76,7 @@ export const ALERT_WRITES: Record<string, ToolShape> = {
           body,
           actorOf(caller),
           id || undefined,
-          caller.key ? undefined : 'owner',
+          isAgent(caller) ? undefined : 'owner',
         );
         if (!saved) return noAlert(id);
         if ('error' in saved) {

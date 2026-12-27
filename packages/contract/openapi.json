@@ -3882,7 +3882,7 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "McpInfo to a signed-in person, a JSON-RPC answer to a key"
+            "description": "McpInfo to a signed-in person, a JSON-RPC answer to a key or a connected app"
           },
           "400": {
             "description": "A refusal.",
@@ -3926,6 +3926,16 @@
           "400": {
             "description": "JSON-RPC 2.0"
           },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "403": {
             "description": "A refusal.",
             "content": {
@@ -3947,6 +3957,16 @@
         "responses": {
           "200": {
             "description": "JSON-RPC 2.0"
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "403": {
             "description": "A refusal.",
@@ -25137,6 +25157,13 @@
         "properties": {
           "error": {
             "type": "string",
+            "enum": [
+              "invalid_request",
+              "invalid_client",
+              "invalid_grant",
+              "unsupported_grant_type",
+              "invalid_scope"
+            ],
             "description": "One of: invalid_request, invalid_client, invalid_grant, unsupported_grant_type, invalid_scope."
           },
           "error_description": {
