@@ -169,6 +169,13 @@ it('keeps Run off until the queue of the chosen unit has been read', async () =>
     expect(bodyText(renderer)).not.toContain('No queue');
     expect(bodyText(renderer)).toContain('The queue is full.');
     expect(runOff()).toBe(false);
+
+    // Chosen again, the unit's earlier answer does not count.
+    read.queue = () => new Promise(() => {});
+    await pick(otherModel.id);
+    await pick(fitting.id);
+    expect(runOff()).toBe(true);
+    expect(bodyText(renderer)).not.toContain('The queue is full.');
     act(() => renderer.unmount());
   } finally {
     vi.useRealTimers();
