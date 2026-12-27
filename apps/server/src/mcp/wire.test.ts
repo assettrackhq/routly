@@ -29,6 +29,11 @@ it('takes a key split by invisible characters out too', () => {
   expect(redact(`fsk_abcd\u200b1234efgh`)).toBe('fsk_…');
   expect(redact(`fsoa_abcd\u00ad1234efgh`)).toBe('fsoa_…');
   expect(redact(`fsor_abcd\u200e1234efgh`)).toBe('fsor_…');
+  /// In a whole answer as well, in the sentence and in the data behind it.
+  const split = `fsoa_abcd\u200b1234efgh`;
+  const answer = ok(`made with ${split}`, { token: split });
+  expect(answer.content[0]?.text).toBe('made with fsoa_…');
+  expect(answer.structuredContent).toEqual({ token: 'fsoa_…' });
 });
 
 it('takes a key out of a whole answer, however deep it is buried', () => {
