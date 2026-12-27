@@ -1,8 +1,10 @@
 // A stretch of driving: the line, where it began and where it ended.
-import { GeoJSONSource, Layer, type LngLat } from '@maplibre/maplibre-react-native';
-import { useMemo } from 'react';
+import { type CameraRef, GeoJSONSource, Layer, type LngLat } from '@maplibre/maplibre-react-native';
+import { useEffect, useMemo, useRef } from 'react';
 import type { TrackPoint } from '@/api/schema';
+import { LIMITS } from '@/config/limits';
 import { useTheme } from '@/theme';
+import { replayFollowMove } from './follow';
 import { Frame } from './frame';
 import type { ReplayCursor, RouteLine } from './port';
 
@@ -12,6 +14,10 @@ export interface TrackMapProps {
   pin?: { lat: number; lon: number } | null;
   /** An exact returned track point; replay owns its clock and gap handling. */
   cursor?: ReplayCursor | null;
+  /** The camera keeps the replay cursor in view; Reduce Motion jumps instead of gliding. */
+  follow?: boolean;
+  reducedMotion?: boolean;
+  followMs?: number;
   fitLabel?: string;
 }
 
@@ -19,9 +25,13 @@ export function TrackMap({
   points,
   pin = null,
   cursor = null,
+  follow = false,
+  reducedMotion = false,
+  followMs = LIMITS.replayFollowMs,
   fitLabel = 'Fit the track',
 }: TrackMapProps) {
   const { c } = useTheme();
+  const camera = useRef<CameraRef | null>(null);
   const path = useMemo<LngLat[]>(
     () => points.map((p) => [p.position.longitude, p.position.latitude]),
     [points],
@@ -71,8 +81,14 @@ export function TrackMap({
     return { type: 'FeatureCollection', features: marks };
   }, [path, pin, cursor, c]);
 
+  useEffect(() => {
+    const move = replayFollowMove(cursor, follow, reducedMotion, followMs);
+    if (!move) return;
+    camera.current?.easeTo({ center: move.center, duration: move.duration });
+  }, [cursor, follow, reducedMotion, followMs]);
+
   return (
-    <Frame seats={seats} refit fitLabel={fitLabel}>
+    <Frame seats={seats} refit fitLabel={fitLabel} cameraRef={camera}>
       <GeoJSONSource id="track" data={line} lineMetrics>
         <Layer
           id="track-line"

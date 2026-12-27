@@ -65,15 +65,56 @@ vi.mock('@/map', () => ({
   },
 }));
 vi.mock('react-native', () => ({
+  AccessibilityInfo: {
+    isReduceMotionEnabled: () => Promise.resolve(false),
+    addEventListener: () => ({ remove: () => {} }),
+  },
   ScrollView: ({ children }: { children?: ReactNode }) => <section>{children}</section>,
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Pressable: ({
+    children,
+    onPress,
+  }: {
+    children?: ReactNode | ((state: { pressed: boolean }) => ReactNode);
+    onPress?: () => void;
+  }) => (
+    <button type="button" onClick={onPress}>
+      {typeof children === 'function' ? children({ pressed: false }) : children}
+    </button>
+  ),
 }));
 vi.mock('@/theme', () => ({
   GUTTER: 16,
-  SPACE: { md: 12 },
+  SPACE: { sm: 8, md: 12 },
+  RADIUS: { md: 12, pill: 999 },
+  TOUCH: 44,
+  useTheme: () => ({
+    c: {
+      accent: '#007aff',
+      accentForeground: '#ffffff',
+      subtle: '#eeeeee',
+      card: '#ffffff',
+      border: '#cccccc',
+    },
+  }),
 }));
 vi.mock('@/ui', () => ({
+  ask: vi.fn(),
+  Button: ({
+    label,
+    onPress,
+    disabled,
+  }: {
+    label: string;
+    onPress: () => void;
+    disabled?: boolean;
+  }) => (
+    <button type="button" disabled={disabled} onClick={onPress}>
+      {label}
+    </button>
+  ),
   Busy: ({ label }: { label: string }) => <section>{label}</section>,
+  Card: ({ children }: { children?: ReactNode }) => <section>{children}</section>,
   Chips: (props: {
     chosen: string | null;
     onChoose: (value: string | null) => void;
@@ -89,6 +130,7 @@ vi.mock('@/ui', () => ({
     return <button type="button">{props.title}</button>;
   },
   Refusal: ({ children }: { children?: ReactNode }) => <aside>{children}</aside>,
+  Segments: () => null,
   TownsCredit: () => null,
   Txt: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
 }));
@@ -112,7 +154,10 @@ beforeEach(() => {
     [TRIPS]: reading({ trips: [TRIP] }),
     [TRACK]: reading({
       points: [
-        { at: '2026-03-27T22:45:00.000Z', lat: 52.5, lng: 13.4, speedKph: 0, ignition: true },
+        {
+          at: '2026-03-27T22:45:00.000Z',
+          position: { latitude: 52.5, longitude: 13.4, speed: 0 },
+        },
       ],
     }),
     [UNIT]: reading(null),

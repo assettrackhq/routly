@@ -53,6 +53,22 @@ export const LIMITS = {
   /** How far back the day picker on the track screen offers to go. */
   historyDays: num(process.env.EXPO_PUBLIC_FS_HISTORY_DAYS, 14),
 
+  /** Units compared on one replay clock. Each is another track read, and three keeps one person's
+   *  comparison legible on a phone; a further unit is refused with this reason. */
+  replayUnits: num(process.env.EXPO_PUBLIC_FS_REPLAY_UNITS, 3),
+
+  /** A silence longer than this between returned positions is a gap the replay names as one,
+   *  rather than passing over as ordinary movement. Five minutes matches the console's parked
+   *  threshold. */
+  replayGapMs: num(process.env.EXPO_PUBLIC_FS_REPLAY_GAP_MS, 5 * 60 * 1000),
+
+  /** How long one returned point or gap frame stays on the clock at 1×; 2× holds it half as long.
+   *  Playback holds actual returned points, so the hold is the reading speed, not real-time motion. */
+  replayHoldMs: num(process.env.EXPO_PUBLIC_FS_REPLAY_HOLD_MS, 1_000),
+
+  /** How long the camera glides to the replay cursor while following. Reduced motion jumps instead. */
+  replayFollowMs: num(process.env.EXPO_PUBLIC_FS_REPLAY_FOLLOW_MS, 250),
+
   /** The fit-the-fleet zoom cap: past this, one yard of parked vans fills the screen. */
   fitMaxZoom: num(process.env.EXPO_PUBLIC_FS_FIT_MAX_ZOOM, 13),
 

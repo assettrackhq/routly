@@ -1,5 +1,5 @@
 // A local day of one unit. Each trip opens its own begin-addressed detail; the map holds the
-// whole day's exact returned positions until replay owns a moving cursor.
+// whole day's exact returned positions while replay plays them back on one clock.
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -18,10 +18,17 @@ import {
   speed,
   time,
 } from '@/lib/format';
+import { useReducedMotion } from '@/lib/motion';
 import { TrackMap } from '@/map';
 import { dayParam } from '@/navigation/params';
 import { goTrip } from '@/navigation/routes';
 import { GUTTER, SPACE } from '@/theme';
+import { ReplayCompare } from '@/trips/ReplayCompare';
+import { ReplayControls } from '@/trips/ReplayControls';
+import { ReplayPoints } from '@/trips/ReplayPoints';
+import { type ReplayWindow, windowOfDay } from '@/trips/replay';
+import { recallReplay, rememberReplay, replayKey } from '@/trips/replayMemory';
+import { useReplay } from '@/trips/useReplay';
 import { Busy, Chips, Empty, Group, ListRow, Refusal, TownsCredit, Txt } from '@/ui';
 
 /**
@@ -66,14 +73,17 @@ const TripRow = memo(function TripRow({
 
 export default function Track() {
   const { id, day: linkedDay } = useLocalSearchParams<{ id: string; day?: string | string[] }>();
-  const { measurement: units, readerTimezone } = useSession();
+  const { measurement: units, readerTimezone, base, me } = useSession();
   const zone = readerTimezone ?? undefined;
   const today = dayStamp(0, zone);
   // Built from today, not from whenever the module loaded: a phone left open overnight would
   // otherwise go on offering yesterday as 'Today'.
   const recent = useMemo(() => dayChoices(LIMITS.historyDays, zone, today), [zone, today]);
+  // Remembered per person, install and unit: coming back restores the day last replayed.
+  const lastKey = replayKey(base ?? '', me?.id, id, 'day-last');
+  const remembered = recallReplay(lastKey);
   const selected = dayParam(
-    linkedDay,
+    linkedDay ?? remembered?.day,
     recent.map((choice) => choice.value),
     today,
   );
@@ -110,6 +120,35 @@ export default function Track() {
   const list = trips.pending ? [] : (trips.data?.trips ?? []);
   const driven = list.reduce((sum, trip) => sum + trip.distanceKm, 0);
   const idle = list.reduce((sum, trip) => sum + trip.idleMs, 0);
+  // A pending day shows no returned positions yet, so no old position is ever held as current.
+  const points = track.pending ? [] : (track.data?.points ?? []);
+  const window = useMemo<ReplayWindow>(() => windowOfDay(day, zone), [day, zone]);
+  const dayKey = replayKey(base ?? '', me?.id, id, `day:${day}`);
+  const saved = recallReplay(dayKey);
+  const replay = useReplay(points, window, saved);
+  const reducedMotion = useReducedMotion();
+  const windowKey = `${window.from}:${window.to}`;
+
+  useEffect(() => {
+    if (replay.key !== windowKey) return;
+    const state = {
+      day,
+      at: replay.clock.at,
+      speed: replay.clock.speed,
+      follow: replay.follow,
+    };
+    rememberReplay(lastKey, state);
+    rememberReplay(dayKey, state);
+  }, [
+    replay.key,
+    windowKey,
+    day,
+    replay.clock.at,
+    replay.clock.speed,
+    replay.follow,
+    lastKey,
+    dayKey,
+  ]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -117,8 +156,11 @@ export default function Track() {
       <Stack.Screen options={{ title: 'Route', headerTitle: '' }} />
       <View style={{ height: 280 }}>
         <TrackMap
-          points={track.pending ? [] : (track.data?.points ?? [])}
+          points={points}
           pin={list.length ? null : here}
+          cursor={replay.cursor}
+          follow={replay.follow}
+          reducedMotion={reducedMotion}
         />
       </View>
       <View style={{ paddingVertical: SPACE.md }}>
@@ -139,6 +181,34 @@ export default function Track() {
       >
         <Refusal inset>{trips.error}</Refusal>
         <Refusal inset>{track.error}</Refusal>
+        <ReplayControls
+          window={window}
+          zone={zone}
+          units={units}
+          clock={replay.clock}
+          frames={replay.frames}
+          reading={replay.reading}
+          follow={replay.follow}
+          onToggle={replay.toggle}
+          onSeek={replay.seek}
+          onSpeed={replay.setSpeed}
+          onSkip={replay.skip}
+          onFollow={replay.setFollow}
+        />
+        <ReplayPoints
+          points={points}
+          window={window}
+          zone={zone}
+          units={units}
+          onSeek={replay.seek}
+        />
+        <ReplayCompare
+          primary={{ id, name: unit.data?.name ?? id, points }}
+          window={window}
+          at={replay.clock.at}
+          zone={zone}
+          units={units}
+        />
         {trips.pending ? (
           <Busy label="Asking the install for the day…" />
         ) : !trips.data && trips.error ? (
