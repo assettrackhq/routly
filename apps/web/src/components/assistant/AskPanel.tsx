@@ -48,7 +48,7 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
       open={open}
       onClose={onClose}
       title={m.assistant_panel_title()}
-      hint={m.assistant_text_read_only()}
+      hint={m.assistant_text_consent()}
       footer={
         <form
           onSubmit={(event) => {
@@ -94,7 +94,7 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
           data-autofocus
           value={question}
           onChange={(event) => changeQuestion(event.target.value)}
-          placeholder={m.assistant_field_placeholder()}
+          placeholder={m.assistant_nav_ask()}
           maxLength={assistantProtocol.questionMost}
           rows={3}
           className="max-h-40"

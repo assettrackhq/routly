@@ -237,15 +237,15 @@ export function GeneralForm({
         },
         {
           id: 'assistant',
-          title: m.settings_panel_assistant(),
+          title: m.assistant_panel_title(),
           body: (
             <div className="border-t border-border pt-3">
               <Switch
                 checked={data.assistantEnabled}
                 disabled={!mayWrite}
                 onChange={(assistantEnabled) => keep({ assistantEnabled })}
-                label={m.settings_field_assistant_enabled()}
-                hint={m.settings_text_assistant()}
+                label={m.assistant_nav_ask()}
+                hint={m.assistant_text_privacy()}
               />
             </div>
           ),
