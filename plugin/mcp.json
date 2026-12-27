@@ -3,13 +3,13 @@
   "mcpServers": {
     "routly": {
       "type": "streamable-http",
-      "url": "https://demo.routly.app/v1/mcp",
+      "url": "https://example.com/v1/mcp",
       "extensions": {
         "com.openai": {
           "auth": {
             "type": "oauth",
-            "authorizationUrl": "https://demo.routly.app/oauth/authorize",
-            "tokenUrl": "https://demo.routly.app/v1/oauth/token",
+            "authorizationUrl": "https://example.com/oauth/authorize",
+            "tokenUrl": "https://example.com/v1/oauth/token",
             "client": { "mode": "cimd" }
           }
         }

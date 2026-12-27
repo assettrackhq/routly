@@ -32,9 +32,10 @@ The root [plugin.json](../plugin.json), [mcp.json](../mcp.json) and [assets](../
 form the portable [Agent Plugins](https://agent-plugins.org/) package OpenAI's
 [submission guide](https://developers.openai.com/plugins/deploy/submission) describes,
 alongside the existing `.claude-plugin/` marketplace files. They contain the listing
-texts and five positive and three negative review cases. `mcp.json` points at the public
-demo installation with `auth.type: oauth` and `client.mode: cimd`; the existing
-`.mcp.json` remains the separate, key-based Claude CLI configuration.
+texts and five positive and three negative review cases. `mcp.json` is a deployment
+template with `auth.type: oauth` and `client.mode: cimd`; the maintainer must choose and
+verify the installation's public API origin before submission. The existing `.mcp.json`
+remains the separate, key-based Claude CLI configuration.
 
 The package and these instructions are not an OpenAI approval or a claim that the review
 cases have run live. The maintainer supplies verified-organisation details and reviewer

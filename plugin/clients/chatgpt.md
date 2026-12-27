@@ -9,18 +9,18 @@ does not have.
 
 - Use Routly on a public HTTPS URL. ChatGPT cannot connect directly to `localhost` or
   a private network. OpenAI's supported alternative is a
-  [Secure MCP Tunnel](https://help.openai.com/en/articles/12943352-connecting-custom-mcp-servers-in-chatgpt).
+  [Secure MCP Tunnel](https://help.openai.com/en/articles/12584461-developing-mode-and-mcp-apps-in-chatgpt).
 - ChatGPT's custom MCP connections are available on **Business, Enterprise and Edu**
   workspaces, on the web. OpenAI restricts creation to workspace admins/owners; on an
   Enterprise/Edu workspace an authorised developer may also create a connection. Its
-  [custom MCP server guide](https://help.openai.com/en/articles/12943352-connecting-custom-mcp-servers-in-chatgpt)
-  is the authority for eligibility and the current menu labels.
+  [custom MCP server guide](https://help.openai.com/en/articles/12584461-developing-mode-and-mcp-apps-in-chatgpt)
+  is the authority for eligibility and the current menu labels. Before submission, the
+  maintainer must record the actual plan and date of a walkthrough in the issue.
 - On a personal Free, Plus, Go or Pro plan you cannot add this custom server. Install
   a published ChatGPT plugin from the directory instead; Routly's directory listing is
   a separate submission step. A personal plan can also use [Codex](codex.md) with an API key.
 - Your install sets `FS_PUBLIC_URL` to its public HTTPS origin, such as
-  `https://fleet.example.com`, not an internal address. It must also retain the same
-  `FS_OAUTH_SIGNING_KEY` across restarts, or its refresh tokens become invalid.
+  `https://fleet.example.com`, not an internal address or a console-only website.
 
 ## Add a custom connection
 
@@ -50,13 +50,15 @@ Tools**. OpenAI may label the published section **Apps** rather than **Plugins**
 Routly's public OAuth metadata advertises `read`, `write` and `offline_access`, its
 client-id metadata documents, and refresh-token support. A user signs in with their own
 Routly account, not with a workspace customer's shared key. ChatGPT's own controls,
-such as requiring confirmation before a write, still apply.
+such as requiring confirmation before a write, still apply. Access and refresh tokens
+are opaque random secrets stored as hashes. Refresh remains valid with the stored grant
+and token, including its expiry and revocation state; no OAuth signing-key variable
+exists.
 
-To remove access, open **Settings → Connected apps** in Routly and choose **Disconnect**
-for ChatGPT. This revokes that connection's tokens. The Connected apps section is being
-added alongside the initial OAuth release; until it appears, the installation owner can
-leave Read and change unselected when granting access. Disconnecting in ChatGPT alone
-removes its workspace connection; it need not revoke an already-issued Routly token.
+To remove access, open **Account → Connected apps** in the console and choose
+**Disconnect** for ChatGPT. Disconnecting ends the entire stored grant, not just its
+current access token. Disconnecting in ChatGPT alone removes its workspace connection;
+it need not revoke an already-issued Routly token.
 
 ## Try a few questions
 
@@ -80,9 +82,37 @@ or an irreversible-looking action. Every Routly write leaves an audit row.
 
 ## When a tool is refused
 
-The answer carries `error`, `code` and `hint`. `READ` means this connection was granted
-Read only; reconnect with Read and change if writes are required. `KEY_SCOPE` or `ROLE`
-means the OAuth grant or your Routly role does not include that operation; an owner can
-change the person's role. `EXPIRED` means a session needs another sign-in. `MCP` means
-the URL's transport is wrong: use the public HTTPS `/v1/mcp` endpoint, not a browser's
-streamable transport advertised beside a local daemon.
+The answer carries `error`, `code` and `hint`:
+
+| Code | What it means and what to do |
+| --- | --- |
+| `not_allowed` | The person's Routly role, the connected app's action set or an API key's allowed actions exclude this operation. An owner can review the relevant permissions. |
+| `insufficient_scope` | This OAuth connection was granted **Read only**. Reconnect with **Read and change** if writes are required. |
+| `expired` | The API key has expired. A personal OAuth connection instead needs its own reauthorization. |
+| `no_key` or `unknown_key` | The credential is absent, or is not known to this install. Connect through OAuth, or check the complete key and the installation that issued it. |
+
+Domain refusals retain their own lower-case codes, such as `bad_request` for a rejected
+request and `not_found` for a missing domain item.
+
+## Prepare the directory package
+
+The package in [`../mcp.json`](../mcp.json) is a **template**, not a running Routly
+service. Its `example.com` origin follows OpenAI's illustrative package example; that
+origin does not serve Routly. Before uploading the ZIP, replace that same origin in
+all three MCP authorization settings and in the server URL with the deployed API
+origin. The API paths are `/v1/mcp`, `/oauth/authorize` and `/v1/oauth/token`.
+Check all four URLs.
+
+The public `demo.routly.app` address is the console, not this API endpoint. No public
+deployment is confirmed as a complete OAuth target by this package. The maintainer
+must set `FS_PUBLIC_URL` on the chosen installation and verify all four MCP/OAuth
+URLs, including its `/.well-known/oauth-authorization-server` and
+`/.well-known/oauth-protected-resource/v1/mcp` documents, against the deployed
+release. The console website and deployed API may use separate origins.
+
+Archive the **contents** of `plugin/`, so `plugin.json`, `mcp.json`, `skills/` and
+`assets/` sit at the ZIP root. Run OpenAI's automated check against that deployed
+origin; the package alone cannot establish a successful check. Provide a real demo
+account securely and separately; the package's review prompts do not include account
+credentials. The maintainer may also add a recording URL through the secure
+submission form.
