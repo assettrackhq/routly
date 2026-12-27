@@ -1,8 +1,9 @@
 // The Commands pane and the groups of an opened unit: who is offered what, that no command leaves
 // without a yes, and that one command's answer never reaches the question about another. Runs are
 // answered here, so nothing is sent to a device.
-import { expect, type Page, type Route, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import type { Units } from '@routly/contract';
+import { go, stand } from './commandStand.ts';
 import { line } from './line.ts';
 import { read } from './read.ts';
 
@@ -12,48 +13,6 @@ const as = (page: Page, role: string) =>
     const json = await answer.json();
     await route.fulfill({ response: answer, json: { ...json, role } });
   });
-
-/** Two saved commands that fit the first unit, on two pages, and one for another model; a run waits
- *  in `runs` until the test answers it. */
-async function stand(page: Page) {
-  const { vehicles } = await read<Units>(page, '/v1/vehicles');
-  const unit = vehicles[0]!;
-  const runs: Route[] = [];
-  const saved = (id: string, name: string, profile = unit.model) => ({
-    id,
-    name,
-    profiles: [profile],
-    command: 'config.get',
-    properties: { keys: ['0x0029'] },
-    protocol: unit.protocol ?? unit.expectedProtocol,
-    revision: 3,
-  });
-  await page.route('**/v1/commands/templates/*/run', (route) => void runs.push(route));
-  await page.route('**/v1/commands/templates?*', (route) => {
-    const second = route.request().url().includes('&page=2');
-    return route.fulfill({
-      json: {
-        templates: second
-          ? [saved('b', 'Second')]
-          : [saved('a', 'First'), saved('x', 'Another model', 'no such model')],
-        total: 3,
-        page: second ? 2 : 1,
-        pageSize: 2,
-      },
-    });
-  });
-  const send = (name: string) =>
-    page.getByRole('button', { name: new RegExp(`^${name} — (Send|Queue)$`) });
-  const ask = async (name: string) => {
-    await send(name).click();
-    const check = page.getByRole('dialog', { name: `${name} on ${unit.name}?` });
-    await expect(check).toBeVisible();
-    return check;
-  };
-  return { unit, runs, send, ask, pane: `/?unit=${unit.id}&module=commands` };
-}
-
-const go = /^(Send|Queue)$/;
 
 test("the card's Commands row opens the pane, and its title the unit's own tab", async ({
   page,

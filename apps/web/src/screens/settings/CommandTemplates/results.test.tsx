@@ -150,7 +150,7 @@ it('retains the known localized state beside a separate refusal and error', asyn
       </MemoryRouter>,
     );
   });
-  expect(body(root)).toContain('Answered');
+  expect(body(root)).toContain('Delivered');
   expect(body(root)).toContain('An operator cannot use this command.');
   expect(body(root)).toContain('The device rejected this command.');
   expect(body(root)).not.toContain('Outcome pending');

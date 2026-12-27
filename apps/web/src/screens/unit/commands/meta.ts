@@ -1,5 +1,5 @@
-// What the console says about a command: its name, its state, what it carried, and whether this
-// person may send it to this unit at all.
+// What the console says about a command: its name, its status, what it carried and what came of it,
+// and whether this person may send it to this unit at all.
 import { COMMAND_ACTION, COMMAND_NAMES, COMMANDS_BY_PROTOCOL } from '@routly/contract';
 import { can } from '@/access';
 import type { CommandName, CommandState, Me, Unit, UnitCommand } from '@/api';
@@ -18,11 +18,11 @@ export const COMMAND_LABEL: Record<CommandName, () => string> = {
 
 export const STATE_META: Record<CommandState, Meta> = {
   queued: { label: m.commands_badge_queued(), tone: 'neutral' },
-  sent: { label: m.commands_badge_sent(), tone: 'info' },
-  answered: { label: m.commands_badge_answered(), tone: 'success' },
+  sent: { label: m.commands_badge_sending(), tone: 'info' },
+  answered: { label: m.commands_badge_delivered(), tone: 'success' },
   failed: { label: m.commands_badge_failed(), tone: 'danger' },
   expired: { label: m.commands_badge_expired(), tone: 'warning' },
-  cancelled: { label: m.commands_badge_cancelled(), tone: 'neutral' },
+  cancelled: { label: m.commands_badge_removed(), tone: 'warning' },
 };
 
 /** Still waiting on the device: the list is asked again often while one of these is in it. */
@@ -44,10 +44,29 @@ export function refusal(me: Me, unit: Unit, name: CommandName): string | null {
 
 /** What a history row says back: the answer if there is one, the failure otherwise. */
 export function replyOf(c: UnitCommand): { text: string; failed: boolean } | null {
-  const text = c.reply || c.error;
+  const text = c.reply || (c.state === 'cancelled' ? null : c.error);
   if (!text) return null;
   return { text, failed: !c.reply };
 }
+
+/** Who took a command out of the queue, or why the queue did. */
+export const removalOf = (c: Pick<UnitCommand, 'state' | 'removedBy' | 'error'>): string | null =>
+  c.state !== 'cancelled'
+    ? null
+    : c.removedBy
+      ? m.commands_text_by({ name: c.removedBy })
+      : c.error;
+
+/** The kind of command and what it carried: "Switch output: Output 1 on". */
+export function kindOf(c: Pick<UnitCommand, 'name' | 'properties'>): string {
+  const values = carried(c);
+  const kind = COMMAND_LABEL[c.name]();
+  return values ? m.commands_text_kind({ kind, values }) : kind;
+}
+
+/** What people call it: the template it was sent from, or else the kind of command. */
+export const nameOf = (c: Pick<UnitCommand, 'name' | 'template'>): string =>
+  c.template?.name ?? COMMAND_LABEL[c.name]();
 
 /** The one line a history row says about what the command carried. */
 export function carried(c: Pick<UnitCommand, 'name' | 'properties'>): string {

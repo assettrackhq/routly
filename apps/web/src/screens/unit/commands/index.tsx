@@ -15,7 +15,7 @@ export function UnitCommands({ unit, me }: { unit: Unit; me: Me }) {
 }
 
 function CommandsForUnit({ unit, me }: { unit: Unit; me: Me }) {
-  const { open, commands, history } = useCommandLog(unit, me);
+  const { commands, history } = useCommandLog(unit, me, m.commands_panel_history());
 
   return (
     <div className="flex flex-col gap-4">
@@ -26,12 +26,6 @@ function CommandsForUnit({ unit, me }: { unit: Unit; me: Me }) {
           : unit.lastSeenAt
             ? m.commands_text_offline({ ago: ago(unit.lastSeenAt) })
             : m.commands_text_never()}
-        {open ? (
-          <span className="font-medium text-foreground">
-            {' '}
-            {m.commands_text_queued_count({ count: open })}
-          </span>
-        ) : null}
       </p>
       <div className="grid gap-4 lg:grid-cols-2">
         <ActionsCard unit={unit} me={me} commands={commands} />
