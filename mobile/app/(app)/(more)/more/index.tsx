@@ -83,6 +83,14 @@ const ENTRIES: {
     action: 'tacho.read',
   },
   {
+    name: 'tachoFiles',
+    title: 'Tachograph files',
+    subtitle: 'Originals kept, completeness and signature',
+    icon: 'doc.text',
+    href: to('tachoFiles'),
+    action: 'tacho.read',
+  },
+  {
     name: 'dashboards',
     title: 'Dashboards',
     subtitle: 'Run shared screens with native parameters',
