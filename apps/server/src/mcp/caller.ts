@@ -123,13 +123,7 @@ const appName = (grant: GrantCaller): string => `${grant.clientName || 'app'} (a
  */
 export const actorOf = (caller: Caller): Actor => ({
   id: caller.person?.id ?? null,
-  name: caller.key
-    ? `${caller.key.name} (key)`
-    : caller.grant
-      ? appName(caller.grant)
-      : caller.person
-        ? `${caller.person.name} (assistant)`
-        : 'mcp',
+  name: caller.key ? `${caller.key.name} (key)` : agentName(caller),
 });
 
 /// The agent's own name, as the audit page lists it next to the people. Text a person reads
@@ -212,20 +206,11 @@ function signIn(metadata: string | null): Answer {
 }
 
 const ASSISTANT_DENIED = new Set<string>(['audit.read', 'deployment.read', 'users.read']);
-const NOT_FOR_PROVIDER = new Set([
-  'list_people',
-  'get_settings',
-  'show_player',
-  'media_resources',
-  'get_event',
-  'list_events',
-  'list_trips',
-  'get_trip_thread',
-  'list_commands',
-  'list_alerts',
-  'list_saved_reports',
-  'read_device_log',
-]);
+const NOT_FOR_PROVIDER = new Set(
+  'list_people get_settings show_player media_resources get_event list_trips list_events get_trip_thread list_commands list_alerts list_saved_reports read_device_log'.split(
+    ' ',
+  ),
+);
 export function assistantAllowed(
   tool: { name: string; action: Action | null; writes: boolean },
   person: PersonCaller,

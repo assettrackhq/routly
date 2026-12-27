@@ -7,9 +7,7 @@ import { askAssistant, ProviderError } from '../domain/assistant/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
 import { failed } from '../infra/log.js';
 import { bodyOf, signedIn, type Vars } from './kit.js';
-
 export const askPanel = new Hono<Vars>();
-
 const failureStatuses = {
   NOT_CONNECTED: 409,
   THE_ASSISTANT_IS_OFF: 409,
@@ -21,7 +19,6 @@ const failureStatuses = {
 export function failureStatus(code: string) {
   return failureStatuses[code as AssistantErrorCode] as 400 | 409 | 502 | undefined;
 }
-
 askPanel.post('/ask', signedIn, async (c) => {
   if (c.get('actingFor'))
     return c.json({ error: 'A support session cannot use the assistant.' }, 403);
@@ -56,7 +53,6 @@ askPanel.post('/ask', signedIn, async (c) => {
     );
   }
 });
-
 async function attempted(c: Context<Vars>, person: { id: string; name: string }, outcome: string) {
   await writeAudit({
     actorId: person.id,

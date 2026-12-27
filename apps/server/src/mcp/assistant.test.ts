@@ -1,6 +1,5 @@
 import type { ReportSpec } from '@routly/contract';
 import { allowedOf } from '@routly/contract/plain';
-
 import { eq } from 'drizzle-orm';
 import { afterEach, expect, it } from 'vitest';
 import { db } from '../db/client.js';
@@ -9,7 +8,6 @@ import { saveAlert } from '../domain/alerts/index.js';
 import { openAssistantReads } from './assistant.js';
 
 const ACTOR = { id: 'assistant-person', name: 'Ana Example' };
-
 const sessions: Array<Awaited<ReturnType<typeof openAssistantReads>>> = [];
 afterEach(async () => {
   for (const session of sessions.splice(0)) await session.close();
@@ -28,22 +26,16 @@ async function start(role: 'owner' | 'operator' | 'viewer' = 'viewer') {
   sessions.push(session);
   return session;
 }
-
 it('offers guarded fleet reads, not writes or private or media tools', async () => {
   const session = await start();
   const names = session.tools.map((tool) => tool.name);
   expect(names).toContain('list_units');
   expect(names).not.toContain('send_command');
-  expect(names).not.toContain('list_trips');
-  expect(names).not.toContain('list_people');
-  expect(names).not.toContain('get_settings');
-  expect(names).not.toContain('show_player');
-  expect(names).not.toContain('media_resources');
-  expect(names).not.toContain('get_event');
-  expect(names).not.toContain('list_events');
-  expect(names).not.toContain('get_trip_thread');
-  for (const name of ['list_commands', 'list_alerts', 'list_saved_reports'])
+  for (const name of 'list_trips list_people get_settings show_player media_resources get_event list_events get_trip_thread list_commands list_alerts list_saved_reports read_device_log'.split(
+    ' ',
+  )) {
     expect(names).not.toContain(name);
+  }
   const denied = await session.call('send_command', {});
   expect(JSON.stringify(denied)).toContain('Tool send_command not found');
   const trip = (await session.call('list_trips', { unitId: 'outside-this-organisation' })) as {
@@ -51,7 +43,6 @@ it('offers guarded fleet reads, not writes or private or media tools', async () 
   };
   expect(trip).toMatchObject({ code: 'not_allowed' });
 });
-
 it('keeps driver-scoped reports out of provider reads, even for a person', async () => {
   const kept = { id: 'assistant-private-report' } as const;
   const query: ReportSpec = {
@@ -82,7 +73,6 @@ it('keeps driver-scoped reports out of provider reads, even for a person', async
   expect(JSON.stringify(ran)).toContain('Driver selection needs drivers.read.');
   expect(JSON.stringify(ran)).not.toContain('assistant-private-driver');
 });
-
 it('removes driver scopes and alert destinations after a live demotion', async () => {
   await db.insert(driver).values({ id: 'assistant-alert-driver', name: 'Private Alert Driver' });
   const saved = await saveAlert(
@@ -112,7 +102,6 @@ it('removes driver scopes and alert destinations after a live demotion', async (
   expect(asViewer).not.toContain('privacy-destination@example.com');
   expect(asViewer).not.toContain('assistant-alert-driver');
 });
-
 it('persists the person and removes authorization headers from audit arguments', async () => {
   const session = await start();
   const answer = (await session.call('list_units', {
@@ -124,7 +113,6 @@ it('persists the person and removes authorization headers from audit arguments',
   expect(row).toMatchObject({ actorId: 'assistant-person', actorKind: 'person' });
   expect(JSON.stringify(row)).not.toContain('sk-fixture-never-log');
 });
-
 it('refuses forged private reads and writes with the live role', async () => {
   const session = await start('owner');
   expect(session.tools.map((tool) => tool.name)).toContain('list_dashboards');
@@ -132,7 +120,6 @@ it('refuses forged private reads and writes with the live role', async () => {
   const before = (await db.select().from(audit)).filter(
     (row) => row.action === 'assistant.read',
   ).length;
-
   const secrets = (await session.call('get_settings', {})) as { code?: string };
   expect(secrets).toMatchObject({ code: 'not_allowed' });
   const forbidden = (await session.call('update_settings', { fleetName: 'Never write this' })) as {

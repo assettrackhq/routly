@@ -12,32 +12,32 @@ it('sends only after explicit confirmation and renders untrusted text as text', 
     tree = create(<AskPanel open onClose={() => {}} />);
   });
   const form = tree.root.findByType('form');
-  await act(async () => form.props.onSubmit({ preventDefault: () => {} }));
+  const send = () => act(async () => form.props.onSubmit({ preventDefault: () => {} }));
+  const question = (value: string) =>
+    act(async () => {
+      tree.root.findByType('textarea').props.onChange({ target: { value } });
+    });
+  await send();
   expect(post).not.toHaveBeenCalled();
-  await act(async () => {
-    tree.root
-      .findByType('textarea')
-      .props.onChange({ target: { value: 'Which units are moving?' } });
-  });
+  await question('Which units are moving?');
   const review = tree.root
     .findAllByType('button')
     .find((node) => node.findAll((child) => child.children.includes('Review and send')).length > 0);
   expect(review).toBeDefined();
   await act(async () => review?.props.onClick());
-  await act(async () => form.props.onSubmit({ preventDefault: () => {} }));
+  await send();
   expect(post).not.toHaveBeenCalled();
-  const consent = tree.root.findAllByType('input').find((node) => node.props.type === 'checkbox');
-  expect(consent).toBeDefined();
-  await act(async () => {
-    consent?.props.onChange({ currentTarget: { checked: true } });
-  });
-  await act(async () => {
-    tree.root.findByType('textarea').props.onChange({ target: { value: 'Changed question' } });
-  });
-  await act(async () => form.props.onSubmit({ preventDefault: () => {} }));
+  const consent = tree.root.findAllByType('input').find((node) => node.props.type === 'checkbox')!;
+  const confirm = () =>
+    act(async () => {
+      consent.props.onChange({ currentTarget: { checked: true } });
+    });
+  await confirm();
+  await question('Changed question');
+  await send();
   expect(post).not.toHaveBeenCalled();
-  await act(async () => consent?.props.onChange({ currentTarget: { checked: true } }));
-  await act(async () => form.props.onSubmit({ preventDefault: () => {} }));
+  await confirm();
+  await send();
   expect(post).toHaveBeenCalledWith('/ask-panel/ask', {
     question: 'Changed question',
     confirmed: true,

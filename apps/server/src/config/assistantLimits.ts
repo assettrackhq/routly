@@ -1,7 +1,6 @@
 import { assistantProtocol } from '@routly/contract/plain';
 import { num } from './env.js';
 import { SECOND_MS } from './time.js';
-
 export const assistantLimits = {
   assistant: {
     timeout: num('FS_ASSISTANT_TIMEOUT_SECONDS', 90) * SECOND_MS,

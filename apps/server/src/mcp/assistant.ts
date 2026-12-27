@@ -6,7 +6,6 @@ import { personNow } from '../domain/core/index.js';
 import { assistantAllowed, type Caller, type PersonCaller } from './caller.js';
 import { SERVED } from './handlers.js';
 import { createFleetMcpServer } from './server.js';
-
 export async function openAssistantReads(person: PersonCaller) {
   const current = async (): Promise<Caller> =>
     await withOrg(person.orgId, async () => {
@@ -29,11 +28,7 @@ export async function openAssistantReads(person: PersonCaller) {
   return {
     tools: listed.tools
       .filter((tool) => allowed.has(tool.name))
-      .map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        inputSchema: tool.inputSchema,
-      })),
+      .map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
     async call(name: string, args: Record<string, unknown>) {
       const result = await client.callTool({ name, arguments: args });
       return 'structuredContent' in result ? result.structuredContent : result.content;
