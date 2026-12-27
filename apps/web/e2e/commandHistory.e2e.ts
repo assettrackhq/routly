@@ -152,6 +152,52 @@ test("a command cannot be sent before its unit's queue has been read", async ({ 
   expect(runs).toEqual([]);
 });
 
+test('Enter in the question of an output switch waits for the queue too', async ({ page }) => {
+  const { unit, runs, send } = await stand(page);
+  await history(page, unit.id, []);
+  // The stand's units take no output command, so this one answers as a Teltonika.
+  await page.route(/\/v1\/vehicles(\/[^/?]+)?(\?.*)?$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    const as = (one: { id: string }) =>
+      one.id === unit.id ? { ...one, protocol: 'teltonika' } : one;
+    const json = body.vehicles ? { ...body, vehicles: body.vehicles.map(as) } : as(body);
+    await route.fulfill({ response, json });
+  });
+  await page.route('**/v1/commands/templates?*', async (route) => {
+    const saved = {
+      id: 'o',
+      name: 'Night mode',
+      profiles: [unit.model],
+      command: 'output.set',
+      properties: { index: 2, on: true },
+      protocol: 'teltonika',
+      revision: 1,
+    };
+    await route.fulfill({ json: { templates: [saved], total: 1, page: 1, pageSize: 50 } });
+  });
+  let held: Route | null = null;
+  await page.route(`**/v1/vehicles/${unit.id}/commands?page=1&pageSize=1`, (route) => {
+    held = route;
+  });
+  await page.goto(`/units/${unit.id}?tab=commands`);
+  await page.getByRole('button', { name: 'Send command' }).click();
+  await send('Night mode').click();
+  const check = page.getByRole('dialog');
+  const name = check.getByRole('textbox');
+  await name.fill(unit.name);
+  await expect.poll(() => held !== null).toBe(true);
+  await name.press('Enter');
+  await expect(check.getByRole('button', { name: go })).toBeDisabled();
+  expect(runs).toEqual([]);
+
+  await held!.fallback();
+  await expect(check.getByRole('button', { name: go })).toBeEnabled();
+  await name.press('Enter');
+  await expect.poll(() => runs.length).toBe(1);
+  await runs.pop()!.abort();
+});
+
 test('on a phone the tab row shows the Commands tab and gives the others by scroll and keyboard', async ({
   page,
 }) => {
