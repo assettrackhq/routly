@@ -269,8 +269,15 @@ const missing = (what: string, id: string) =>
 const contents = (uri: string, body: Answer | Record<string, unknown>) => {
   const answer = 'structuredContent' in body ? (body as Answer) : null;
   const data = answer ? answer.structuredContent : body;
+  /// A refused read keeps the challenge the guard put on its answer, so a client reading the
+  /// body is told to authenticate or widen its scope as well as one reading the header.
+  const carried = (answer?._meta ?? {}) as Record<string, unknown>;
+  const meta = {
+    ...carried,
+    ...(answer?.isError ? { [REFUSED_MARK]: answer.structuredContent?.code } : {}),
+  };
   return {
     contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
-    ...(answer?.isError ? { _meta: { [REFUSED_MARK]: answer.structuredContent?.code } } : {}),
+    ...(Object.keys(meta).length > 0 ? { _meta: meta } : {}),
   };
 };

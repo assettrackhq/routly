@@ -121,6 +121,7 @@ type Json = {
     tools?: { name: string; _meta?: { securitySchemes?: unknown } }[];
     isError?: boolean;
     structuredContent?: Record<string, unknown>;
+    contents?: { text?: string }[];
     _meta?: Record<string, unknown>;
   };
   error?: unknown;
@@ -183,16 +184,29 @@ it('lets a connected app read and refuses a read-only app writing with the scope
 it('answers a call with no credential with the sign-in challenge, in the header and the result', async () => {
   const res = await call(null, 'update_settings', { fleetName: 'OAuth Fleet' });
   expect(res.status).toBe(401);
+  /// RFC 6750 §3.1: nothing was presented, so the challenge carries no error code or description,
+  /// only the metadata document that says how to authenticate.
   const header = res.headers.get('www-authenticate') ?? '';
-  expect(header).toContain('Bearer');
-  expect(header).toContain('error="invalid_token"');
-  expect(header).toContain('scope="write"');
-  expect(header).toContain('error_description="this endpoint needs an API key or a connected app"');
-  expect(header).toContain(`resource_metadata="${METADATA}"`);
+  expect(header).toBe(`Bearer resource_metadata="${METADATA}"`);
   const refused = (await res.json()) as Json;
   expect(refused.result?.isError).toBe(true);
   expect(refused.result?.structuredContent).toMatchObject({ code: 'no_key' });
   expect(refused.result?._meta?.['mcp/www_authenticate']).toEqual([header]);
+});
+
+it('keeps the sign-in challenge on a resource read refused for want of a credential', async () => {
+  const res = await speak(null, {
+    jsonrpc: '2.0',
+    id: 4,
+    method: 'resources/read',
+    params: { uri: 'routly://unit/any' },
+  });
+  expect(res.status).toBe(401);
+  const header = res.headers.get('www-authenticate') ?? '';
+  expect(header).toBe(`Bearer resource_metadata="${METADATA}"`);
+  const refused = (await res.json()) as Json;
+  expect(refused.result?._meta?.['mcp/www_authenticate']).toEqual([header]);
+  expect(JSON.parse(refused.result?.contents?.[0]?.text ?? '{}')).toMatchObject({ code: 'no_key' });
 });
 
 it('lets an app the person allowed to change make a write', async () => {

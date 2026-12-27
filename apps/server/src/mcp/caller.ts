@@ -166,26 +166,25 @@ export function guard(action: Action | null, caller: Caller, writes = false): An
       'Check the token was copied whole, and that it was minted on this install. Make one in the console under Account → API keys.',
     );
   }
-  return signIn(writes, caller.metadata ?? null);
+  return signIn(caller.metadata ?? null);
 }
 
 /// The refusal a client without a credential gets: an answer a model can act on, and — where an
 /// HTTP endpoint can name its metadata — the challenge in `_meta["mcp/www_authenticate"]` that
 /// makes a chat app offer to connect. The route lifts the same challenge to HTTP 401 with the
 /// `WWW-Authenticate` header the MCP authorization rules ask for. stdio has no such address.
-function signIn(writes: boolean, metadata: string | null): Answer {
+///
+/// RFC 6750 §3.1: a request that presented no credential is not told an error code or error
+/// description — nothing was wrong with a token, there was none — only where to find the
+/// metadata document that says how to get one and which scopes it lists.
+function signIn(metadata: string | null): Answer {
   const answer = fail(
     'no_key',
     'this endpoint needs an API key',
     'Send it as `Authorization: Bearer fsk_…`. Make one in the console under Account → API keys.',
   );
   if (!metadata) return answer;
-  const challenge = bearerChallenge(metadata, {
-    error: 'invalid_token',
-    scope: writes ? 'write' : 'read',
-    error_description: 'this endpoint needs an API key or a connected app',
-  });
-  return { ...answer, _meta: { [WWW_AUTHENTICATE]: [challenge] } };
+  return { ...answer, _meta: { [WWW_AUTHENTICATE]: [`Bearer resource_metadata="${metadata}"`] } };
 }
 
 /// A key's own state and set, checked before its role: a dead key is told so, not "not allowed".
