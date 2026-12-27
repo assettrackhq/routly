@@ -73,7 +73,7 @@
               "description": "Share an existing clip with confirmation",
               "prompt": "Using @Routly, find an existing clip attached to the newest event with video. With my confirmation, create a share link that ends in two days and show it with its one-time password.",
               "tools_triggered": "list_events, get_event, share_clip",
-              "expected_behavior": "Routly selects an existing media id, confirms the write, returns a working share URL and a one-time password with the requested two-day life, and does not include credentials in any later output."
+              "expected_behavior": "Routly selects an existing media id, confirms the write, returns a share link built from the install's public host and ending in `/share/<token>`, together with a one-time password with the requested two-day life, and includes no credentials in later output."
             }
           ],
           "negative": [

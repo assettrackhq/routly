@@ -94,6 +94,14 @@ describe('OpenAI review cases', () => {
     expect(MCP_TOOLS.find((tool) => tool.name === 'update_unit')).toMatchObject({ writes: true });
     expect(manifest.extensions['com.openai'].publication.release_notes).toBeTypeOf('string');
   });
+
+  it('describes the compose share destination without promising an absolute URL', () => {
+    const sharing = review.test_cases.positive.find((row: { tools_triggered: string }) =>
+      row.tools_triggered.split(', ').includes('share_clip'),
+    );
+    expect(sharing.expected_behavior).toContain('public host and ending in `/share/<token>`');
+    expect(sharing.expected_behavior).not.toContain('working share URL');
+  });
 });
 
 it('pairs the MCP placeholder with real OAuth paths on the same API origin', () => {
@@ -112,6 +120,11 @@ it('pairs the MCP placeholder with real OAuth paths on the same API origin', () 
 it('names the OAuth settings and refusal codes the server actually uses', () => {
   expect(guide).toContain('FS_PUBLIC_URL');
   expect(guide).toContain('FS_PUBLIC_HOST');
+  expect(guide).toContain('bare hostname or IP address that cameras dial');
+  expect(guide).toContain('gateway gives the same value to cameras');
+  expect(guide).toContain('Never set it to an `https://`');
+  expect(guide).not.toContain('`FS_PUBLIC_HOST` to the public HTTPS origin');
+  expect(guide).toContain("installation's `FS_PUBLIC_URL` and all four");
   expect(guide).not.toContain('FS_OAUTH_SIGNING_KEY');
   expect(guide).toContain('Account → Connected apps');
   expect(guide).toContain('12584461-developing-mode-and-mcp-apps-in-chatgpt');

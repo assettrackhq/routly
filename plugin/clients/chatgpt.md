@@ -20,9 +20,11 @@ does not have.
   a published ChatGPT plugin from the directory instead; Routly's directory listing is
   a separate submission step. A personal plan can also use [Codex](codex.md) with an API key.
 - Your install sets `FS_PUBLIC_URL` to its public HTTPS API origin, such as
-  `https://fleet.example.com`, not an internal address or a console-only website. It also sets
-  `FS_PUBLIC_HOST` to the public HTTPS origin used for shared-clip links, so the review case
-  returns a usable URL rather than a bare `/share/...` path.
+  `https://fleet.example.com`, not an internal address or a console-only website.
+- `FS_PUBLIC_HOST` is the bare hostname or IP address that cameras dial, normally
+  `fleet.example.com`. `share_clip` also uses this value verbatim as the base of its link,
+  producing `fleet.example.com/share/<token>` for that example. Never set it to an `https://`
+  origin: the gateway gives the same value to cameras as their attachment, media and FTP target.
 
 ## Add a custom connection
 
@@ -107,7 +109,7 @@ Check all four URLs.
 
 The public `demo.routly.app` address is the console, not this API endpoint. No public
 deployment is confirmed as a complete OAuth target by this package. The maintainer
-must set `FS_PUBLIC_URL` and `FS_PUBLIC_HOST` on the chosen installation and verify all four
+must verify the chosen installation's `FS_PUBLIC_URL` and all four
 MCP/OAuth URLs, including its `/.well-known/oauth-authorization-server` and
 `/.well-known/oauth-protected-resource/v1/mcp` documents, against the deployed
 release. The console website and deployed API may use separate origins.
