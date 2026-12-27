@@ -14,12 +14,10 @@ import {
 } from '../access/oauthToken.js';
 import { limits } from '../config/limits.js';
 import { SECOND_MS } from '../config/time.js';
-import { publicOrigin } from '../infra/publicOrigin.js';
 import type { Vars } from './kit.js';
 
 export const oauthToken = new Hono<Vars>();
 
-const NO_ORIGIN = 'this install cannot name its public address: set FS_PUBLIC_URL';
 const SCOPES: readonly string[] = OAUTH_SCOPES;
 
 /// A token response is a bearer credential; RFC 6749 §5.1 asks for both headers, and no cache may
@@ -83,11 +81,12 @@ oauthToken.post('/token', async (c) => {
   if (asked.some((one) => !SCOPES.includes(one))) {
     return refuse(c, 'invalid_scope', `scopes must be ${OAUTH_SCOPES.join(', ')}`);
   }
-  const origin = publicOrigin(c.req.raw.headers, c.req.url);
-  if (!origin) return refuse(c, 'invalid_request', NO_ORIGIN);
-  /// RFC 8707: the resource is bound at authorization and checked again on exchange. Left out, it
-  /// is this install's one MCP endpoint, which is what the authorization request had to name.
-  const resource = form.resource || `${origin}/v1/mcp`;
+  /// RFC 8707: the app names the resource on every exchange, exactly as the authorization request
+  /// did, and the grant's own copy is what it is compared with. There is no default to fall back
+  /// on: an exchange that names no resource is a malformed request, refused before the code or
+  /// the refresh token is read.
+  const resource = form.resource ?? '';
+  if (resource === '') return refuse(c, 'invalid_request', 'resource is required');
 
   if (grantType === 'authorization_code') {
     const code = form.code ?? '';

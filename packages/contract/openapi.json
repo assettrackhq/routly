@@ -25175,15 +25175,15 @@
             "type": "string"
           },
           "resource": {
-            "description": "The resource the grant is for; this install’s `/v1/mcp` when left out.",
-            "type": "string"
+            "type": "string",
+            "description": "The resource the grant is for: this install’s `/v1/mcp`, exactly as the authorization request named it."
           },
           "scope": {
             "description": "Space-separated; never widens what the person approved at consent.",
             "type": "string"
           }
         },
-        "required": ["grant_type", "client_id"],
+        "required": ["grant_type", "client_id", "resource"],
         "additionalProperties": false
       },
       "OAuthTokens": {

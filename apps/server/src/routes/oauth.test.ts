@@ -581,16 +581,28 @@ it('exchanges a code for a token pair, rotates the refresh token, and ends the g
   expect(await after.json()).toMatchObject({ error: 'invalid_grant' });
 });
 
-it('echoes a read-and-change grant at the token endpoint, and accepts the resource left out', async () => {
+it('echoes a read-and-change grant and requires the resource on refresh, without spending the token', async () => {
   const me = await signedIn();
   const code = await connectedCode(me, { scope: 'write offline_access', access: 'write' });
-  const res = await exchange(code, { resource: undefined });
+  const res = await exchange(code);
   expect(res.status).toBe(200);
   const pair = (await res.json()) as TokenPair;
   expect(pair.scope).toBe('write offline_access');
   expect(await resolveOAuthAccess(pair.access_token)).toMatchObject({
     resolved: { grant: { access: 'write', resource: RESOURCE } },
   });
+
+  /// RFC 8707: the resource is required on every exchange, the refresh included; left out it is a
+  /// malformed request, refused before the token is read, so the token is still good afterwards.
+  const left = await refreshWith(pair.refresh_token, { resource: undefined });
+  expect(left.status).toBe(400);
+  expect(await left.json()).toMatchObject({
+    error: 'invalid_request',
+    error_description: expect.any(String),
+  });
+  const rotated = await refreshWith(pair.refresh_token);
+  expect(rotated.status).toBe(200);
+  expect(((await rotated.json()) as TokenPair).refresh_token).not.toBe(pair.refresh_token);
 });
 
 it('refuses a code exchange with the wrong client, redirect, verifier or resource without spending it', async () => {
@@ -647,6 +659,7 @@ it('asks for one grant only, a form body, and every field it needs', async () =>
     ['no code', { code: undefined }, 'invalid_request'],
     ['no redirect_uri', { redirect_uri: undefined }, 'invalid_request'],
     ['no verifier', { code_verifier: undefined }, 'invalid_request'],
+    ['no resource', { resource: undefined }, 'invalid_request'],
     ['unknown scope', { scope: 'admin' }, 'invalid_scope'],
     ['implicit grant', { grant_type: 'implicit' }, 'unsupported_grant_type'],
     ['password grant', { grant_type: 'password' }, 'unsupported_grant_type'],

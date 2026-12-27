@@ -153,8 +153,9 @@ export const oauthTokenRequest = z
       .describe('refresh_token: a refresh token from an earlier exchange, rotated on use.'),
     resource: z
       .string()
-      .optional()
-      .describe('The resource the grant is for; this install’s `/v1/mcp` when left out.'),
+      .describe(
+        'The resource the grant is for: this install’s `/v1/mcp`, exactly as the authorization request named it.',
+      ),
     scope: z
       .string()
       .optional()
