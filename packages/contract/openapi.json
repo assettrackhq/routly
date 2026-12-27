@@ -43,6 +43,27 @@
         }
       }
     },
+    "/.well-known/openai-apps-challenge": {
+      "get": {
+        "summary": "OpenAI's domain verification token. Public, empty by default, never cached.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "the configured OpenAI verification token as text/plain; 404 while there is none"
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/.well-known/oauth-protected-resource": {
       "get": {
         "summary": "What a client finds before it has a key.",
@@ -29216,6 +29237,12 @@
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
           },
+          "openAiChallenge": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^[\\x21-\\x7e]*$",
+            "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
+          },
           "camera": {
             "$ref": "#/components/schemas/CameraPorts"
           },
@@ -29246,6 +29273,7 @@
           "timezoneSet",
           "retentionDays",
           "sharing",
+          "openAiChallenge",
           "camera",
           "mail",
           "eventTypes",
@@ -29274,6 +29302,12 @@
           },
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
+          },
+          "openAiChallenge": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^[\\x21-\\x7e]*$",
+            "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
           }
         },
         "additionalProperties": false
@@ -29943,6 +29977,12 @@
           },
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
+          },
+          "openAiChallenge": {
+            "type": "string",
+            "maxLength": 512,
+            "pattern": "^[\\x21-\\x7e]*$",
+            "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
           }
         },
         "required": [
@@ -29951,7 +29991,8 @@
           "timezone",
           "timezoneSet",
           "retentionDays",
-          "sharing"
+          "sharing",
+          "openAiChallenge"
         ],
         "additionalProperties": false
       },
