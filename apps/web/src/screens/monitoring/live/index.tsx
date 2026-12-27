@@ -263,6 +263,7 @@ export function LiveView({
               menu={menu?.(fleet?.filter(canList) ?? [])}
               groups={groups}
               skipEmpty
+              me={me}
             />
           )}
         </DockPane>

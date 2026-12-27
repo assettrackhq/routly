@@ -79,7 +79,9 @@ export function SavedCommand({
     // An output can stop a vehicle, saved or not: it asks for the unit's name, as its page does.
     return (
       <OutputDialog
-        unit={unit}
+        name={unit.name}
+        connected={unit.connected}
+        movingSpeed={unit.position.speed ?? 0}
         {...(template.properties as { index: number; on: boolean })}
         {...ask}
       >

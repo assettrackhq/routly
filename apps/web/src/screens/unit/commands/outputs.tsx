@@ -1,7 +1,6 @@
-// Switching an output can stop a vehicle, so the dialog makes the person type the unit's name and
+// Switching an output can stop a vehicle, so the dialog makes the person type the target's name and
 // says out loud when the vehicle is moving or will get the order later.
 import { type ReactNode, useState } from 'react';
-import type { Unit } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Row } from '@/components/ui/field/row';
 import { Input } from '@/components/ui/field/text';
@@ -10,11 +9,15 @@ import { Problem, Warning } from '@/components/ui/notice';
 import { speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
-/** Asks for the unit's name before an output switches. */
+/** Asks for the target's name before an output switches; a group uses the same rule as one unit. */
 export function OutputDialog({
-  unit,
+  name,
+  title,
+  connected = true,
+  movingSpeed = 0,
   index,
   on,
+  verb,
   busy,
   ready,
   error,
@@ -22,9 +25,17 @@ export function OutputDialog({
   onClose,
   children,
 }: {
-  unit: Unit;
+  name: string;
+  /** A group's question also names its template and the word group; one unit uses the default. */
+  title?: string;
+  /** False for an offline unit, which gets the order when it connects. Omitted for a group. */
+  connected?: boolean;
+  /** The unit's current speed; a moving vehicle gets a warning. Omitted for a group. */
+  movingSpeed?: number;
   index: number;
   on: boolean;
+  /** What the button says; omitted for one unit, where staying connected picks Send or Queue. */
+  verb?: string;
   busy: boolean;
   /** False until what the question has to say is known. */
   ready: boolean;
@@ -35,15 +46,15 @@ export function OutputDialog({
   children?: ReactNode;
 }) {
   const [typed, setTyped] = useState('');
-  const named = typed.trim() === unit.name.trim();
-  const moving = (unit.position.speed ?? 0) > 0;
-  const say = { index: String(index), name: unit.name };
+  const named = typed.trim() === name.trim();
+  const moving = movingSpeed > 0;
+  const say = { index: String(index), name };
 
   return (
     <Modal
       open
       onClose={onClose}
-      title={on ? m.commands_dialog_output_on(say) : m.commands_dialog_output_off(say)}
+      title={title ?? (on ? m.commands_dialog_output_on(say) : m.commands_dialog_output_off(say))}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} data-autofocus>
@@ -52,24 +63,22 @@ export function OutputDialog({
           <Button variant="danger" disabled={!named || busy || !ready} onClick={onSend}>
             {busy
               ? m.common_badge_working()
-              : unit.connected
-                ? m.commands_button_send()
-                : m.commands_button_queue()}
+              : (verb ?? (connected ? m.commands_button_send() : m.commands_button_queue()))}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-3">
         <p className="text-body text-muted-foreground">{m.commands_dialog_output_body()}</p>
-        {moving || !unit.connected ? (
+        {moving || !connected ? (
           <Warning>
             {moving
-              ? m.commands_dialog_moving({ name: unit.name, speed: speed(unit.position.speed) })
-              : m.commands_dialog_offline({ name: unit.name })}
+              ? m.commands_dialog_moving({ name, speed: speed(movingSpeed) })
+              : m.commands_dialog_offline({ name })}
           </Warning>
         ) : null}
         {children}
-        <Row label={m.commands_field_type_name({ name: unit.name })}>
+        <Row label={m.commands_field_type_name({ name })}>
           <Input
             value={typed}
             onChange={(e) => setTyped(e.target.value)}

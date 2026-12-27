@@ -69,6 +69,7 @@
   ],
   "monitoring_text_co2_kg": "{value} kg",
   "monitoring_text_default_layout": "Layout",
+  "monitoring_text_group_template_count": "{count} of {total}",
   "monitoring_text_hotspot_events": [
     {
       "declarations": [
@@ -109,6 +110,7 @@
   "monitoring_tip_co2": "CO₂, estimated",
   "monitoring_tip_driving": "Driving",
   "monitoring_tip_find_unit": "Find a unit",
+  "monitoring_tip_group_commands": "Send a command to the whole group {group}",
   "monitoring_tip_idling": "Idling",
   "monitoring_tip_kept": "{what} · {camera} · {time}",
   "monitoring_tip_open_in_live": "Open in Live",
@@ -133,5 +135,7 @@
   "monitoring_title_badges": "Badges in the list",
   "monitoring_title_hotspots": "Event hotspots",
   "monitoring_title_module": "Module",
-  "monitoring_title_trips_today": "Trips today"
+  "monitoring_title_trips_today": "Trips today",
+  "monitoring_empty_group_commands": "No saved command fits this group.",
+  "monitoring_text_group_commands_loading": "Loading saved commands…"
 }

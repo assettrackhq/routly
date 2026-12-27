@@ -2,10 +2,11 @@
 // a screenful at a time: every line keeps its place in a list of the full height, and only those
 // near the view are there.
 import { type RefObject, useCallback, useMemo, useRef } from 'react';
-import type { Sensor, Unit, UnitGroup } from '@/api';
+import type { Me, Sensor, Unit, UnitGroup } from '@/api';
 import { ago } from '@/format';
 import { commaList, usePersisted } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
+import type { GroupCommandPick } from './GroupCommand';
 import { placesIn, useNear } from './near';
 import { SectionHead } from './SectionHead';
 import { sectionsOf } from './sections';
@@ -26,6 +27,8 @@ export function UnitSections({
   onPick,
   lines,
   scroller,
+  me,
+  onCommand,
 }: {
   units: Unit[];
   groups?: UnitGroup[];
@@ -38,6 +41,9 @@ export function UnitSections({
   lines?: Lines;
   /** What the list scrolls in. */
   scroller: RefObject<HTMLElement | null>;
+  /** The signed-in person, for the group command button. */
+  me?: Me | null;
+  onCommand?: (pick: GroupCommandPick) => void;
 }) {
   const [folded, setFolded] = usePersisted('fs.list.folded', '', commaList);
   const list = useRef<HTMLDivElement>(null);
@@ -67,6 +73,7 @@ export function UnitSections({
             key={unit.id}
             aria-setsize={of.length}
             aria-posinset={i + 1}
+            data-line
             className="absolute inset-x-0"
             style={{ top: i * near.line }}
           >
@@ -97,7 +104,14 @@ export function UnitSections({
             top = first + (open ? section.units.length * near.line : 0);
             return (
               <div key={section.id}>
-                <SectionHead section={section} open={open} disabled={finding} onToggle={toggle} />
+                <SectionHead
+                  section={section}
+                  open={open}
+                  disabled={finding}
+                  me={me}
+                  onCommand={onCommand}
+                  onToggle={toggle}
+                />
                 {open ? linesOf(section.units, first, section.name) : null}
               </div>
             );
