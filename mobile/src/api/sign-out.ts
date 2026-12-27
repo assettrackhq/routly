@@ -234,13 +234,10 @@ export const closeSession = async (
   owner?: string,
 ): Promise<void> => {
   const record = cookie ? { base: at, cookie, owner } : null;
-  // A delayed HLS stop still needs this cookie; the local sign-out transition has already happened.
-  await stopLiveFor(at, cookie);
   // The independently cookied revocation starts before competing work is cancelled.
   const revocation = record && revoke(record.base, record.cookie);
-  cancelRequests();
+  // Termination during a later live drain still finds the recorded sign-out and no stored cookie.
   const closed = commitStore(async () => {
-    // The record precedes the removal: a stop between the two still finds the sign-out.
     if (record) {
       await readPending()
         .then((owed) => writePending([...owed.filter((one) => !matches(one, record)), record]))
@@ -248,7 +245,11 @@ export const closeSession = async (
     }
     await forget();
   });
+  // The provider keeps a replacement sign-in out until this old-session cancellation has completed.
+  await closed;
+  cancelRequests();
+  // A delayed HLS stop still uses its captured cookie; it must precede this session's revocation.
+  await stopLiveFor(at, cookie);
   // Queued behind the record, so even an immediate answer finds it to retire.
   if (record && revocation) void settle(record, revocation);
-  await closed;
 };

@@ -1,9 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@/config/limits';
 import { holdLive } from '../media/liveStop';
 import { call, holdCookie } from './client';
 import { closeSession, type Session, SessionProvider, useSession } from './session';
+import { savedCookie } from './sign-out';
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }));
 const store = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), remove: vi.fn() }));
@@ -14,7 +16,7 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: store.remove,
 }));
 vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: vi.fn() },
+  AppState: { currentState: 'active', addEventListener: vi.fn(() => ({ remove: vi.fn() })) },
 }));
 const cookieMirror = vi.hoisted(() => vi.fn());
 vi.mock('./client', async (importOriginal) => {
@@ -56,6 +58,7 @@ const signedIn = (person: string, cookie: string) =>
 // Let the queued operation finish its network/body microtasks before releasing an older write.
 const settledTurn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 let held: Session | null = null;
+let mounted: ReactTestRenderer | null = null;
 const Capture = () => {
   held = useSession();
   return null;
@@ -80,6 +83,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   fetched.mockReset();
+  vi.useRealTimers();
+  if (mounted) act(() => mounted?.unmount());
+  mounted = null;
   holdCookie(null);
 });
 
@@ -149,9 +155,11 @@ describe('native session transport', () => {
     vi.useRealTimers();
   });
 
-  it('waits for the delayed live stop before revoking its cookie', async () => {
+  it('records and removes the credential before a delayed live stop', async () => {
     vi.useFakeTimers();
-    memoryStore();
+    const disk = memoryStore();
+    disk.set('routly.install', BASE);
+    disk.set('routly.cookie', 'session-secret');
     let finishStop!: () => void;
     const stopped = new Promise<void>((resolve) => {
       finishStop = resolve;
@@ -171,16 +179,22 @@ describe('native session transport', () => {
         independent: true,
       }).then(() => undefined),
     );
-    const forget = vi.fn().mockResolvedValue(undefined);
+    const forget = vi.fn().mockImplementation(async () => {
+      // The durable pending record must reject the old stored credential before its removal awaits.
+      await expect(savedCookie()).resolves.toBeNull();
+      await store.remove('routly.cookie');
+    });
     const closing = closeSession(BASE, 'session-secret', forget);
     void release();
     await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
-    expect(requests).toEqual(['/v1/live/unit-1']);
-    expect(forget).not.toHaveBeenCalled();
+    expect(requests).toEqual(['/v1/auth/sign-out', '/v1/live/unit-1']);
+    await vi.waitFor(() => expect(disk.has('routly.signout')).toBe(true));
+    expect(forget).toHaveBeenCalledOnce();
+    expect(disk.has('routly.cookie')).toBe(false);
     finishStop();
     await closing;
-    expect(requests).toEqual(['/v1/live/unit-1', '/v1/auth/sign-out']);
-    expect(fetched.mock.calls[1]?.[1]?.headers).toMatchObject({
+    expect(requests).toEqual(['/v1/auth/sign-out', '/v1/live/unit-1']);
+    expect(fetched.mock.calls[0]?.[1]?.headers).toMatchObject({
       Cookie: 'fs_session=session-secret',
     });
     expect(forget).toHaveBeenCalledOnce();
@@ -425,7 +439,7 @@ describe('native session transport', () => {
     expect(cookieMirror).toHaveBeenLastCalledWith(null);
   });
 
-  it('keeps a newer persisted pair when an older deletion was already pending', async () => {
+  it('blocks a new session while the older local deletion is in flight', async () => {
     const disk = memoryStore();
     disk.set('routly.install', BASE);
     disk.set('routly.cookie', 'old-secret');
@@ -442,14 +456,70 @@ describe('native session transport', () => {
     await deletion.promise;
     expect(cookieMirror).toHaveBeenLastCalledWith(null);
 
-    const newer = held.signIn(NEXT, 'new@example.com', 'secret', '654321');
+    await expect(held.signIn(NEXT, 'new@example.com', 'secret', '654321')).rejects.toThrow(
+      'Wait for sign-out to finish before signing in.',
+    );
     await settledTurn();
     removing.resolve();
     await expect(exited).resolves.toBeUndefined();
+    const newer = held.signIn(NEXT, 'new@example.com', 'secret', '654321');
     await expect(newer).resolves.toBe('in');
     expect(disk.get('routly.install')).toBe(NEXT);
     expect(disk.get('routly.cookie')).toBe('new-secret');
     expect(cookieMirror).toHaveBeenLastCalledWith('fs_session=new-secret');
+  });
+
+  it('blocks a replacement sign-in until the old live stop and cancellation finish', async () => {
+    vi.useFakeTimers();
+    const disk = memoryStore();
+    let finishStop!: () => void;
+    const stopped = new Promise<void>((resolve) => {
+      finishStop = resolve;
+    });
+    fetched.mockImplementation(async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/v1/auth/sign-in') {
+        return String(url).startsWith(NEXT)
+          ? Response.json({ twoFactor: true })
+          : signedIn('person', 'session-secret');
+      }
+      if (path === '/v1/live/unit-1') await stopped;
+      return Response.json({ error: 'offline' }, { status: 503 });
+    });
+    act(() => {
+      mounted = create(
+        <SessionProvider>
+          <Capture />
+        </SessionProvider>,
+      );
+    });
+    await act(async () => {
+      await held?.signIn(BASE, 'person@example.com', 'secret');
+    });
+    const release = holdLive(BASE, 'fs_session=session-secret', 'unit-1', 1, () =>
+      call(BASE, 'post', '/v1/live/{vehicleId}', {
+        params: { vehicleId: 'unit-1' },
+        body: { channel: 1, stop: true },
+        cookie: 'fs_session=session-secret',
+        independent: true,
+      }).then(() => undefined),
+    );
+    const exited = held!.signOut();
+    void release();
+    await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
+    await vi.waitFor(() => expect(disk.has('routly.signout')).toBe(true));
+    expect(fetched).toHaveBeenCalledTimes(3);
+    await expect(held!.signIn(NEXT, 'new@example.com', 'secret')).rejects.toThrow(
+      'Wait for sign-out to finish before signing in.',
+    );
+    expect(fetched).toHaveBeenCalledTimes(3);
+    expect(disk.has('routly.cookie')).toBe(false);
+    expect(disk.get('routly.install')).toBe(BASE);
+
+    finishStop();
+    await vi.advanceTimersByTimeAsync(LIMITS.stopGraceMs);
+    await expect(exited).resolves.toBeUndefined();
+    await expect(held!.signIn(NEXT, 'new@example.com', 'secret')).resolves.toBe('code');
   });
 
   it('sends sign-out once and securely keeps a failed revocation pending', async () => {

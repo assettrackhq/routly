@@ -19,7 +19,6 @@ import type { AccountDeletion, Me, Measurement } from './schema';
 import {
   abandonSignOut,
   COOKIE,
-  closeSession,
   commitStore,
   cookieHeader,
   recoverDeletion,
@@ -27,6 +26,7 @@ import {
   savedCookie,
   useStalledSignOut,
 } from './sign-out';
+import { useSignOut } from './useSignOut';
 
 const PLAIN: Measurement = { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' };
 
@@ -83,6 +83,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const signOutStalled = useStalledSignOut();
   // A refresh carries the session and amendment it started under; any change drops its answer.
   const sequence = useRef(0);
+  const signingOut = useRef(false);
   const epoch = useRef(0);
   const amended = useRef(0);
   const bootEpoch = useRef(0);
@@ -183,6 +184,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(
     async (url: string, email: string, password: string, code?: string) => {
+      if (signingOut.current) throw new Error('Wait for sign-out to finish before signing in.');
       const at = addressOf(url);
       const loginSequence = ++sequence.current;
       cancelRequests();
@@ -245,13 +247,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     },
     [deletion, keep],
   );
-  const signOut = useCallback(async () => {
-    // Never abandon accepted deletion; a later sign-out retries incomplete local cleanup.
-    if (deletion.inFlight()) await deletion.settle();
-    if (deletion.claimed()) return retryDeletion();
-    invalidate();
-    await closeSession(base, cookie, () => Store.deleteItemAsync(COOKIE).catch(() => {}), me?.id);
-  }, [base, cookie, deletion, invalidate, me?.id, retryDeletion]);
+  const signOut = useSignOut(signingOut, base, cookie, me?.id, deletion, invalidate, retryDeletion);
 
   const amend = useCallback((change: Partial<Me>) => {
     amended.current += 1;
