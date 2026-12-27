@@ -5,14 +5,13 @@ import { and, eq, lt, notInArray, sql } from 'drizzle-orm';
 import type { Action } from '../../access/rbac.js';
 import { serially } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
-import { DAY_MS } from '../../config/time.js';
-import { db, rowsOf } from '../../db/client.js';
-import { acrossOrgs, currentOrg } from '../../db/org.js';
+import { db } from '../../db/client.js';
+import { acrossOrgs } from '../../db/org.js';
 import { trash } from '../../db/schema.js';
-import { newId } from '../../infra/id.js';
 import { failed, log } from '../../infra/log.js';
 import { lockLiveOrganization } from '../settings/index.js';
 import { withItemLock } from './itemLock.js';
+import { mine, tableOf } from './tables.js';
 
 export type TrashRows = Record<string, Record<string, unknown>[]>;
 
@@ -49,16 +48,6 @@ export interface TrashItem {
   deletedAt: Date;
   purgeAfter: Date;
 }
-
-/// A table by its name, `schema.table` or a table of public. The schema is always written: the type
-/// cast of a restore would read `interval` as Postgres's own type, not the table.
-const tableOf = (name: string) => {
-  const [schema, table] = name.includes('.') ? name.split('.', 2) : ['public', name];
-  return sql`${sql.identifier(schema as string)}.${sql.identifier(table as string)}`;
-};
-
-/// The row is the organisation's, for a table aliased `t` that may or may not carry `org_id`.
-const mine = (org: string) => sql`coalesce(to_jsonb(t)->>'org_id', ${org}) = ${org}`;
 
 const kinds = new Map<string, TrashKind>();
 
@@ -97,65 +86,6 @@ function conflictOf(error: unknown): string | null {
       return typeof e.constraint === 'string' ? e.constraint : String(e.code);
   }
   return null;
-}
-
-export async function putInTrash(
-  kind: string,
-  id: string,
-  by: { id: string | null; name: string },
-  check?: (row: Record<string, unknown>) => void,
-): Promise<TrashItem | null> {
-  const spec = kinds.get(kind);
-  if (!spec) throw new Error(`unknown trash kind ${kind}`);
-  return await db.transaction(async (tx) => {
-    const org = currentOrg();
-    // An id is unique within its organisation only, and a call across organisations sees them all.
-    const [root] = await rowsOf<{ row: Record<string, unknown> }>(
-      sql`select to_jsonb(t) as row from ${tableOf(spec.table)} t
-        where t.id = ${id} and ${mine(org)} for update`,
-    );
-    if (!root) return null;
-    // Optimistic checks run against this locked row, never a caller's earlier unlocked read.
-    check?.(root.row);
-    const rows: TrashRows = { [spec.table]: [root.row] };
-    for (const child of spec.children ?? []) {
-      const found = await rowsOf<{ row: Record<string, unknown> }>(
-        sql`select to_jsonb(t) as row from ${tableOf(child.table)} t where ${sql.identifier(child.column)} = ${id} and ${mine(org)}`,
-      );
-      rows[child.table] = found.map((entry) => entry.row);
-    }
-    for (const link of spec.links ?? []) {
-      const found = await rowsOf<{ id: string }>(
-        sql`select id from ${tableOf(link.table)} t where ${sql.identifier(link.column)} = ${id} and ${mine(org)}`,
-      );
-      if (found.length > 0)
-        rows[`link:${link.table}.${link.column}`] = found.map((entry) => ({ id: entry.id }));
-    }
-    const now = new Date();
-    const purgeAfter = new Date(now.getTime() + limits.trash.days * DAY_MS);
-    const [inserted] = await tx
-      .insert(trash)
-      .values({
-        id: newId(),
-        kind,
-        recordId: id,
-        orgId: org,
-        label: spec.label(root.row),
-        rows,
-        deletedBy: by.id,
-        deletedByName: by.name,
-        deletedAt: now,
-        purgeAfter,
-      })
-      .returning();
-    for (const child of [...(spec.children ?? [])].reverse()) {
-      await tx.execute(
-        sql`delete from ${tableOf(child.table)} t where ${sql.identifier(child.column)} = ${id} and ${mine(org)}`,
-      );
-    }
-    await tx.execute(sql`delete from ${tableOf(spec.table)} t where t.id = ${id} and ${mine(org)}`);
-    return inserted ? toItem(inserted) : null;
-  });
 }
 
 /** Null when there is no such item left, or its organization is deleted. */

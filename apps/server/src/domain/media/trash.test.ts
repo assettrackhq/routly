@@ -2,7 +2,8 @@
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, expect, it } from 'vitest';
+import { PglitePreparedQuery } from 'drizzle-orm/pglite';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 const store = mkdtempSync(join(tmpdir(), 'routly-'));
 const ports = await import('../../ports/index.js');
@@ -10,6 +11,7 @@ const { diskMedia } = await import('../../ports/disk.js');
 ports.install({ ...ports.deps(), media: diskMedia(store) });
 
 const { eq } = await import('drizzle-orm');
+const { limits } = await import('../../config/limits.js');
 const { db } = await import('../../db/client.js');
 const { media, recording, shareLink, trash, vehicle } = await import('../../db/schema.js');
 const { discardRecording, dropMedia } = await import('./index.js');
@@ -91,6 +93,49 @@ it('puts a clip and its share link in the trash, keeps the file, restores them a
   const dropped = (await trashPage()).items[0]!;
   expect(await dropFromTrash(dropped.id)).toBe(true);
   expect(existsSync(join(store, 'm1.mp4'))).toBe(false);
+});
+
+it.skipIf(!ports.deps().database.singleConnection)(
+  'moves eight cameras in the same number of statements as one',
+  async () => {
+    await putFile('single');
+    for (let channel = 1; channel <= 8; channel++) {
+      await putFile(`cam-${channel}`, { storyKey: 'eight', channel });
+    }
+    const execute = vi.spyOn(PglitePreparedQuery.prototype, 'execute');
+    const ingest = limits.ingest as { rowsPerInsert: number };
+    const previous = ingest.rowsPerInsert;
+    try {
+      ingest.rowsPerInsert = 8;
+      await dropMedia('single', by);
+      const single = execute.mock.calls.length;
+      expect(single).toBeGreaterThan(0);
+      execute.mockClear();
+      expect(await dropMedia('cam-1', by)).toHaveLength(8);
+      expect(execute).toHaveBeenCalledTimes(single);
+    } finally {
+      ingest.rowsPerInsert = previous;
+      execute.mockRestore();
+    }
+  },
+);
+
+it('restores a single camera and only its own share links from a deleted story', async () => {
+  for (const channel of [1, 2, 3]) {
+    await putFile(`part${channel}`, { storyKey: 'story', channel });
+    if (channel !== 3) await link(`link${channel}`, `part${channel}`);
+  }
+  await link('second', 'part2');
+  expect(await dropMedia('part1', by)).toHaveLength(3);
+  expect(await db.select().from(shareLink)).toHaveLength(0);
+  const items = (await trashPage()).items;
+  expect(items).toHaveLength(3);
+  await restoreFromTrash(items.find((item) => item.recordId === 'part2')!.id);
+  expect(await db.select({ id: media.id }).from(media)).toEqual([{ id: 'part2' }]);
+  expect((await db.select().from(shareLink)).map((row) => row.id).sort()).toEqual([
+    'link2',
+    'second',
+  ]);
 });
 
 it('puts the clips of a discarded recording in the trash and keeps the recording', async () => {
