@@ -44,6 +44,24 @@ it('takes a key split by invisible characters out too', () => {
   expect(answer.structuredContent).toEqual({ token: 'fsoa_…' });
 });
 
+it('takes a credential split inside its prefix or around its underscore out too', () => {
+  /// An invisible character between the prefix letters or before the underscore is still a
+  /// credential once the invisible is dropped, so the match allows it anywhere and prints the
+  /// plain prefix back.
+  expect(redact('use fs\u200bk_abcdefghi now')).toBe('use fsk_… now');
+  expect(redact('use fsk\u200b_abcdefghi now')).toBe('use fsk_… now');
+  expect(redact('use fsk_\u200babcdefghi now')).toBe('use fsk_… now');
+  expect(redact('fso\u200ba_abcdefghi')).toBe('fsoa_…');
+  expect(redact('fs\u200bor_abcdefghi')).toBe('fsor_…');
+  expect(redact('fso\u200bc_abcdefghi')).toBe('fsoc_…');
+  expect(redact('fsoa\u00ad_abcdefghi')).toBe('fsoa_…');
+  /// An invisible never counts toward the nine: the eight-character label stays, split or not,
+  /// even with an invisible in its prefix.
+  expect(redact('key fsk_abcd\u200befgh revoked')).toBe('key fsk_abcd\u200befgh revoked');
+  expect(redact('key fs\u200bk_abcdefgh revoked')).toBe('key fs\u200bk_abcdefgh revoked');
+  expect(redact('key fsk\u200b_abcdefgh revoked')).toBe('key fsk\u200b_abcdefgh revoked');
+});
+
 it('takes a key out of a whole answer, however deep it is buried', () => {
   const at = new Date(1_700_000_000_000);
   const scrubbed = scrub({

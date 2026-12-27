@@ -16,10 +16,22 @@ const INVISIBLE = '\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff';
  * prefix and eight characters are what the console lists to tell two keys apart (`SHOWN_CHARS` in
  * `access/apikey.ts`), so that much is a public label and stays: only a ninth character or more
  * after the prefix marks a whole credential, and that is hidden to its prefix.
+ *
+ * Invisible characters can sit anywhere in a credential, not only in its body: between the prefix
+ * letters, around the underscore, before or after any body character. They never count toward the
+ * nine, so a label split by one stays a label, and the answer prints the plain prefix.
  */
-const SECRET_IN_TEXT = new RegExp(`(fsk|fsoa|fsor|fsoc)_(?:[A-Za-z0-9_-]|[${INVISIBLE}]){9,}`, 'g');
+const INVISIBLE_ANY = `[${INVISIBLE}]*`;
+const PREFIX = `(f${INVISIBLE_ANY}s${INVISIBLE_ANY}(?:k|o${INVISIBLE_ANY}[arc]))`;
+const BODY = `(?:(?:${INVISIBLE_ANY})[A-Za-z0-9_-]){9,}${INVISIBLE_ANY}`;
+const SECRET_IN_TEXT = new RegExp(`${PREFIX}${INVISIBLE_ANY}_${INVISIBLE_ANY}${BODY}`, 'g');
+const ONLY_INVISIBLE = new RegExp(`[${INVISIBLE}]`, 'g');
 
-export const redact = (text: string) => text.replace(SECRET_IN_TEXT, '$1_…');
+export const redact = (text: string) =>
+  text.replace(
+    SECRET_IN_TEXT,
+    (_match, prefix: string) => `${prefix.replace(ONLY_INVISIBLE, '')}_…`,
+  );
 
 /** The same pass over a whole value: strings, keys, arrays, however deep, dates left as they are. */
 export function scrub<T>(value: T): T {
