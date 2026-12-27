@@ -16,6 +16,7 @@ export const ROUTES = {
     parameters: ['unit', 'state'],
   },
   videos: { pathname: '/videos', file: '(app)/(videos)/videos.tsx', parameters: ['shelf'] },
+  pull: { pathname: '/pull', file: '(app)/(videos)/pull.tsx', parameters: ['unit'] },
   more: { pathname: '/more', file: '(app)/(more)/more/index.tsx', parameters: [] },
   unit: {
     pathname: '/unit/[id]',
@@ -204,6 +205,7 @@ export interface RouteParams {
   events: Partial<Record<EventFilterName, string>>;
   find: { unit?: string; state?: string };
   videos: { shelf?: 'saved' | 'pulled' | 'shared' };
+  pull: { unit?: string };
   more: None;
   unit: { id: string };
   track: { id: string; day: string };

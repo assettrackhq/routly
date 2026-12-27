@@ -7,6 +7,7 @@ const LITRES_PER_GALLON = 3.785411784;
 
 export {
   byDay,
+  clockOf,
   dateTime,
   dayChoices,
   dayLabel,
@@ -15,6 +16,7 @@ export {
   dayWindow,
   hourOf,
   instantAt,
+  localInstant,
   time,
 } from './readerTime';
 

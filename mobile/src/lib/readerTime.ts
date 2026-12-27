@@ -178,3 +178,46 @@ export const dayWindow = (day: string, zone?: string): { from: string; to: strin
 
 export const hourOf = (when: Date, zone?: string): string =>
   partsOf(when, zone)?.hour ?? `${when.getHours()}`.padStart(2, '0');
+
+/** The reader's clock for an instant: `HH:MM` in the zone. */
+export const clockOf = (when: Date, zone?: string): string => {
+  const parts = partsOf(when, zone);
+  return parts
+    ? `${parts.hour}:${parts.minute}`
+    : `${String(when.getHours()).padStart(2, '0')}:${String(when.getMinutes()).padStart(2, '0')}`;
+};
+
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const CLOCK = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** The reader's local wall time as an epoch millisecond, or null when it cannot exist. */
+export const localInstant = (day: string, clock: string, zone?: string): number | null => {
+  const date = DAY.exec(day);
+  const time = CLOCK.exec(clock);
+  if (!date || !time) return null;
+  const year = Number(date[1]);
+  const month = Number(date[2]);
+  const dateOfMonth = Number(date[3]);
+  const hours = Number(time[1]);
+  const minutes = Number(time[2]);
+  const nominal = Date.UTC(year, month - 1, dateOfMonth, hours, minutes);
+  const calendar = new Date(nominal);
+  if (
+    calendar.getUTCFullYear() !== year ||
+    calendar.getUTCMonth() !== month - 1 ||
+    calendar.getUTCDate() !== dateOfMonth
+  )
+    return null;
+  let instant: number;
+  if (zone === 'UTC') instant = nominal;
+  else if (!zone) instant = new Date(year, month - 1, dateOfMonth, hours, minutes).getTime();
+  else instant = wallTime(nominal, zone);
+  // A wall time skipped by a forward clock change resolves to a different clock reading, which is
+  // not what the person entered. A repeated wall time keeps the first occurrence wallTime chose.
+  const parts = partsOf(new Date(instant), zone);
+  const matches =
+    parts !== null &&
+    `${parts.year}-${parts.month}-${parts.day}` === day &&
+    `${parts.hour}:${parts.minute}` === clock;
+  return matches ? instant : null;
+};
