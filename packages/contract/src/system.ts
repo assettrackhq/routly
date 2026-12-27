@@ -47,6 +47,15 @@ export const SYSTEM_ROUTES: Route[] = [
   },
   {
     method: 'get',
+    path: '/.well-known/openai-apps-challenge',
+    summary: "OpenAI's domain verification token. Public, empty by default, never cached.",
+    action: null,
+    kind: 'file',
+    serves: 'the configured OpenAI verification token as text/plain; 404 while there is none',
+    answers: { 200: bytes, 404: apiError },
+  },
+  {
+    method: 'get',
     path: '/.well-known/oauth-protected-resource',
     summary: 'What a client finds before it has a key.',
     action: null,

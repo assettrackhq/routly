@@ -6306,6 +6306,7 @@
       "mail": {
         "configured": false
       },
+      "openAiChallenge": "",
       "retentionDays": 90,
       "sharing": {
         "defaultExpiryDays": 7,

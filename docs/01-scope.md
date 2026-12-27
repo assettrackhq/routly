@@ -53,7 +53,10 @@ fleet, the cards, trips, sensors, reports and dashboards, and the writes that go
 and tachograph files are not among them: no key holds a driver or tachograph action. A key
 cannot sign in to the console, cannot create keys, manage people or delete footage whatever role it
 carries, and every write it makes is a
-row in the same audit log a person's writes land in.
+row in the same audit log a person's writes land in. A chat app connects to the same `/v1/mcp`
+over OAuth instead: the person approves read-only or read-and-change access on a consent page, the
+grant acts as that person with their role as it stands and inside the same ceiling, and Account →
+Connected apps lists and disconnects it.
 
 ## Cut, and why
 

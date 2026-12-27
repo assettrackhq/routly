@@ -428,13 +428,23 @@ Caddy request-body ceiling is `FS_MOST_BODY_MB` (64 by default), which compose p
 `FS_HTTP_REQUEST_TIMEOUT_SECONDS` (300 seconds) for the whole request to arrive, and
 `FS_HTTP_KEEP_ALIVE_TIMEOUT_SECONDS` (75 seconds) before an idle kept-alive connection closes.
 
-The documents a client reads before it has a key name this install's public address. The compose
+The documents a client reads before it has any credential name this install's public address. The compose
 file sets `FS_PUBLIC_URL` to `https://${FS_DOMAIN}`, the same domain Caddy serves, so a standard
 install needs no second setting; a deployment outside that compose file names it once by hand: an
 origin only, `https://` unless it is localhost. A request's Host and `X-Forwarded-Proto` reach the
 server as whatever the client and the proxy sent, so the server never takes them as its own
 address. Without `FS_PUBLIC_URL` the server publishes the OAuth documents for its loopback name
 only and refuses every other Host with 400 rather than echoing a caller's name into an issuer.
+
+A chat app connects at `https://<domain>/v1/mcp` and reads the two discovery documents before any
+credential exists: `/.well-known/oauth-protected-resource` and
+`/.well-known/oauth-authorization-server`, both naming that same origin. The consent page is the
+console's `/oauth/authorize` route, behind the ordinary sign-in and Caddy's `frame-ancestors 'none'`
+policy, and the token (`/v1/oauth/token`), revocation (`/v1/oauth/revoke`) and connected-app
+endpoints sit under `/v1/oauth/`. Nothing else
+is set for OAuth: the `FS_OAUTH_*` lifetimes and ceilings in `deploy/.env.example` have defaults
+that fit an install, and [06-agent-access.md](06-agent-access.md) has each one. An API key still
+works at the same `/v1/mcp` as `Authorization: Bearer fsk_…`; see [03-console.md](03-console.md).
 
 ## The country database
 

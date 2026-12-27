@@ -219,13 +219,13 @@ test('the template list counts the units of a group it was just applied to', asy
   });
   const group = await post('/v1/unit-groups', { name: `Counted ${tag}`, unitIds: [unit.id] });
   try {
+    await page.route('**/v1/unit-groups', (route) => route.abort());
     await page.goto('/settings/templates/sensors');
     const row = page.getByRole('row', { name: new RegExp(template.name) });
     await expect(row.getByText('0', { exact: true })).toBeVisible();
     await row.click();
 
     // Nothing picked is no group, not all of them; a list that failed to load is not an empty one.
-    await page.route('**/v1/unit-groups', (route) => route.abort());
     await page.getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('button', { name: 'Apply to a unit group', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: /to a unit group/ });

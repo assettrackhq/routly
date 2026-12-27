@@ -24,6 +24,7 @@ it('is unavailable with the number of units and offers no action to a non-owner'
         mayDeleteOrganization={false}
         keep={async () => true}
         rename={async () => true}
+        changeChallenge={async () => true}
       />
     </MemoryRouter>,
   );
