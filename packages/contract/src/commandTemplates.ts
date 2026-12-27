@@ -197,6 +197,10 @@ export const commandTemplateGroupPreview = answer({
 }).meta({ id: 'CommandTemplateGroupPreview' });
 export type CommandTemplateGroupPreview = z.infer<typeof commandTemplateGroupPreview>;
 
+export const commandTemplateGroupPreviewBody = z
+  .strictObject({ groupId: z.string().min(1) })
+  .meta({ id: 'CommandTemplateGroupPreviewBody' });
+
 const failures = { 400: apiError, 401: apiError, 403: apiError, 404: apiError, 413: apiError };
 /** No safe MCP template write: saving and run stay behind signed-in sessions on these HTTP routes. */
 export const COMMAND_TEMPLATE_ROUTES: Route[] = [
@@ -260,9 +264,7 @@ export const COMMAND_TEMPLATE_ROUTES: Route[] = [
     summary:
       'Read the current group compatibility and queue ahead of a saved-command run, without writing anything.',
     action: 'unit.control',
-    body: z
-      .strictObject({ groupId: z.string().min(1) })
-      .meta({ id: 'CommandTemplateGroupPreviewBody' }),
+    body: commandTemplateGroupPreviewBody,
     answers: { 200: commandTemplateGroupPreview, ...failures },
   },
   {

@@ -4,15 +4,14 @@ import {
   type CommandName,
   type CommandTemplateGroupPreview,
   type Role,
-  type UnitCommands,
 } from '@routly/contract';
-import { and, count, eq, inArray } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { can } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
-import { unitCommand, unitGroup } from '../../db/schema.js';
+import { unitGroup } from '../../db/schema.js';
 import { gatewayConfigured } from '../../infra/gateway.js';
-import { listCommands, previewCommandRemovals } from './queue.js';
+import { previewCommandQueues } from './queuePreview.js';
 import { compatibility, previewTargetsOf } from './templateRuns.js';
 import {
   readTemplate,
@@ -40,61 +39,56 @@ export async function previewTemplateGroup(
     throw new TemplateTargetLimitError(
       `A command template submits at most ${limits.commandTemplateGroup} units at once. Choose a smaller group.`,
     );
-  const ids = targets.map((unit) => unit.id);
-  const open = ids.length
-    ? await db
-        .select({ unitId: unitCommand.vehicleId, total: count() })
-        .from(unitCommand)
-        .where(
-          and(inArray(unitCommand.vehicleId, ids), inArray(unitCommand.state, ['queued', 'sent'])),
-        )
-        .groupBy(unitCommand.vehicleId)
-    : [];
-  const units = await Promise.all(
-    targets.map(async (unit) => {
-      const refusal = compatibility(
-        unit,
-        template.command as CommandName,
-        template.protocol,
-        template.profiles,
-      );
-      const rows: Omit<UnitCommands, 'page' | 'pageSize'> =
-        refusal === null
-          ? await listCommands(unit.id, { offset: 0, limit: 1 }, actor.role)
-          : {
-              commands: [],
-              waiting: [],
-              waitingLimit: limits.commands.waiting,
-              total: 0,
-            };
-      const next = templateBody(template);
-      const removals = refusal ? [] : await previewCommandRemovals(unit.id, next, actor.role);
-      const displaced = new Set(removals.map((one) => one.id));
-      return {
-        unitId: unit.id,
-        unitName: unit.name,
-        protocol: unit.protocol ?? unit.expectedProtocol,
-        compatible: refusal === null,
-        refusal,
-        delivery: refusal
-          ? null
-          : unit.connected &&
-              gatewayConfigured() &&
-              (open.find((one) => one.unitId === unit.id)?.total ?? 0) === 0
-            ? ('now' as const)
-            : ('queued' as const),
-        // The complete waiting list is also authoritative for excluded targets: an
-        // incompatible send must never become a pretext for removing its queue.
-        queue: {
-          ...rows,
-          commands: [...removals, ...rows.commands.filter((one) => !displaced.has(one.id))],
-          page: 1,
-          pageSize: Math.max(1, removals.length + rows.commands.length),
-        },
-        removalIds: removals.map((one) => one.id),
-      };
-    }),
+  const next = templateBody(template);
+  const compatibleIds = new Set(
+    targets
+      .filter(
+        (unit) =>
+          compatibility(unit, template.command, template.protocol, template.profiles) === null,
+      )
+      .map((unit) => unit.id),
   );
+  // Excluded units keep their queues but may not remove anything. Read them in the same batch.
+  const queues = await previewCommandQueues(
+    targets.map((unit) => unit.id),
+    next,
+    actor.role,
+  );
+  const units = targets.map((unit) => {
+    const refusal = compatibility(
+      unit,
+      template.command as CommandName,
+      template.protocol,
+      template.profiles,
+    );
+    const prepared = queues.get(unit.id)!;
+    const removals = compatibleIds.has(unit.id) ? prepared.removals : [];
+    const rows = prepared.rows;
+    const displaced = new Set(removals.map((one) => one.id));
+    return {
+      unitId: unit.id,
+      unitName: unit.name,
+      protocol: unit.protocol ?? unit.expectedProtocol,
+      compatible: refusal === null,
+      refusal,
+      delivery: refusal
+        ? null
+        : unit.connected &&
+            gatewayConfigured() &&
+            prepared.open.every((one) => displaced.has(one.id))
+          ? ('now' as const)
+          : ('queued' as const),
+      // The complete waiting list is also authoritative for excluded targets: an
+      // incompatible send must never become a pretext for removing its queue.
+      queue: {
+        ...rows,
+        commands: [...removals, ...prepared.rows.commands.filter((one) => !displaced.has(one.id))],
+        page: 1,
+        pageSize: Math.max(1, removals.length + rows.commands.length),
+      },
+      removalIds: removals.map((one) => one.id),
+    };
+  });
   return {
     groupId,
     group: group[0].name,

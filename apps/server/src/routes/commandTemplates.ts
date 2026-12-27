@@ -2,6 +2,7 @@
 // surface unavailable to API keys, and no corresponding MCP write tool is registered.
 import {
   type CommandTemplateRun,
+  commandTemplateGroupPreviewBody,
   commandTemplatePatch,
   commandTemplateRunBody,
   newCommandTemplate,
@@ -147,10 +148,10 @@ commandTemplates.delete('/templates/:id', may('commands.template.write'), async 
 });
 
 commandTemplates.post('/templates/:id/group-preview', may('unit.control'), async (c) => {
-  const groupId = (await bodyOf<{ groupId?: unknown }>(c)).groupId;
-  if (typeof groupId !== 'string' || !groupId) return c.json({ error: 'groupId is required' }, 400);
+  const parsed = commandTemplateGroupPreviewBody.safeParse(await bodyOf<object>(c));
+  if (!parsed.success) return c.json({ error: 'groupId is required' }, 400);
   try {
-    const preview = await previewTemplateGroup(c.req.param('id'), groupId, senderOf(c));
+    const preview = await previewTemplateGroup(c.req.param('id'), parsed.data.groupId, senderOf(c));
     return preview ? c.json(preview) : c.json({ error: 'no such template or group' }, 404);
   } catch (error) {
     if (error instanceof TemplateTargetLimitError) return c.json({ error: error.message }, 413);

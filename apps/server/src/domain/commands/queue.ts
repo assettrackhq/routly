@@ -121,7 +121,7 @@ function confirmedRemovals(
 }
 
 /** A read-only preview names precisely what the same queue predicate would remove. */
-function awaitingRemovals(open: UnitCommandRow[], body: UnitCommandBody) {
+export function awaitingRemovals(open: UnitCommandRow[], body: UnitCommandBody) {
   return displacedBy(open, body, limits.commands.waiting).replaced.concat(
     displacedBy(
       open.filter((row) => row.state === 'queued'),
@@ -129,15 +129,6 @@ function awaitingRemovals(open: UnitCommandRow[], body: UnitCommandBody) {
       limits.commands.waiting,
     ).dropped,
   );
-}
-
-export async function previewCommandRemovals(
-  vehicleId: string,
-  body: UnitCommandBody,
-  role?: Role,
-): Promise<UnitCommand[]> {
-  const open = await openCommands(vehicleId);
-  return (await withTemplates(awaitingRemovals(open, body))).map((row) => commandAnswer(row, role));
 }
 
 async function openCommands(vehicleId: string) {
