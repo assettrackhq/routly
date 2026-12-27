@@ -8,6 +8,7 @@ export interface AccountProps {
   refresh: () => void;
 }
 
+export { ConnectedAppsSection } from './connectedApps';
 export { DeleteAccountSection } from './deleteAccount';
 export { KeysSection } from './keys';
 export { PasskeysSection } from './passkeys';

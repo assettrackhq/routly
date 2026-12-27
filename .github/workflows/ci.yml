@@ -74,6 +74,10 @@ jobs:
         uses: ./.github/actions/node
       - if: steps.scope.outputs.node == 'true'
         run: pnpm check
+      - if: steps.scope.outputs.node == 'true'
+        run: |
+          pnpm --filter @routly/contract openapi
+          git diff --exit-code -- packages/contract
       # Reads this file and the scope action, and runs the action over changes of every kind.
       - if: steps.scope.outputs.node == 'true'
         run: pnpm test:ci
@@ -140,7 +144,9 @@ jobs:
       - if: steps.scope.outputs.tests == 'true'
         uses: ./.github/actions/node
       - if: steps.scope.outputs.tests == 'true'
-        run: pnpm --filter @routly/server test --shard=${{ matrix.shard }}/4 --maxWorkers=4
+        run: |
+          pnpm --filter @routly/server test --shard=${{ matrix.shard }}/4 --maxWorkers=4 --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/server.json"
+          node scripts/postgres-tests.mjs "$RUNNER_TEMP/server.json"
 
   # The commits this push, pull request or merge group adds, against the rules in AGENTS.md
   # ("Commits"). The commit-msg hook holds the same rules locally, but a commit made with
@@ -283,7 +289,7 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -yq --no-install-recommends ffmpeg
       - if: steps.scope.outputs.gateway == 'true'
-        run: go test ./...
+        run: go test -race ./...
 
   # Determine once, on Linux, whether a mobile host is needed. The aggregate below treats an
   # inconsistent skip or any failed/cancelled selection as failure, so a draft or a failed compare

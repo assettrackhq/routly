@@ -36,7 +36,7 @@ it('puts a person and their layouts in the trash, unlinks their rows and restore
     receivedAt: new Date('2026-01-01T00:00:00Z'),
   });
 
-  expect(await removePerson('u-target', by)).toEqual({ revoked: [] });
+  expect(await removePerson('u-target', by)).toEqual({ revoked: [], grants: [] });
   expect(await db.select().from(user).where(eq(user.id, 'u-target'))).toEqual([]);
   expect(await db.select().from(layout).where(eq(layout.userId, 'u-target'))).toEqual([]);
   expect((await db.select().from(event).where(eq(event.id, 'e-target')))[0]?.assigneeId).toBeNull();

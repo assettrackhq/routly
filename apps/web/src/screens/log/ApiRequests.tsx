@@ -54,8 +54,8 @@ export function ApiRequests() {
           ...chip(
             'key',
             (id) =>
-              keys?.keys.find((k) => k.id === id)?.name ??
-              data?.entries.find((entry) => entry.keyId === id)?.keyName ??
+              keys?.keys.find((k) => k.id === id)?.name ||
+              data?.entries.find((entry) => entry.keyId === id)?.keyName ||
               id,
           ),
           ...chip('result', resultLabel),

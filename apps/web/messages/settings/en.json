@@ -820,5 +820,6 @@
   "settings_command_error_model": "This template does not cover this device model.",
   "settings_term_connected_app": "Connected app",
   "settings_text_audit_oauth_allow": "Chat app connected",
-  "settings_text_audit_oauth_deny": "Chat app refused"
+  "settings_text_audit_oauth_deny": "Chat app refused",
+  "settings_text_audit_oauth_revoke": "Chat app disconnected"
 }

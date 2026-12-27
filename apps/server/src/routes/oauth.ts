@@ -95,6 +95,7 @@ oauth.post('/consent', signedIn, async (c) => {
   if (outcome.state === 'over-access') {
     return c.json({ error: 'the app did not ask to change anything' }, 409);
   }
-  if (outcome.state === 'over-limit') return c.json({ error: outcome.error }, 409);
+  if (outcome.state === 'over-limit' || outcome.state === 'unavailable')
+    return c.json({ error: outcome.error }, 409);
   return c.json({ redirect: outcome.redirect });
 });

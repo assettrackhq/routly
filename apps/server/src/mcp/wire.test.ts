@@ -60,6 +60,22 @@ it('takes a credential split inside its prefix or around its underscore out too'
   expect(redact('key fsk_abcd\u200befgh revoked')).toBe('key fsk_abcd\u200befgh revoked');
   expect(redact('key fs\u200bk_abcdefgh revoked')).toBe('key fs\u200bk_abcdefgh revoked');
   expect(redact('key fsk\u200b_abcdefgh revoked')).toBe('key fsk\u200b_abcdefgh revoked');
+  /// Fillers, variation selectors and tag characters are default-ignorable too.
+  expect(redact('use fsk_abcd\u3164efghi now')).toBe('use fsk_… now');
+  expect(redact('use fsk_abcd\ufe0fefghi now')).toBe('use fsk_… now');
+  expect(redact('use fsk_abcd\u{E0041}efghi now')).toBe('use fsk_… now');
+});
+
+it('handles a long run of invisible characters in linear time', () => {
+  /// Two adjacent runs of invisibles once backtracked quadratically: a report name of `fsk_` plus
+  /// tens of thousands of invisibles is reachable through a refused tool call, and every error
+  /// goes through `redact`.
+  const run = '\u200b'.repeat(32_000);
+  const started = Date.now();
+  expect(redact(`fsk_${run}12345678`)).toBe(`fsk_${run}12345678`);
+  expect(redact(`fsk_${run}123456789`)).toBe('fsk_…');
+  expect(redact(`fs\u200bk_${run}123456789`)).toBe('fsk_…');
+  expect(Date.now() - started).toBeLessThan(500);
 });
 
 it('takes a key out of a whole answer, however deep it is buried', () => {

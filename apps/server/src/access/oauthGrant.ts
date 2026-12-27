@@ -5,6 +5,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';
 import { type OAuthGrant, oauthGrant, user } from '../db/schema.js';
+import { lockLiveOrganization } from '../domain/settings/index.js';
 import { newId } from '../infra/id.js';
 
 /** What the person agreed to at consent: the app's metadata, the resource and the access. */
@@ -15,15 +16,21 @@ export interface GrantTerms {
 }
 
 /**
- * Creates a live grant for the person, as long as they hold fewer than `limits.oauth.grantsMost`.
- * The person's row is locked for the count and the insert, so two consents at once cannot both
- * take the last spare slot. Runs in the caller's organisation, like every signed-in write.
+ * Creates a live grant for the person, as long as they hold fewer than `limits.oauth.grantsMost`
+ * and the organisation is live. KEY SHARE on the organisation row holds off a deletion taking its
+ * UPDATE lock until this transaction ends, so a deletion that revokes every grant cannot commit
+ * before a consent insert that would escape its batch; a consent waiting on that lock sees the
+ * deleted marker and is refused. The person's row is locked for the count and the insert, so two
+ * consents at once cannot both take the last spare slot. Runs in the caller's organisation, like
+ * every signed-in write.
  */
 export async function createGrant(
   owner: { id: string },
   terms: GrantTerms,
 ): Promise<{ grant: OAuthGrant } | { error: string }> {
-  return db.transaction(async () => {
+  return db.transaction(async (tx) => {
+    if (!(await lockLiveOrganization(tx, 'key share')))
+      return { error: 'organization is already deleted' };
     const person = (
       await db.select({ id: user.id }).from(user).where(eq(user.id, owner.id)).for('update')
     )[0];
@@ -51,6 +58,15 @@ export async function createGrant(
     return { grant };
   });
 }
+
+/** Ends every live grant a person holds and returns them. On the ambient `db`, so a caller's
+ *  transaction takes it in: the person's removal deletes their row, which cascades to the grants. */
+export const revokeGrantsOf = async (userId: string): Promise<OAuthGrant[]> =>
+  await db
+    .update(oauthGrant)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(oauthGrant.userId, userId), isNull(oauthGrant.revokedAt)))
+    .returning(columns(oauthGrant));
 
 /**
  * Ends a grant so every code and token behind it stops at once. Null when there is no such grant in
