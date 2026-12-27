@@ -10,11 +10,16 @@ const THROUGH: (CommandState | null)[] = ['queued', 'sent', 'answered'];
  * Sends it as it was read and answers how far it got. One the server refused, the gateway failed or
  * another order took the place of meanwhile is an error, so nobody is told that it was sent.
  */
-export async function runSaved(unitId: string, saved: CommandTemplate): Promise<CommandState> {
+export async function runSaved(
+  unitId: string,
+  saved: CommandTemplate,
+  expectedRemovals?: string[],
+): Promise<CommandState> {
   const run = await api.post<CommandTemplateRun>(`/commands/templates/${saved.id}/run`, {
     kind: 'unit',
     unitId,
     revision: saved.revision,
+    ...(expectedRemovals === undefined ? {} : { expectedRemovals }),
   });
   const target = run.targets[0];
   if (!target?.compatible || target.state === null || !THROUGH.includes(target.state))

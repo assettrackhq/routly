@@ -7,8 +7,15 @@ const { limits } = await import('../../config/limits.js');
 const { db } = await import('../../db/client.js');
 const { audit, driver, driverAssignment, unitCommand, unitGroup, unitGroupMember, user, vehicle } =
   await import('../../db/schema.js');
-const { cancelCommand, dispatchCommands, enqueueCommand, listCommands, runTemplate, saveTemplate } =
-  await import('./index.js');
+const {
+  cancelCommand,
+  dispatchCommands,
+  enqueueCommand,
+  listCommands,
+  QueueConflictError,
+  runTemplate,
+  saveTemplate,
+} = await import('./index.js');
 
 await db.insert(vehicle).values([
   { id: 'veh1', ident: 'cam-1', name: 'Van Alpha', connected: true },
@@ -291,10 +298,12 @@ it('keeps a switch cancelled when a newer one overtakes it on its way', async ()
   expect(states).toEqual(['answered', 'cancelled']);
 });
 
-await db
-  .insert(user)
-  .values({ id: 'queue-ada', email: 'queue-ada@example.com', name: 'Ada', passwordHash: 'x' });
+await db.insert(user).values([
+  { id: 'queue-ada', email: 'queue-ada@example.com', name: 'Ada', passwordHash: 'x' },
+  { id: 'queue-lin', email: 'queue-lin@example.com', name: 'Lin', passwordHash: 'x' },
+]);
 const ADA = { id: 'queue-ada', name: 'Ada', ip: '192.0.2.7' };
+const LIN = { id: 'queue-lin', name: 'Lin', ip: '192.0.2.8' };
 const waitingOf = async (vehicleId: string) => (await listCommands(vehicleId, all)).waiting;
 const drops = () => db.select().from(audit).where(eq(audit.action, 'unit.command.dropped'));
 /// `count` commands waiting for a unit, oldest first, each a second younger than the one before.
@@ -372,6 +381,78 @@ it('removes the oldest of ten for the eleventh and audits it under who sent that
     },
   });
   expect(logged[0]!.detail).not.toHaveProperty('templateId');
+});
+
+it('refuses a stale full-queue confirmation and removes the refreshed choice on retry', async () => {
+  const [named] = await backlog('veh2', 10, 'confirmed');
+  await enqueueCommand('veh2', { name: 'reboot' }, ADA);
+  const before = (await waitingOf('veh2')).map((one) => one.id);
+
+  await expect(
+    enqueueCommand('veh2', { name: 'reboot', expectedRemovals: [named!] }, ADA),
+  ).rejects.toBeInstanceOf(QueueConflictError);
+  expect((await waitingOf('veh2')).map((one) => one.id)).toEqual(before);
+  expect(await drops()).toHaveLength(1);
+
+  const current = before[0]!;
+  const made = await enqueueCommand(
+    'veh2',
+    { name: 'position.request', expectedRemovals: [current] },
+    ADA,
+  );
+  const after = await waitingOf('veh2');
+  expect(after.map((one) => one.id)).toEqual([...before.slice(1), made!.id]);
+  expect(await drops()).toHaveLength(2);
+});
+
+it('refuses an empty confirmation when the full queue now names a command', async () => {
+  const before = await backlog('veh2', 10, 'empty-confirmation');
+  await expect(
+    enqueueCommand('veh2', { name: 'reboot', expectedRemovals: [] }, ADA),
+  ).rejects.toBeInstanceOf(QueueConflictError);
+  expect((await waitingOf('veh2')).map((one) => one.id)).toEqual(before);
+  expect(await drops()).toHaveLength(0);
+});
+
+it('checks a waiting switch of the same output against the question', async () => {
+  await backlog('veh2', 9, 'switch-backlog');
+  const set = (on: boolean, expectedRemovals?: string[]) =>
+    enqueueCommand(
+      'veh2',
+      { name: 'output.set', properties: { index: 1, on }, expectedRemovals },
+      ADA,
+    );
+  const named = await set(true);
+  const changed = await set(false);
+  const before = (await waitingOf('veh2')).map((one) => one.id);
+
+  await expect(set(true, [named!.id])).rejects.toBeInstanceOf(QueueConflictError);
+  expect((await waitingOf('veh2')).map((one) => one.id)).toEqual(before);
+
+  const retried = await set(true, [changed!.id]);
+  expect((await waitingOf('veh2')).at(-1)?.id).toBe(retried!.id);
+  expect(
+    (await listCommands('veh2', all)).commands.find((one) => one.id === changed!.id)?.state,
+  ).toBe('cancelled');
+});
+
+it('lets only one of two senders remove the command both questions named', async () => {
+  const [named] = await backlog('veh2', 10, 'two-senders');
+  const send = (by: typeof ADA) =>
+    enqueueCommand('veh2', { name: 'reboot', expectedRemovals: [named!] }, by);
+  const settled = await Promise.allSettled([send(ADA), send(LIN)]);
+  expect(settled.filter((one) => one.status === 'fulfilled')).toHaveLength(1);
+  const refused = settled.find((one) => one.status === 'rejected') as PromiseRejectedResult;
+  expect(refused.reason).toBeInstanceOf(QueueConflictError);
+
+  const waiting = await waitingOf('veh2');
+  expect(waiting).toHaveLength(10);
+  expect(waiting.some((one) => one.id === named)).toBe(false);
+  expect(await drops()).toHaveLength(1);
+  expect((await listCommands('veh2', all)).commands.find((one) => one.id === named)).toMatchObject({
+    state: 'cancelled',
+    error: 'queue full',
+  });
 });
 
 it('trims a queue that was longer than the limit from before', async () => {

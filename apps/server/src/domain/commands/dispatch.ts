@@ -3,7 +3,7 @@ import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { unitCommand, vehicle } from '../../db/schema.js';
 import { gatewayConfigured } from '../../infra/gateway.js';
-import { deliver, nextInLine, retryOrFail } from './deliver.js';
+import { deliver, finishAttempt, nextInLine, retryOrFail } from './deliver.js';
 
 export async function dispatchCommands(
   now = new Date(),
@@ -21,17 +21,7 @@ export async function dispatchCommands(
   for (const row of stuck) {
     const change = retryOrFail(row);
     // The attempt it saw, still unanswered: an answer that landed after the select stands.
-    const taken = await db
-      .update(unitCommand)
-      .set(change)
-      .where(
-        and(
-          eq(unitCommand.id, row.id),
-          eq(unitCommand.state, 'sent'),
-          eq(unitCommand.sentAt, row.sentAt!),
-        ),
-      )
-      .returning({ id: unitCommand.id });
+    const taken = await finishAttempt(row, row.sentAt!, change);
     if (taken.length > 0 && change.state === 'failed') failed += 1;
   }
 

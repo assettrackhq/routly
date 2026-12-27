@@ -4,6 +4,7 @@ import {
   type Role,
   type UnitCommand,
   type UnitCommandBody,
+  type UnitCommandSendBody,
 } from '@routly/contract';
 import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
@@ -89,9 +90,29 @@ export function commandAnswer(row: CommandRow, role?: Role): UnitCommand {
 /// Who sends a command: also who answers for the one it pushes out of a full queue.
 export type Sender = { id: string; name: string; ip?: string; role?: Role };
 
+/// The queue moved between the confirmation and the locked send; neither the new command nor a
+/// displacement may be written, and the caller must read what the next confirmation names.
+export class QueueConflictError extends Error {
+  constructor() {
+    super(
+      'The queue changed before the command was sent. Read the updated warning and confirm again.',
+    );
+  }
+}
+
+function confirmedRemovals(open: UnitCommandRow[], body: UnitCommandSendBody): void {
+  if (body.expectedRemovals === undefined) return;
+  const waiting = open.filter((row) => row.state === 'queued');
+  const { replaced, dropped } = displacedBy(waiting, body, limits.commands.waiting);
+  const actual = [...replaced, ...dropped].map((row) => row.id).sort();
+  const expected = [...body.expectedRemovals].sort();
+  if (actual.length !== expected.length || actual.some((id, index) => id !== expected[index]))
+    throw new QueueConflictError();
+}
+
 export async function enqueueCommand(
   vehicleId: string,
-  body: UnitCommandBody,
+  body: UnitCommandSendBody,
   by: Sender | null,
   now?: Date,
   templateTargetId?: string,
@@ -116,7 +137,10 @@ export async function enqueueCommand(
       )
       .orderBy(asc(unitCommand.createdAt), asc(unitCommand.id));
     const id = newId();
-    if (!refused) await makeRoom(open, body, by, id);
+    if (!refused) {
+      confirmedRemovals(open, body);
+      await makeRoom(open, body, by, id);
+    }
     /// Later than every open command, so the order of the rows is the order of the sends even
     /// within a millisecond or on a clock set back.
     const last = open.at(-1)?.createdAt.getTime() ?? 0;

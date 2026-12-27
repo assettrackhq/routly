@@ -498,6 +498,66 @@ it('clears parameters when a command becomes parameterless and keeps supplied on
   });
 });
 
+it('refuses a stale saved-command confirmation and accepts the refreshed identifiers', async () => {
+  await db.insert(vehicle).values({
+    id: 'confirmed-template',
+    ident: 'template-confirmed',
+    name: 'Confirmed template truck',
+    protocol: 'jt808',
+    model: 'JT board',
+  });
+  const rows = Array.from({ length: 10 }, (_, index) => ({
+    id: `template-confirmed-${index}`,
+    vehicleId: 'confirmed-template',
+    name: 'reboot' as const,
+    state: 'queued' as const,
+    createdAt: new Date(Date.now() - (10 - index) * 1000),
+  }));
+  await db.insert(unitCommand).values(rows);
+  await db.delete(unitCommand).where(eq(unitCommand.id, rows[0]!.id));
+  await db.insert(unitCommand).values({
+    id: 'template-confirmed-replacement',
+    vehicleId: 'confirmed-template',
+    name: 'reboot',
+    state: 'queued',
+    createdAt: new Date(),
+  });
+  const made = await make('reboot');
+  const run = (expectedRemovals: string[]) =>
+    call('POST', `/v1/commands/templates/${made.id}/run`, cookies.owner, {
+      kind: 'unit',
+      unitId: 'confirmed-template',
+      revision: made.revision,
+      expectedRemovals,
+    });
+
+  const refused = commandTemplateRun.parse(await (await run(['template-confirmed-0'])).json());
+  expect(refused.targets[0]).toMatchObject({
+    compatible: false,
+    commandId: null,
+    state: null,
+    refusal: expect.stringContaining('Read the updated warning'),
+  });
+  expect(
+    (
+      await db
+        .select({ id: unitCommand.id })
+        .from(unitCommand)
+        .where(eq(unitCommand.vehicleId, 'confirmed-template'))
+    )
+      .map((one) => one.id)
+      .sort(),
+  ).toEqual([...rows.slice(1).map((one) => one.id), 'template-confirmed-replacement']);
+
+  const accepted = await run([rows[1]!.id]);
+  expect(accepted.status).toBe(201);
+  expect(commandTemplateRun.parse(await accepted.json()).targets[0]).toMatchObject({
+    compatible: true,
+    state: 'queued',
+    commandId: expect.any(String),
+  });
+});
+
 it('refuses an oversized group and bounds an accepted submission, not its audit snapshot', async () => {
   await db.insert(vehicle).values(
     Array.from({ length: limits.commandTemplateGroup }, (_, index) => ({

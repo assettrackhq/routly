@@ -173,7 +173,12 @@ test('a command asks first, from Cancel, and says Queue for a unit that is offli
   await check.getByRole('button', { name: 'Queue' }).click();
   await expect.poll(() => runs.length).toBe(1);
   const run = runs.pop()!;
-  expect(run.request().postDataJSON()).toEqual({ kind: 'unit', unitId: unit.id, revision: 3 });
+  expect(run.request().postDataJSON()).toEqual({
+    kind: 'unit',
+    unitId: unit.id,
+    revision: 3,
+    expectedRemovals: [],
+  });
   const before = histories;
   await run.fulfill({ json: { targets: [{ compatible: true, state: 'queued' }] } });
   await expect(check).toHaveCount(0);

@@ -7,6 +7,7 @@ import {
   COMMAND_STATES,
   COMMANDS_BY_PROTOCOL,
   type CommandName,
+  expectedRemovals,
   unitCommandBody,
 } from './commands.js';
 import type { DeviceProtocol } from './ingest.js';
@@ -99,6 +100,7 @@ export const commandTemplateRunBody = z
       kind: z.literal('unit'),
       unitId: z.string().min(1),
       revision: templateRevision,
+      expectedRemovals,
     }),
     z.strictObject({
       kind: z.literal('group'),

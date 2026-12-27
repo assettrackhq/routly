@@ -1,7 +1,7 @@
 // Commands to a unit over HTTP. Every role reads the history; sending needs the action the
 // command's name asks for, which for an output or a configuration change is more than unit.control.
 
-import { COMMAND_ACTION, unitCommandBody } from '@routly/contract';
+import { COMMAND_ACTION, unitCommandSendBody } from '@routly/contract';
 import { Hono } from 'hono';
 import { can } from '../access/rbac.js';
 import { limits } from '../config/limits.js';
@@ -9,6 +9,7 @@ import {
   cancelCommand,
   enqueueCommand,
   listCommands,
+  QueueConflictError,
   templateDetail,
 } from '../domain/commands/index.js';
 import { findUnit } from '../domain/fleet/index.js';
@@ -33,13 +34,19 @@ commands.get('/:vehicleId/commands', signedIn, async (c) => {
 commands.post('/:vehicleId/commands', may('unit.control'), async (c) => {
   const me = c.get('user');
   if (!me) return c.json({ error: 'sign in' }, 401);
-  const parsed = unitCommandBody.safeParse(await bodyOf<object>(c));
+  const parsed = unitCommandSendBody.safeParse(await bodyOf<object>(c));
   if (!parsed.success)
     return c.json({ error: parsed.error.issues[0]?.message ?? 'invalid body' }, 400);
   const action = COMMAND_ACTION[parsed.data.name];
   if (!can(me.role, action)) return c.json({ error: `not allowed: ${action}` }, 403);
 
-  const made = await enqueueCommand(c.req.param('vehicleId'), parsed.data, senderOf(c));
+  let made: Awaited<ReturnType<typeof enqueueCommand>>;
+  try {
+    made = await enqueueCommand(c.req.param('vehicleId'), parsed.data, senderOf(c));
+  } catch (error) {
+    if (error instanceof QueueConflictError) return c.json({ error: error.message }, 409);
+    throw error;
+  }
   if (!made) return c.json(NO_UNIT, 404);
   await audited(c, 'unit.command', made.vehicleId, {
     commandId: made.id,

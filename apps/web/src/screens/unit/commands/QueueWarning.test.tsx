@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { UnitCommand, UnitCommands } from '@/api';
 import { dayAt } from '@/format';
-import { QueueWarning } from './QueueWarning';
+import { QueueWarning, removalsNamed } from './QueueWarning';
 
 const when = '2026-12-05T11:11:00Z';
 const row = (
@@ -79,6 +79,18 @@ it('names the dropped command with its output when two of one template wait in a
   expect(html).toContain('The queue is full.');
   expect(html).toMatch(/“Night mode: Output 2 on”.*will be removed\./);
   expect(html).not.toContain('Night mode: Output 3 on');
+});
+
+it('passes the identifiers behind the visible replacement and removal warnings', () => {
+  const queue = queueOf([row('1', 'reboot', 'Restart'), row('2', 'config.get', 'Read')]);
+  const next = { name: 'position.request', properties: {} } as const;
+  expect(removalsNamed(queue, next)).toEqual(['1']);
+  expect(
+    removalsNamed(queueOf([row('1', 'output.set', 'Night mode', 2)]), {
+      name: 'output.set',
+      properties: { index: 2, on: false },
+    }),
+  ).toEqual(['1']);
 });
 
 it('without a queue shows its error and no warning, and nothing without an error', () => {

@@ -1,6 +1,5 @@
-import type { CommandTemplate, CommandTemplateRun } from '@routly/contract';
+import type { CommandTemplate, CommandTemplateRun, UnitGroups, Units } from '@routly/contract';
 import { useState } from 'react';
-import type { UnitGroups, Units } from '@/api';
 import { ApiError, api, say, useLoad } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Row } from '@/components/ui/field/row';
@@ -8,7 +7,7 @@ import { Select } from '@/components/ui/field/select';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
-import { QueueWarning, useQueue } from '@/screens/unit/commands/QueueWarning';
+import { QueueWarning, removalsNamed, useQueue } from '@/screens/unit/commands/QueueWarning';
 import { fitsUnit } from '@/screens/unit/commands/templates';
 
 export function RunTemplate({
@@ -30,24 +29,39 @@ export function RunTemplate({
   const [targetRevision] = useState(revision);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [reconfirm, setReconfirm] = useState<string | null>(null);
   const members = units?.vehicles ?? [];
   const choices = groups?.groups ?? [];
   const value = kind === 'unit' ? unitId : groupId;
   const unit = kind === 'unit' ? members.find((one) => one.id === unitId) : undefined;
   const warned = unit && fitsUnit(unit, template) ? unit : undefined;
-  const { queue, error: queueError } = useQueue(warned ? warned.id : null);
+  // A target admitted by the server can still refuse a queue its stale cache called ineligible.
+  const questioning = warned || (kind === 'unit' && reconfirm === unitId);
+  const { queue, error: queueError, refresh } = useQueue(questioning ? unitId : null);
+  const next = { name: template.command, properties: template.properties ?? {} };
   const go = async () => {
+    if (kind === 'unit' && questioning && !queue) return;
     setBusy(true);
     setError(null);
     try {
       const run = await api.post<CommandTemplateRun>(`/commands/templates/${template.id}/run`, {
         revision: targetRevision,
-        ...(kind === 'unit' ? { kind, unitId } : { kind, groupId }),
+        ...(kind === 'unit'
+          ? { kind, unitId, expectedRemovals: queue ? removalsNamed(queue, next) : [] }
+          : { kind, groupId }),
       });
+      const refusal = run.targets.find((target) => target.refusal !== null)?.refusal;
+      if (kind === 'unit' && refusal) {
+        setReconfirm(unitId);
+        refresh();
+        setError(refusal);
+        return;
+      }
       say(m.settings_command_receipt_run());
       onRun(run);
       onClose();
     } catch (e) {
+      if (kind === 'unit') refresh();
       setError(e instanceof ApiError ? e.message : m.settings_command_error_run());
     } finally {
       setBusy(false);
@@ -66,10 +80,10 @@ export function RunTemplate({
           </Button>
           <Button
             variant="primary"
-            disabled={!value || busy || (warned !== undefined && queue === null)}
-            onClick={go}
             aria-label={m.settings_command_button_run()}
             title={m.settings_command_button_run()}
+            disabled={!value || busy || (kind === 'unit' && questioning && queue === null)}
+            onClick={go}
           >
             {m.settings_command_button_run()}
           </Button>
@@ -91,9 +105,11 @@ export function RunTemplate({
         >
           <Select
             value={value}
-            onChange={(e) =>
-              kind === 'unit' ? setUnitId(e.currentTarget.value) : setGroupId(e.currentTarget.value)
-            }
+            onChange={(e) => {
+              setReconfirm(null);
+              if (kind === 'unit') setUnitId(e.currentTarget.value);
+              else setGroupId(e.currentTarget.value);
+            }}
           >
             <option value="">{m.settings_command_select_target()}</option>
             {kind === 'unit'
@@ -110,13 +126,7 @@ export function RunTemplate({
                 ))}
           </Select>
         </Row>
-        {warned ? (
-          <QueueWarning
-            queue={queue}
-            error={queueError}
-            next={{ name: template.command, properties: template.properties ?? {} }}
-          />
-        ) : null}
+        {questioning ? <QueueWarning queue={queue} error={queueError} next={next} /> : null}
       </div>
     </Modal>
   );

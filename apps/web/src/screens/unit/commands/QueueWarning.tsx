@@ -1,7 +1,7 @@
 // What one more command would push out of the unit's queue, named before it is sent. The server
 // decides by the same `displacedBy`, so the question and the send agree.
 import { displacedBy } from '@routly/contract';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, type UnitCommand, type UnitCommands } from '@/api';
 import { pollWhileVisible } from '@/api/poll';
 import { POLL_MS } from '@/api/rhythm';
@@ -22,7 +22,9 @@ const said = (c: UnitCommand) => ({
 export function useQueue(unitId: string | null): {
   queue: UnitCommands | null;
   error: string | null;
+  refresh: () => void;
 } {
+  const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{
     unitId: string;
     queue: UnitCommands | null;
@@ -30,6 +32,8 @@ export function useQueue(unitId: string | null): {
   } | null>(null);
 
   useEffect(() => {
+    // The revision triggers an immediate replacement read after a refused confirmation.
+    void revision;
     if (unitId === null) return;
     let live = true;
     let out = false;
@@ -56,10 +60,23 @@ export function useQueue(unitId: string | null): {
       // A unit chosen again waits for a new read; its old answer may be minutes old.
       setState(null);
     };
-  }, [unitId]);
+  }, [unitId, revision]);
 
+  const refresh = useCallback(() => {
+    // A refused confirmation stays closed to further sends until its replacement question arrives.
+    setState(null);
+    setRevision((current) => current + 1);
+  }, []);
   const current = state?.unitId === unitId ? state : null;
-  return { queue: current?.queue ?? null, error: current?.error ?? null };
+  return { queue: current?.queue ?? null, error: current?.error ?? null, refresh };
+}
+
+export function removalsNamed(
+  queue: UnitCommands,
+  next: Pick<UnitCommand, 'name' | 'properties'>,
+): string[] {
+  const { replaced, dropped } = displacedBy(queue.waiting, next, queue.waitingLimit);
+  return [...replaced, ...dropped].map((command) => command.id);
 }
 
 export function QueueWarning({
