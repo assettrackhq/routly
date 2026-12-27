@@ -6,7 +6,7 @@ import { expect, it, onTestFinished } from 'vitest';
 
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
-const { alert, audit, driver, vehicle } = await import('../db/schema.js');
+const { alert, alertAction, alertFiring, audit, driver, vehicle } = await import('../db/schema.js');
 const { getAlert, saveAlert } = await import('../domain/alerts/index.js');
 const { WRITES } = await import('./writes/index.js');
 const { READS } = await import('./tools/index.js');
@@ -245,6 +245,93 @@ it('leaves outside addresses out for a key that may not change alerts', async ()
   expect(rows[0]?.actions[0]).not.toHaveProperty('addresses');
   const own = (await run('list_alerts', {})).data as { rows: { actions: object[] }[] };
   expect(own.rows[0]?.actions[0]).toMatchObject({ addresses: ['dispatch@outside.test'] });
+});
+
+it('leaves alert destinations out of a read-only owner grant, and keeps them for a write grant', async () => {
+  type Caller = Parameters<(typeof READS)['list_alerts']['run']>[1];
+  const grant = (access: 'read' | 'write'): Caller =>
+    ({
+      key: null,
+      grant: {
+        id: `grant-${access}`,
+        userId: 'user-1',
+        access,
+        role: 'owner',
+        clientName: 'ChatGPT',
+      },
+    }) as Caller;
+  type Rows = { structuredContent?: Record<string, unknown> };
+  const rowsOf = (answer: Rows) =>
+    (answer.structuredContent as { rows: Record<string, unknown>[] }).rows;
+
+  const made = await run('save_alert', { ...fatigue, name: 'Grant mail' });
+  const id = String(made.data.id);
+  const email = {
+    kind: 'email',
+    to: { userIds: [], roles: [], groupPeople: false },
+    addresses: ['dispatch@outside.test'],
+    subject: 'Tired',
+    body: '',
+  };
+  const hook = { kind: 'webhook', url: 'https://hooks.example.com/grant' };
+  await db
+    .update(alert)
+    .set({ actions: [email, hook] as never })
+    .where(eq(alert.id, id));
+  await db.insert(alertFiring).values({
+    id: 'firing-grant',
+    alertId: id,
+    alertName: 'Grant mail',
+    level: 'critical',
+    vehicleId: 'veh-1',
+    unitName: 'Van A',
+    key: 'firing-grant',
+    at: new Date(),
+    edge: 'start',
+    trigger: {},
+    status: 'fired',
+  });
+  await db.insert(alertAction).values({
+    id: 'action-grant',
+    firingId: 'firing-grant',
+    index: 0,
+    kind: 'email',
+    action: email as never,
+    status: 'done',
+    result: { to: ['dispatch@outside.test'], done: ['dispatch@outside.test'] } as never,
+  });
+  onTestFinished(async () => {
+    await db.delete(alertAction).where(eq(alertAction.firingId, 'firing-grant'));
+    await db.delete(alertFiring).where(eq(alertFiring.id, 'firing-grant'));
+    await db.delete(alert).where(eq(alert.id, id));
+  });
+
+  const readAlerts = rowsOf(await READS.list_alerts!.run({}, grant('read')));
+  const readAlert = readAlerts.find((one) => one.id === id) as {
+    actions: Record<string, unknown>[];
+  };
+  expect(readAlert.actions[0]).not.toHaveProperty('addresses');
+  expect(readAlert.actions[1]).not.toHaveProperty('url');
+
+  const writeAlerts = rowsOf(await READS.list_alerts!.run({}, grant('write')));
+  const writeAlert = writeAlerts.find((one) => one.id === id) as {
+    actions: Record<string, unknown>[];
+  };
+  expect(writeAlert.actions[0]).toMatchObject({ addresses: ['dispatch@outside.test'] });
+  expect(writeAlert.actions[1]).toMatchObject({ url: 'https://hooks.example.com/grant' });
+
+  const readFirings = rowsOf(await READS.alert_firings!.run({}, grant('read')));
+  const readFired = readFirings.find((one) => one.id === 'firing-grant') as {
+    actions: { result: Record<string, unknown> }[];
+  };
+  expect(readFired.actions[0]?.result).not.toHaveProperty('to');
+  expect(readFired.actions[0]?.result).not.toHaveProperty('done');
+
+  const writeFirings = rowsOf(await READS.alert_firings!.run({}, grant('write')));
+  const writeFired = writeFirings.find((one) => one.id === 'firing-grant') as {
+    actions: { result: Record<string, unknown> }[];
+  };
+  expect(writeFired.actions[0]?.result).toMatchObject({ to: ['dispatch@outside.test'] });
 });
 
 it('refuses a key a webhook url the alert does not hold, and footage without sd.request', async () => {

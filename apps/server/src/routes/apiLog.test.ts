@@ -210,10 +210,14 @@ describe('a live key', () => {
     expect(await said()).toContainEqual(['POST /v1/mcp', 'refused', 'rate_limited']);
   });
 
-  it('stores no key pasted into a name, even one split by an invisible character', async () => {
+  it('stores no key or OAuth token pasted into a name or header, even one split by an invisible character', async () => {
     await post(call(`fsk_${'a'.repeat(20)}`, {}, 1));
     await post(call(`fsk_\u200b${'b'.repeat(20)}`, {}, 1));
-    expect((await rows()).map((r) => r.name)).toEqual(['fsk_…', 'fsk_…']);
+    await post(call(`fsoa_${'c'.repeat(20)}`, {}, 1));
+    await post(call('list_units'), { 'user-agent': `fsor_${'d'.repeat(20)}` });
+    const stored = await rows();
+    expect(stored.map((r) => r.name).sort()).toEqual(['fsk_…', 'fsk_…', 'fsoa_…', 'list_units']);
+    expect(stored.find((r) => r.name === 'list_units')).toMatchObject({ userAgent: 'fsor_…' });
   });
 });
 

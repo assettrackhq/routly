@@ -3,13 +3,15 @@
 import { limits } from '../config/limits.js';
 
 /**
- * A key as it appears in text. Somebody pastes one into a report's name or an event's note, and that
- * text comes back out of this server through a tool answer: the one place to catch it is on the way
- * out. 'fsk_' and eight characters is already enough to be worth hiding.
+ * A Routly credential as it appears in text: an API key (`fsk_`), an OAuth access or refresh token
+ * (`fsoa_`, `fsor_`), or an authorization code (`fsoc_`). Somebody pastes one into a report's name,
+ * an event's note or a client header, and that text comes back out through a tool answer or lands
+ * in the request log: the one place to catch it is on the way out. The prefix and eight characters
+ * is already enough to be worth hiding.
  */
-const KEY_IN_TEXT = /fsk_[A-Za-z0-9_-]{8,}/g;
+const SECRET_IN_TEXT = /(fsk|fsoa|fsor|fsoc)_[A-Za-z0-9_-]{8,}/g;
 
-export const redact = (text: string) => text.replace(KEY_IN_TEXT, 'fsk_…');
+export const redact = (text: string) => text.replace(SECRET_IN_TEXT, '$1_…');
 
 /** The same pass over a whole answer: keys and values, however deep, arrays included. */
 export function scrub<T>(value: T): T {

@@ -4,6 +4,9 @@ import { expect, it } from 'vitest';
 import { fail, MOST, ok, PAGE, page, redact, scrub, window } from './wire.js';
 
 const KEY = 'fsk_9d3f8a2b7c41e60d59f3a8b2c7d14e05';
+const ACCESS = 'fsoa_3f8a2b7c41e60d59f3a8b2c7d14e05';
+const REFRESH = 'fsor_8a2b7c41e60d59f3a8b2c7d14e053f';
+const CODE = 'fsoc_2b7c41e60d59f3a8b2c7d14e053f8a2';
 
 it('takes a key out of text wherever it sits', () => {
   expect(redact(`use ${KEY} to connect`)).toBe('use fsk_… to connect');
@@ -13,6 +16,13 @@ it('takes a key out of text wherever it sits', () => {
   /// Not a key: the prefix on its own is the word, not a secret.
   expect(redact('the fsk_ prefix')).toBe('the fsk_ prefix');
   expect(redact('nothing to hide')).toBe('nothing to hide');
+});
+
+it('takes an OAuth token or code out of text too, keeping its own prefix', () => {
+  expect(redact(`Bearer ${ACCESS} at the endpoint`)).toBe('Bearer fsoa_… at the endpoint');
+  expect(redact(`refresh ${REFRESH}`)).toBe('refresh fsor_…');
+  expect(redact(`code ${CODE}`)).toBe('code fsoc_…');
+  expect(redact('the fsoa_ and fsor_ prefixes')).toBe('the fsoa_ and fsor_ prefixes');
 });
 
 it('takes a key out of a whole answer, however deep it is buried', () => {
