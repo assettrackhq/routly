@@ -2,6 +2,7 @@
 // The board is the default, because an event nobody has looked at is the thing that matters.
 
 import { EVENT_TYPES } from '@routly/contract/plain';
+import { useEffect } from 'react';
 import { type BoardCounts, type Me, type People, type Settings, type Units, useLoad } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
 import { FindBar, Setting } from '@/components/domain/FindBar';
@@ -73,7 +74,14 @@ export function Events({ me }: { me: Me }) {
     const value = params.get(key);
     return value ? [{ key, label: text(value), onRemove: () => set(key, null) }] : [];
   };
-  const groupIds = (params.get('groups') ?? '').split(',').filter(Boolean);
+  const groupsParam = params.get('groups');
+  useEffect(() => {
+    if (!groups || !groupsParam) return;
+    const ids = groupsParam.split(',').filter(Boolean);
+    const kept = ids.filter((id) => groups.some((one) => one.id === id));
+    if (kept.length !== ids.length) set('groups', kept.length ? kept.join(',') : null);
+  }, [groups, groupsParam, set]);
+  const groupIds = (groupsParam ?? '').split(',').filter(Boolean);
   const groupChips = groupIds.flatMap((id) => {
     const found = groups?.find((one) => one.id === id);
     if (!found) return [];
