@@ -69,7 +69,7 @@ function UnitSettingsForm({
     seen.current = unit;
     const previous = baseRef.current;
     const pending = new Set(awaiting.current);
-    awaiting.current = pendingAfterRead(pending, tripRef.current);
+    awaiting.current = pendingAfterRead(pending, tripRef.current, unit);
     setBase(unit);
     setGeneral((held) => mergeGeneralDraft(previous, held, unit));
     setTrip((held) => mergeTripDraft(previous, held, unit, pending));
@@ -88,7 +88,7 @@ function UnitSettingsForm({
         if (tripPatch[key] === null) awaiting.current.add(key);
         else if (tripPatch[key] !== undefined) awaiting.current.delete(key);
       }
-      const next = applyUnitAnswer(base, answer, tripPatch);
+      const next = applyUnitAnswer(baseRef.current, answer, body);
       setBase(next);
       setGeneral(generalDraft(next));
       setTrip(tripDraftAfterPatch(next, tripPatch, awaiting.current));

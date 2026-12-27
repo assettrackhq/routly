@@ -119,9 +119,9 @@ const templates: SensorTemplate[] = [
       ),
     ],
   },
-  {
-    id: 'fmb920',
-    name: 'Teltonika FMB920',
+  ...['fmb920', 'fmb130', 'fmc130'].map((id) => ({
+    id,
+    name: `Teltonika ${id.toUpperCase()}`,
     units: 0,
     entries: [
       entry('ignition', 'Ignition', 'ignition', 'teltonika.239 != 0', '', 'key', {
@@ -131,58 +131,23 @@ const templates: SensorTemplate[] = [
       entry('power', 'Power', 'custom', 'teltonika.66 * 0.001', 'V', 'plug'),
       entry('battery', 'Battery', 'custom', 'teltonika.67 * 0.001', 'V', 'battery'),
       entry('signal', 'Signal', 'custom', 'teltonika.21', '', 'signal'),
+      ...(id === 'fmb920'
+        ? []
+        : [
+            entry('input1', 'Input 1', 'customDigital', 'teltonika.1', '', 'power', {
+              ...words('On', 'neutral', 'Off'),
+            }),
+            entry(
+              'temperature',
+              'Temperature',
+              'custom',
+              'signed(teltonika.72, 32) * 0.1',
+              '°C',
+              'thermometer',
+            ),
+          ]),
     ],
-  },
-  {
-    id: 'fmb130',
-    name: 'Teltonika FMB130',
-    units: 0,
-    entries: [
-      entry('ignition', 'Ignition', 'ignition', 'teltonika.239 != 0', '', 'key', {
-        ...words('On', 'neutral', 'Off'),
-      }),
-      entry('mileage', 'Mileage', 'mileage', 'teltonika.16 * 0.001', 'km', 'milestone'),
-      entry('power', 'Power', 'custom', 'teltonika.66 * 0.001', 'V', 'plug'),
-      entry('battery', 'Battery', 'custom', 'teltonika.67 * 0.001', 'V', 'battery'),
-      entry('signal', 'Signal', 'custom', 'teltonika.21', '', 'signal'),
-      entry('input1', 'Input 1', 'customDigital', 'teltonika.1', '', 'power', {
-        ...words('On', 'neutral', 'Off'),
-      }),
-      entry(
-        'temperature',
-        'Temperature',
-        'custom',
-        'signed(teltonika.72, 32) * 0.1',
-        '°C',
-        'thermometer',
-      ),
-    ],
-  },
-  {
-    id: 'fmc130',
-    name: 'Teltonika FMC130',
-    units: 0,
-    entries: [
-      entry('ignition', 'Ignition', 'ignition', 'teltonika.239 != 0', '', 'key', {
-        ...words('On', 'neutral', 'Off'),
-      }),
-      entry('mileage', 'Mileage', 'mileage', 'teltonika.16 * 0.001', 'km', 'milestone'),
-      entry('power', 'Power', 'custom', 'teltonika.66 * 0.001', 'V', 'plug'),
-      entry('battery', 'Battery', 'custom', 'teltonika.67 * 0.001', 'V', 'battery'),
-      entry('signal', 'Signal', 'custom', 'teltonika.21', '', 'signal'),
-      entry('input1', 'Input 1', 'customDigital', 'teltonika.1', '', 'power', {
-        ...words('On', 'neutral', 'Off'),
-      }),
-      entry(
-        'temperature',
-        'Temperature',
-        'custom',
-        'signed(teltonika.72, 32) * 0.1',
-        '°C',
-        'thermometer',
-      ),
-    ],
-  },
+  })),
 ];
 
 const refuse = (error: string) =>

@@ -1,5 +1,5 @@
 // A page on another origin cannot make a signed-in browser write, whichever header the browser sends;
-// a client that is not a browser, and the two routes that carry their own proof, are not asked.
+// a client that is not a browser, and the routes that carry their own proof, are not asked.
 
 import { expect, it } from 'vitest';
 
@@ -27,7 +27,7 @@ it('lets the console itself and a client that is no browser through', async () =
   expect((await signIn({})).status).toBe(401);
 });
 
-it('leaves reads, ingest and MCP to their own checks', async () => {
+it('leaves reads, ingest, MCP and the OAuth app endpoints to their own checks', async () => {
   const cross = { 'sec-fetch-site': 'cross-site' };
   expect((await app.request('/health', { headers: cross })).status).toBe(200);
   expect((await app.request('/v1/auth/me', { headers: cross })).status).toBe(401);
@@ -35,11 +35,17 @@ it('leaves reads, ingest and MCP to their own checks', async () => {
   const mcp = await app.request('/v1/mcp', { method: 'POST', headers: cross, body: '{}' });
   /// 406 is the MCP transport asking for its Accept header: past the origin check, at its own.
   expect([ingest.status, mcp.status]).toEqual([202, 406]);
+  /// The token and revocation endpoints read no session: a browser-based public client posts
+  /// from its own origin, and the body, not a cookie, is the whole of its proof.
+  for (const path of ['/v1/oauth/token', '/v1/oauth/revoke']) {
+    const res = await app.request(path, { method: 'POST', headers: cross, body: '{}' });
+    expect(res.status, path).toBe(400);
+  }
 });
 
 it('does not let a path that merely starts with an exception through', async () => {
   const cross = { 'sec-fetch-site': 'cross-site' };
-  for (const path of ['/v1/ingestXYZ', '/v1/mcpXYZ']) {
+  for (const path of ['/v1/ingestXYZ', '/v1/mcpXYZ', '/v1/oauth/tokenXYZ']) {
     const res = await app.request(path, { method: 'POST', headers: cross, body: '{}' });
     expect(res.status, path).toBe(403);
   }

@@ -13,6 +13,15 @@ export default function MoreStack() {
       <Stack.Screen name="more/index" options={{ title: 'More', headerLargeTitle: true }} />
       <Stack.Screen name="more/zones" options={{ title: 'Zones', headerLeft: back }} />
       <Stack.Screen name="more/zone/[id]" options={{ title: 'Zone', headerLeft: back }} />
+      <Stack.Screen name="more/zone/new" options={{ title: 'New zone', headerLeft: back }} />
+      <Stack.Screen
+        name="more/zone-group/new"
+        options={{ title: 'New zone group', headerLeft: back }}
+      />
+      <Stack.Screen
+        name="more/zone-group/[id]"
+        options={{ title: 'Zone group', headerLeft: back }}
+      />
       <Stack.Screen name="more/unit-groups" options={{ title: 'Unit groups', headerLeft: back }} />
       <Stack.Screen
         name="more/unit-group/[id]"

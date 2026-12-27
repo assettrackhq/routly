@@ -18,8 +18,6 @@ const DRIVER_FIELDS = {
   driverGroup: { label: 'Driver group', kind: 'dimension', shape: 'text' },
 } as const satisfies Record<string, FieldDef>;
 
-const _DRIVER = { ...UNIT, ...DRIVER_FIELDS };
-
 const SPEED = {
   label: 'Speed',
   kind: 'measure',

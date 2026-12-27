@@ -5,7 +5,7 @@ import { limits } from '../../config/limits.js';
 import { MINUTE_MS } from '../../config/time.js';
 import { CHANNELS_MAX } from '../../domain/fleet/index.js';
 import { requestFootage, shareClip, shareRefusal } from '../../domain/media/index.js';
-import { actorOf, audited } from '../caller.js';
+import { actorOf, agentRole, audited } from '../caller.js';
 import { noUnit } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
@@ -108,7 +108,7 @@ export const VIDEO_WRITES: Record<string, ToolShape> = {
           const id = String(input.mediaId ?? '');
           /// The key's role passed `guard`, so `rbac` has allowed this. What it cannot answer is
           /// whether the owner has since turned sharing off for that role, which is a setting.
-          const role = caller.key?.role;
+          const role = agentRole(caller);
           const refused = role && (await shareRefusal(role, 'clip'));
           if (refused) {
             return fail(

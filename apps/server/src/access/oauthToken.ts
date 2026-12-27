@@ -14,7 +14,7 @@ import {
   organization,
   user,
 } from '../db/schema.js';
-import { hashApiKey } from './apikey.js';
+import { hashApiKey, PREFIX } from './apikey.js';
 import type { Role } from './rbac.js';
 
 /// Prefixes a secret scanner can find a pasted token by, and the server can tell an OAuth secret
@@ -239,9 +239,11 @@ export async function rotateRefreshToken(input: RefreshExchange): Promise<Refres
 
 /**
  * RFC 7009: ends the grant behind an access or refresh token. True when the token was found, even
- * when its grant was already dead; the route answers 200 either way.
+ * when its grant was already dead; the route answers 200 either way. A `clientId` given names the
+ * app asking, and only a token that app was issued ends its grant: another app's token is left
+ * alone, and the route still answers 200 so it cannot probe tokens it does not hold.
  */
-export async function revokeOAuthToken(token: string): Promise<boolean> {
+export async function revokeOAuthToken(token: string, clientId?: string): Promise<boolean> {
   const hash = digest(token);
   const owner = (
     await acrossOrgs(() =>
@@ -267,7 +269,9 @@ export async function revokeOAuthToken(token: string): Promise<boolean> {
           .where(eq(oauthGrant.id, found.grantId))
           .for('update')
       )[0];
-      if (grant) await revokeLocked(grant, now);
+      if (grant && (clientId === undefined || grant.clientId === clientId)) {
+        await revokeLocked(grant, now);
+      }
     }),
   );
   return true;
@@ -282,6 +286,13 @@ export interface ResolvedOAuth {
 
 export type AccessRead =
   { resolved: ResolvedOAuth } | { unresolved: 'unknown' | 'revoked' | 'expired' };
+
+/** An OAuth bearer in the Authorization header, or null. A key (`fsk_`) belongs to the key reader;
+ *  any other bearer is looked up as an access token, and only at `/v1/mcp`. */
+export function readOAuthBearer(req: { header(name: string): string | undefined }): string | null {
+  const bearer = req.header('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  return bearer && !bearer.startsWith(PREFIX) ? bearer : null;
+}
 
 /**
  * The grant an access token opens, or why it opens none. Runs across organisations because a Bearer

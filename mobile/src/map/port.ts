@@ -1,6 +1,9 @@
 import type { LngLat, LngLatBounds } from '@maplibre/maplibre-react-native';
 import { nearestTurn } from '@/domain/geo';
 
+/** Each platform needs a recorded native gesture run before map authoring replaces typed input. */
+export const PROVEN_GESTURE_PLATFORMS: ReadonlySet<string> = new Set<string>();
+
 export type Coordinate = LngLat;
 export type Bounds = LngLatBounds;
 

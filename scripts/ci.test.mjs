@@ -30,7 +30,10 @@ chmodSync(join(temp, 'gh'), 0o755);
 const evaluate = (expression, context, hashes = {}) => {
   const source = expression
     .replace(/^\$\{\{|\}\}$/g, '')
-    .replace(/\b(?:github|needs|steps)(?:\.[\w-]+)+/g, (path) => `get(${JSON.stringify(path)})`);
+    .replace(
+      /\b(?:github|needs|steps|matrix)(?:\.[\w-]+)+/g,
+      (path) => `get(${JSON.stringify(path)})`,
+    );
   const get = (path) => path.split('.').reduce((at, key) => at?.[key] ?? null, context);
   return new Function('get', 'always', 'failure', 'hashFiles', `return (${source});`)(
     get,
@@ -95,7 +98,7 @@ const LANE = {
   check: 'node',
   web: 'tests',
   server: 'tests',
-  e2e: 'console',
+  playwright: 'console',
   gateway: 'gateway',
   'mobile-scope': 'mobile',
 };
@@ -107,6 +110,7 @@ const isEvidence = (step) =>
   ['command-template-evidence', 'report-schedule-evidence'].includes(step.with?.name);
 const isUngated = (step, lane) =>
   UNGATED.includes(step.run) ||
+  step.run === 'pnpm --filter @routly/web e2e:report-schedule' ||
   step.if === 'failure()' ||
   step.if === `failure() && steps.scope.outputs.${lane} == 'true'` ||
   step.if === `always() && steps.scope.outputs.${lane} == 'true'` ||
@@ -219,11 +223,26 @@ test('a scoped job skips step by step and never as a whole', () => {
 
 /** Scheduled-mail evidence covers actual persisted SMTP results at both responsive widths. */
 test('a console run uploads the preserved report-schedule screenshots on success or failure', () => {
-  const step = jobs.e2e.steps.find((one) => one.with?.name === 'report-schedule-evidence');
+  const step = jobs.playwright.steps.find((one) => one.with?.name === 'report-schedule-evidence');
   assert.ok(step);
-  const ordinary = jobs.e2e.steps.findIndex((one) => one.run === 'pnpm --filter @routly/web e2e');
+  const ordinary = jobs.playwright.steps.findIndex((one) =>
+    one.run?.startsWith('pnpm --filter @routly/web e2e --project='),
+  );
+  const evidence = jobs.playwright.steps.findIndex(
+    (one) => one.run === 'pnpm --filter @routly/web e2e:report-schedule',
+  );
+  assert.ok(evidence >= 0 && evidence < jobs.playwright.steps.indexOf(step));
+  for (const suite of ['console', 'screens']) {
+    for (const enabled of ['true', 'false']) {
+      const context = { matrix: { suite }, steps: { scope: { outputs: { console: enabled } } } };
+      assert.equal(
+        evaluate(jobs.playwright.steps[evidence].if, context),
+        suite === 'console' && enabled === 'true',
+      );
+    }
+  }
   // The ordinary Playwright pass recursively clears its parent output root.
-  assert.ok(jobs.e2e.steps.indexOf(step) < ordinary);
+  assert.ok(jobs.playwright.steps.indexOf(step) < ordinary);
   const hash = "hashFiles('apps/web/test-results/report-schedule-evidence/**/*.png') != ''";
   assert.equal(step.if, `always() && steps.scope.outputs.console == 'true' && ${hash}`);
   assert.equal(step.with.path, 'apps/web/test-results/report-schedule-evidence/');
@@ -242,7 +261,7 @@ test('a console run uploads the preserved report-schedule screenshots on success
  * turn this into an empty upload.
  */
 test('a completed console run uploads the command-template screenshots', () => {
-  const step = jobs.e2e.steps.find((one) => one.with?.name === 'command-template-evidence');
+  const step = jobs.playwright.steps.find((one) => one.with?.name === 'command-template-evidence');
   assert.ok(step);
   assert.equal(
     step.if,
@@ -261,7 +280,9 @@ test('a completed console run uploads the command-template screenshots', () => {
     true,
   );
   assert.equal(evaluate(step.if, { steps: { scope: { outputs: { console: 'false' } } } }), false);
-  const traces = jobs.e2e.steps.find((one) => one.with?.name === 'e2e-traces');
+  const traces = jobs.playwright.steps.find(
+    (one) => one.with?.name === `e2e-traces-\${{ matrix.suite }}`,
+  );
   assert.equal(traces.if, 'failure()');
   assert.equal(traces.with.path, 'apps/web/test-results/');
   assert.equal(step.uses, traces.uses);
@@ -374,6 +395,17 @@ test('the mobile verdict passes only a selected run or an intended skip', () => 
   ]) {
     assert.equal(verdict(selected, results), false, `${selected}: ${results}`);
   }
+});
+
+test('both Playwright projects gate the required e2e check', () => {
+  assert.deepEqual(jobs.playwright.strategy.matrix.suite, ['console', 'screens']);
+  assert.equal(jobs.playwright.env.E2E_SUITE, `\${{ matrix.suite }}`);
+  assert.ok(
+    jobs.playwright.steps.some((step) => step.run?.endsWith(`e2e --project=\${{ matrix.suite }}`)),
+  );
+  assert.equal(jobs.e2e.needs, 'playwright');
+  assert.match(jobs.e2e.if, /^always\(\) && /);
+  assert.equal(jobs.e2e.steps[0].run, `test "\${{ needs.playwright.result }}" = success`);
 });
 
 test('max-lines counts the mobile client', () => {

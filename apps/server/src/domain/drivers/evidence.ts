@@ -1,26 +1,3 @@
-/// Direct drivers and current groups are alternatives. The historical group's label is never stored:
-/// current live membership is read separately for every temporal run.
-export function driverScopeIds(
-  drivers: Iterable<string>,
-  groups: Iterable<string>,
-): Map<string, Set<string>> {
-  const selected = new Map<string, Set<string>>();
-  for (const id of drivers) selected.set(`driver:${id}`, new Set());
-  for (const id of groups) selected.set(`group:${id}`, new Set());
-  return selected;
-}
-
-export function matchesDriverScope(
-  attributed: { driverId?: string; driverGroupIds: string[] },
-  selected: ReadonlyMap<string, ReadonlySet<string>>,
-): boolean {
-  return Boolean(
-    attributed.driverId &&
-      (selected.has(`driver:${attributed.driverId}`) ||
-        attributed.driverGroupIds.some((id) => selected.has(`group:${id}`))),
-  );
-}
-
 import type { Raw } from '../../reports/engine/index.js';
 import type { temporalDrivers } from './scopes.js';
 

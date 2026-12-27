@@ -186,9 +186,14 @@ jobs:
         run: node scripts/commit-msg.mjs --range "$BEFORE..$AFTER"
 
   # The console against a real server on a demo fleet, in a real browser: e2e/*.e2e.ts in apps/web.
-  # One stand serves every test at once; only the headless shell is installed, cached by version.
-  # The stand serves the console's production build, so no other job builds it.
-  e2e:
+  # The console uses a seeded server. Screens use only the demo build and a frozen clock.
+  playwright:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [console, screens]
+    env:
+      E2E_SUITE: ${{ matrix.suite }}
     if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -211,7 +216,7 @@ jobs:
       # The runner's image already holds the libraries Chrome needs, so no --with-deps and no apt.
       - if: steps.scope.outputs.console == 'true'
         run: pnpm --filter @routly/web exec playwright install --only-shell chromium
-      - if: steps.scope.outputs.console == 'true'
+      - if: steps.scope.outputs.console == 'true' && matrix.suite == 'console'
         name: Scheduled report visual evidence
         run: pnpm --filter @routly/web e2e:report-schedule
       # Preserve the proofs before the ordinary Playwright run clears parent test-results.
@@ -223,11 +228,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - if: steps.scope.outputs.console == 'true'
-        run: pnpm --filter @routly/web e2e
+        run: pnpm --filter @routly/web e2e --project=${{ matrix.suite }}
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-traces
+          name: e2e-traces-${{ matrix.suite }}
           path: apps/web/test-results/
           retention-days: 7
 
@@ -238,6 +243,14 @@ jobs:
           path: apps/web/test-results/**/command-templates-*.png
           if-no-files-found: ignore
           retention-days: 7
+
+  # The ruleset requires one verdict even when one matrix leg fails or is cancelled.
+  e2e:
+    needs: playwright
+    if: always() && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.playwright.result }}" = success
 
   gateway:
     if: github.event.pull_request.draft != true
