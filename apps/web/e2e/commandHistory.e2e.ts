@@ -1,6 +1,6 @@
 // The unit's Commands tab and the audit's Commands filter: what is waiting, what a full queue drops
 // and what became of each command.
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, type Route, test } from '@playwright/test';
 import type { UnitCommand } from '@routly/contract';
 import { go, stand } from './commandStand.ts';
 
@@ -168,6 +168,46 @@ test('the audit filter for commands shows their unit, template and status', asyn
   await expect(place).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/units/${unit.id}\\?tab=commands$`));
+});
+
+test("a command cannot be sent before its unit's queue has been read", async ({ page }) => {
+  const { unit, runs, ask } = await stand(page);
+  await history(
+    page,
+    unit.id,
+    Array.from({ length: 10 }, (_, i) =>
+      row(`w${i}`, `Waiting ${i}`, { createdAt: `2026-01-15T10:0${9 - i}:00.000Z` }),
+    ),
+  );
+  let stage: 'held' | 'failed' | 'full' = 'held';
+  let held: Route | null = null;
+  await page.route(`**/v1/vehicles/${unit.id}/commands?page=1&pageSize=1`, (route) => {
+    if (stage === 'held') {
+      held = route;
+      return;
+    }
+    if (stage === 'failed') return route.fulfill({ status: 500, json: { error: 'No queue' } });
+    return route.fallback();
+  });
+  await page.goto(`/units/${unit.id}?tab=commands`);
+  await expect(page.getByText('10 of 10 waiting')).toBeVisible();
+  await page.getByRole('button', { name: 'Send command' }).click();
+  const check = await ask('First');
+  const goButton = check.getByRole('button', { name: go });
+  await expect.poll(() => held !== null).toBe(true);
+  await expect(goButton).toBeDisabled();
+
+  stage = 'failed';
+  await held!.fulfill({ status: 500, json: { error: 'No queue' } });
+  await expect(check.getByText('No queue')).toBeVisible();
+  await expect(goButton).toBeDisabled();
+
+  stage = 'full';
+  await expect(
+    check.getByText(/“Waiting 9” from .* sent by Alex Moreno, will be removed\./),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(goButton).toBeEnabled();
+  expect(runs).toEqual([]);
 });
 
 test('on a phone the tab row shows the Commands tab and gives the others by scroll and keyboard', async ({

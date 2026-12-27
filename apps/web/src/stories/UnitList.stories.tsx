@@ -222,7 +222,7 @@ const picker = (error: string | null): StoryObj => ({
 export const PickerLoading = picker(null);
 export const PickerFailed = picker('The server did not answer.');
 
-const check = { busy: false, error: null, onSend: () => {}, onClose: () => {} };
+const check = { busy: false, ready: true, error: null, onSend: () => {}, onClose: () => {} };
 export const Confirmation: StoryObj<{ busy: boolean; error: string }> = {
   args: { busy: false, error: '' },
   render: ({ busy, error }) => (
