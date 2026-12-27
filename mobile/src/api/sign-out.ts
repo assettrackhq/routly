@@ -288,35 +288,37 @@ export const closeSession = async (
   const closed = commitStore(async () => {
     // A repeated sign-out must not discard a revocation marker it has not promoted.
     if (!record) await recoverClosed();
-    let recorded = false;
     if (record) {
       await readPending()
         .then(async (owed) => {
           await writePending([...owed.filter((one) => !matches(one, record)), record]);
-          recorded = true;
         })
-        .catch(() => {
-          // The credential-slot record below preserves this failure without restoring an identity.
+        .catch(async () => {
+          // Replace the cookie before deleting it: this marker is never an adoptable identity.
+          await Store.setItemAsync(COOKIE, `${CLOSED}${JSON.stringify(record)}`, {
+            keychainAccessible: Store.WHEN_UNLOCKED,
+          });
         });
     }
     try {
       await forget();
     } catch (reason) {
-      // A durable primary record or the marker below already disowns this captured session.
+      // A durable primary record or the marker above already disowns this captured session.
       if (!record) throw reason;
     }
-    if (record && !recorded) {
-      // Preserve revocation even after removal; this value is never an adoptable cookie.
-      await Store.setItemAsync(COOKIE, `${CLOSED}${JSON.stringify(record)}`, {
-        keychainAccessible: Store.WHEN_UNLOCKED,
-      });
-    }
   });
-  // The provider keeps a replacement sign-in out until this old-session cancellation has completed.
-  // Local marker storage must never bypass old-request cancellation or the captured-cookie stop.
-  await closed.catch(() => {});
+  // Preserve the original credential if neither closure record is writable: local sign-out has not
+  // completed durably. Captured-cookie cleanup still runs, but cannot bypass this error boundary.
+  const failure = await closed.then(
+    () => null,
+    (reason: unknown) => reason,
+  );
   cancelRequests();
   await stopLiveFor(at, cookie);
   // Revocation starts only after the captured-cookie stop; its pending record survives a failure.
   if (record) void settle(record, revoke(record.base, record.cookie));
+  if (failure) {
+    publish(true);
+    throw failure;
+  }
 };
