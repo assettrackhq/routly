@@ -86,9 +86,11 @@ export const unitCommandBody = z
   .meta({ id: 'UnitCommandBody' });
 export type UnitCommandBody = z.infer<typeof unitCommandBody>;
 
+/** Waiting command IDs one confirmation names; the server bounds a group run by its own limit. */
+export const expectedRemovalIds = z.array(z.string().min(1));
+
 /** Waiting command IDs the sender's question named; omitted keeps the unguarded legacy send. */
-export const expectedRemovals = z
-  .array(z.string().min(1))
+export const expectedRemovals = expectedRemovalIds
   .optional()
   .describe(
     'IDs of the queued commands this send confirmed for removal. Omit for the legacy behavior; an empty list confirms that nothing was named.',

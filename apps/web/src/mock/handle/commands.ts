@@ -16,6 +16,7 @@ import {
 import { HOUR_MS } from '@/domain/time';
 import { unitGroups, units } from '../fixtures';
 import type { Body } from './index.js';
+import * as removals from './templateRefusals.js';
 
 const WAITING_LIMIT = 10;
 const AT = '2026-01-12T09:00:00.000Z';
@@ -140,7 +141,7 @@ function checkAnswer(template: CommandTemplate, body: Body): CommandTemplateChec
       unitName: unit.name,
       protocol: unit.protocol ?? unit.expectedProtocol,
       refusal,
-      removed: null,
+      removed: [],
       replaced: [],
     };
     if (refusal) {
@@ -153,7 +154,7 @@ function checkAnswer(template: CommandTemplate, body: Body): CommandTemplateChec
     const { replaced } = displacedBy(open, next, WAITING_LIMIT);
     const gone = new Set([...dropped, ...replaced].map((one) => one.id));
     const ahead = open.filter((one) => !gone.has(one.id));
-    const item = { ...base, removed: dropped[0] ?? null, replaced };
+    const item = { ...base, removed: dropped, replaced };
     if (unit.connected && ahead.length === 0) receivesNow.push(item);
     else queued.push(item);
   }
@@ -172,26 +173,47 @@ function checkAnswer(template: CommandTemplate, body: Body): CommandTemplateChec
   };
 }
 
-function runAnswer(template: CommandTemplate, body: Body): CommandTemplateRun | undefined {
+const conflict = (error: string) => Response.json({ error }, { status: 409 });
+
+function runAnswer(
+  template: CommandTemplate,
+  body: Body,
+): CommandTemplateRun | Response | undefined {
   const members = targetsOf(body);
   if (!members) return undefined;
   const groupId = body.kind === 'group' ? String(body.groupId) : null;
+  RUN_COUNT += 1;
+  const id =
+    typeof body.id === 'string' && body.id
+      ? body.id
+      : `r${Date.now().toString(36)}-${RUN_COUNT.toString(36)}`;
+  const known = RUNS.get(id);
+  if (known) {
+    if (known.templateId !== template.id || known.groupId !== groupId)
+      return conflict('this run id belongs to another command; choose a new id');
+    return known;
+  }
+  if (body.kind === 'group' && Array.isArray(body.checkedUnitIds)) {
+    const checked = new Set(
+      body.checkedUnitIds.filter((one): one is string => typeof one === 'string'),
+    );
+    if (checked.size !== members.length || !members.every((unit) => checked.has(unit.id)))
+      return conflict('the group changed since the check; check it again before sending');
+  }
   const group = groupId ? unitGroups.find((one) => one.id === groupId) : null;
   const targets: CommandTemplateTarget[] = [];
   for (const unit of members) {
     const reason = compatibility(unit, template.command, template.protocol, template.profiles);
     if (reason) {
-      targets.push({
-        unitId: unit.id,
-        unitName: unit.name,
-        protocol: unit.protocol ?? unit.expectedProtocol,
-        compatible: false,
-        commandId: null,
-        state: null,
-        reply: null,
-        error: null,
-        refusal: refusalSentence(unit.name, reason),
-      });
+      targets.push(removals.refusedTarget(unit, refusalSentence(unit.name, reason)));
+      continue;
+    }
+    const expected = removals.expectedRemovalsOf(body, unit.id);
+    if (
+      expected !== undefined &&
+      removals.queueChanged(openOf(unit.id), questionOf(template), WAITING_LIMIT, expected)
+    ) {
+      targets.push(removals.refusedTarget(unit, removals.CHANGED_QUEUE));
       continue;
     }
     const command = sent(unit.id, template.command, template.properties ?? {}, {
@@ -210,9 +232,8 @@ function runAnswer(template: CommandTemplate, body: Body): CommandTemplateRun | 
       refusal: null,
     });
   }
-  RUN_COUNT += 1;
   const made: CommandTemplateRun = {
-    id: `r${Date.now().toString(36)}-${RUN_COUNT.toString(36)}`,
+    id,
     templateId: template.id,
     templateName: template.name,
     templateRevision: template.revision,

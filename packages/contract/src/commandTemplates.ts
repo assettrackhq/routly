@@ -1,12 +1,12 @@
 // A saved command is the same typed question as one sent from a unit. Its run stores the target
 // membership and compatibility decisions, including refusals that never enter the device queue.
 import { z } from 'zod';
-import type { UnitCommandBody } from './commands.js';
 import {
   COMMAND_NAMES,
   COMMAND_STATES,
   COMMANDS_BY_PROTOCOL,
   type CommandName,
+  expectedRemovalIds,
   expectedRemovals,
   unitCommand,
   unitCommandBody,
@@ -96,6 +96,9 @@ export const commandTemplatePatch = z
   })
   .meta({ id: 'CommandTemplatePatch' });
 
+const runId = z.string().min(1).max(64).describe('Repeating this id returns the existing run.');
+const checkedUnitIdList = z.array(z.string().min(1));
+const expectedRemovalsByUnit = z.record(z.string().min(1), expectedRemovalIds);
 export const commandTemplateRunBody = z
   .discriminatedUnion('kind', [
     z.strictObject({
@@ -103,11 +106,23 @@ export const commandTemplateRunBody = z
       unitId: z.string().min(1),
       revision: templateRevision,
       expectedRemovals,
+      id: runId.optional(),
     }),
     z.strictObject({
       kind: z.literal('group'),
       groupId: z.string().min(1),
       revision: templateRevision,
+      id: runId.optional(),
+      checkedUnitIds: checkedUnitIdList
+        .optional()
+        .describe(
+          'The unit ids the check showed for this group; when present, the run refuses with 409 if the group now has different members.',
+        ),
+      expectedRemovals: expectedRemovalsByUnit
+        .optional()
+        .describe(
+          'Per unit id, the queued command ids the check showed this send confirms for removal. When present, a unit without an entry confirms none; omit for the legacy behavior.',
+        ),
     }),
   ])
   .meta({ id: 'CommandTemplateRunBody' });
@@ -136,9 +151,11 @@ export const commandTemplateCheckUnit = answer({
   unitName: z.string(),
   protocol: protocolAnswer,
   refusal: z.string().nullable(),
-  removed: unitCommand
-    .nullable()
-    .describe('The oldest waiting command a full queue would remove; null when none is removed.'),
+  removed: z
+    .array(unitCommand)
+    .describe(
+      'Waiting commands a full queue would remove, oldest first; empty when none is removed.',
+    ),
   replaced: z
     .array(unitCommand)
     .describe('Open commands of the same output this send replaces; empty when none is replaced.'),
@@ -238,7 +255,7 @@ export const COMMAND_TEMPLATE_ROUTES: Route[] = [
   {
     method: 'get',
     path: '/v1/commands/templates/results/{id}',
-    summary: 'One immutable template submission and its first page of per-unit outcomes.',
+    summary: 'One immutable template submission and all of its per-unit outcomes.',
     action: null,
     answers: { 200: commandTemplateRun, 401: apiError, 404: apiError, 413: apiError },
   },
@@ -297,41 +314,3 @@ export const COMMAND_TEMPLATE_ROUTES: Route[] = [
     },
   },
 ];
-
-/** One adapter from the two transport fields to unitCommandBody, used by both HTTP save and run. */
-export function parseTemplateQuestion(input: unknown):
-  | {
-      data: {
-        name: UnitCommandBody['name'];
-        properties?: Extract<UnitCommandBody, { properties: unknown }>['properties'];
-        profiles: string[];
-        protocol: SupportedProtocol;
-      };
-    }
-  | { error: string } {
-  const question = newCommandTemplate.shape.question.safeParse(input);
-  if (!question.success) return { error: question.error.issues[0]?.message ?? 'invalid question' };
-  // The stored shape carries command and profiles; only this request vocabulary has `name`.
-  const typed = question.data as {
-    command: UnitCommandBody['name'];
-    profiles: string[];
-    protocol: SupportedProtocol;
-    properties?: Extract<UnitCommandBody, { properties: unknown }>['properties'];
-  };
-  const body = unitCommandBody.parse({
-    name: typed.command,
-    ...(typed.properties === undefined ? {} : { properties: typed.properties }),
-  } as UnitCommandBody);
-  if (!COMMANDS_BY_PROTOCOL[typed.protocol].includes(body.name))
-    return {
-      error: `${typed.protocol} supports ${COMMANDS_BY_PROTOCOL[typed.protocol].join(', ') || 'no commands'}, not ${body.name}. No command was saved.`,
-    };
-  return {
-    data: {
-      name: body.name,
-      ...('properties' in body ? { properties: body.properties } : {}),
-      profiles: typed.profiles,
-      protocol: typed.protocol,
-    },
-  };
-}

@@ -3,7 +3,7 @@
 import type { CommandState, DeviceProtocol, Role } from '@routly/contract';
 import { count, desc, eq, inArray, or } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import { db } from '../../db/client.js';
+import { db, type Tx } from '../../db/client.js';
 import { commandTemplateRun, commandTemplateTarget, unitCommand } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { enqueueCommand } from './queue.js';
@@ -14,33 +14,96 @@ export { compatibility } from './templateDecision.js';
 
 type RunRow = typeof commandTemplateRun.$inferSelect;
 type TargetRow = typeof commandTemplateTarget.$inferSelect;
+export type RunOptions = {
+  id?: string;
+  checkedUnitIds?: readonly string[];
+  expectedRemovals?: Readonly<Record<string, readonly string[]>>;
+};
+
+const runIdConflict = () =>
+  new TemplateConflictError('this run id belongs to another command; choose a new id');
+const membersChanged = () =>
+  new TemplateConflictError('the group changed since the check; check it again before sending');
+
+async function runWithId(tx: Tx, id: string) {
+  const [row] = await tx
+    .select()
+    .from(commandTemplateRun)
+    .where(eq(commandTemplateRun.id, id))
+    .limit(1);
+  return row ?? null;
+}
+
+function sameRun(
+  row: RunRow,
+  templateId: string,
+  target: Target,
+  actor: Pick<Actor, 'id'>,
+): boolean {
+  if (row.templateId !== templateId || row.actorId !== actor.id) return false;
+  if (target.kind === 'group') return row.groupId === target.groupId;
+  return row.groupId === null && row.unitIds.length === 1 && row.unitIds[0] === target.unitId;
+}
+
+function sameMembers(actual: readonly string[], checked: readonly string[]): boolean {
+  const have = [...new Set(actual)].sort();
+  const saw = [...new Set(checked)].sort();
+  return have.length === saw.length && have.every((id, index) => id === saw[index]);
+}
 
 export async function runTemplate(
   templateId: string,
   target: Target,
   revision: number,
   actor: Actor & { role: Role },
+  options: RunOptions = {},
 ) {
   const prepared = await db.transaction(async (tx) => {
     const current = await lockedTemplate(tx, templateId);
+    if (options.id) {
+      const existing = await runWithId(tx, options.id);
+      if (existing) {
+        if (!sameRun(existing, templateId, target, actor)) throw runIdConflict();
+        return { existing: existing.id };
+      }
+    }
     const decided = await decideTemplate(tx, current, target, revision, actor.role);
     if ('error' in decided) return decided;
     const { template, body, members } = decided;
-    const runId = newId();
-    await tx.insert(commandTemplateRun).values({
-      id: runId,
-      templateId,
-      templateRevision: template.revision,
-      templateName: template.name,
-      profiles: template.profiles,
-      groupId: target.kind === 'group' ? target.groupId : null,
-      unitIds: members.map((one) => one.id),
-      actorId: actor.id,
-      actorName: actor.name,
-      command: template.command,
-      protocol: template.protocol,
-      properties: template.properties,
-    });
+    if (
+      target.kind === 'group' &&
+      options.checkedUnitIds &&
+      !sameMembers(
+        members.map((one) => one.id),
+        options.checkedUnitIds,
+      )
+    )
+      throw membersChanged();
+    const runId = options.id ?? newId();
+    const [inserted] = await tx
+      .insert(commandTemplateRun)
+      .values({
+        id: runId,
+        templateId,
+        templateRevision: template.revision,
+        templateName: template.name,
+        profiles: template.profiles,
+        groupId: target.kind === 'group' ? target.groupId : null,
+        unitIds: members.map((one) => one.id),
+        actorId: actor.id,
+        actorName: actor.name,
+        command: template.command,
+        protocol: template.protocol,
+        properties: template.properties,
+      })
+      .onConflictDoNothing({ target: commandTemplateRun.id })
+      .returning({ id: commandTemplateRun.id });
+    if (!inserted) {
+      const existing = await runWithId(tx, runId);
+      if (existing && sameRun(existing, templateId, target, actor))
+        return { existing: existing.id };
+      throw runIdConflict();
+    }
     const targets = members.map((unit) => {
       const reason = compatibility(unit, template.command, template.protocol, template.profiles);
       return {
@@ -61,13 +124,21 @@ export async function runTemplate(
       throw new TemplateConflictError('this template was changed; read its new revision');
     return null;
   }
+  if ('existing' in prepared && typeof prepared.existing === 'string') {
+    const run = await templateRun(prepared.existing);
+    return run ? { run, audit: null, template: null, target, created: false } : null;
+  }
   const { body, targets, template } = prepared.data;
   for (const row of targets.filter((one) => one.compatible)) {
     try {
       const expected =
-        target.kind === 'unit' && target.expectedRemovals !== undefined
-          ? { expectedRemovals: target.expectedRemovals }
-          : {};
+        target.kind === 'unit'
+          ? target.expectedRemovals !== undefined
+            ? { expectedRemovals: target.expectedRemovals }
+            : {}
+          : options.expectedRemovals !== undefined
+            ? { expectedRemovals: [...(options.expectedRemovals[row.unitId] ?? [])] }
+            : {};
       const sent = await enqueueCommand(
         row.unitId,
         { ...body, ...expected },
@@ -106,21 +177,14 @@ export async function runTemplate(
           .where(eq(commandTemplateTarget.id, row.id));
     }
   }
-  const audit = await completeTemplateRun(prepared.data.runId);
   const run = await templateRun(prepared.data.runId);
-  return run && audit ? { run, audit, template, target } : null;
+  return run ? { run, audit: run, template, target, created: true } : null;
 }
 
-/** Audit covers every submitted target; the HTTP answer and console remain deliberately paged. */
-async function completeTemplateRun(runId: string) {
-  return (
-    (await templateResults(undefined, 1, limits.commandTemplateGroup, runId, true)).runs[0] ?? null
-  );
-}
-
+/** One submission carries every one of its targets, bounded by the group limit when it was made. */
 export async function templateRun(runId: string) {
   return (
-    (await templateResults(undefined, 1, limits.commandTemplateResults, runId)).runs[0] ?? null
+    (await templateResults(undefined, 1, limits.commandTemplateGroup, runId, true)).runs[0] ?? null
   );
 }
 

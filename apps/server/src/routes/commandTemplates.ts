@@ -157,10 +157,14 @@ commandTemplates.post('/templates/:id/check', may('unit.control'), async (c) => 
   const parsed = commandTemplateRunBody.safeParse(await bodyOf<object>(c));
   if (!parsed.success)
     return c.json({ error: parsed.error.issues[0]?.message ?? 'invalid body' }, 400);
+  const target =
+    parsed.data.kind === 'unit'
+      ? parsed.data
+      : { kind: 'group' as const, groupId: parsed.data.groupId };
   try {
     const checked = await checkTemplate(
       c.req.param('id'),
-      parsed.data,
+      target,
       parsed.data.revision,
       senderOf(c),
     );
@@ -174,40 +178,54 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
   const parsed = commandTemplateRunBody.safeParse(await bodyOf<object>(c));
   if (!parsed.success)
     return c.json({ error: parsed.error.issues[0]?.message ?? 'invalid body' }, 400);
+  const target =
+    parsed.data.kind === 'unit'
+      ? parsed.data
+      : { kind: 'group' as const, groupId: parsed.data.groupId };
   try {
     const submitted = await runTemplate(
       c.req.param('id'),
-      parsed.data,
+      target,
       parsed.data.revision,
       senderOf(c),
+      {
+        ...(parsed.data.id === undefined ? {} : { id: parsed.data.id }),
+        ...(parsed.data.kind === 'group' && parsed.data.checkedUnitIds !== undefined
+          ? { checkedUnitIds: parsed.data.checkedUnitIds }
+          : {}),
+        ...(parsed.data.kind === 'group' && parsed.data.expectedRemovals !== undefined
+          ? { expectedRemovals: parsed.data.expectedRemovals }
+          : {}),
+      },
     );
     if (!submitted) return c.json({ error: 'no such unit or group' }, 404);
-    const { run, audit, template } = submitted;
-    await audited(c, 'commands.template.run', run.id, {
-      templateId: template.id,
-      templateName: template.name,
-      revision: template.revision,
-      command: template.command,
-      protocol: template.protocol,
-      properties: template.properties,
-      profiles: template.profiles,
-      target:
-        parsed.data.kind === 'unit'
-          ? { unitId: parsed.data.unitId }
-          : { groupId: parsed.data.groupId },
-      targets: audit.targets.map(
-        ({ unitId, unitName, protocol, compatible, refusal, commandId, state }) => ({
-          unitId,
-          unitName,
-          protocol,
-          compatible,
-          refusal,
-          commandId,
-          state,
-        }),
-      ),
-      unitIds: run.unitIds,
-    });
+    const { run, audit, template, created } = submitted;
+    if (created && audit && template)
+      await audited(c, 'commands.template.run', run.id, {
+        templateId: template.id,
+        templateName: template.name,
+        revision: template.revision,
+        command: template.command,
+        protocol: template.protocol,
+        properties: template.properties,
+        profiles: template.profiles,
+        target:
+          parsed.data.kind === 'unit'
+            ? { unitId: parsed.data.unitId }
+            : { groupId: parsed.data.groupId },
+        targets: audit.targets.map(
+          ({ unitId, unitName, protocol, compatible, refusal, commandId, state }) => ({
+            unitId,
+            unitName,
+            protocol,
+            compatible,
+            refusal,
+            commandId,
+            state,
+          }),
+        ),
+        unitIds: run.unitIds,
+      });
     return c.json(run, 201);
   } catch (error) {
     return templateFailure(c, error);

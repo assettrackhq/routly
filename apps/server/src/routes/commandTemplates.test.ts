@@ -558,7 +558,7 @@ it('refuses a stale saved-command confirmation and accepts the refreshed identif
   });
 });
 
-it('refuses an oversized group and bounds an accepted submission, not its audit snapshot', async () => {
+it('refuses an oversized group and answers every target of an accepted submission, not its audit snapshot', async () => {
   await db.insert(vehicle).values(
     Array.from({ length: limits.commandTemplateGroup }, (_, index) => ({
       id: `large-target-${index}`,
@@ -603,7 +603,12 @@ it('refuses an oversized group and bounds an accepted submission, not its audit 
   const first = commandTemplateRun.parse(await accepted.json());
   expect(accepted.status).toBe(201);
   expect(first.unitIds).toHaveLength(limits.commandTemplateResults + 1);
-  expect(first.targets).toHaveLength(limits.commandTemplateResults);
+  expect(first.targets).toHaveLength(limits.commandTemplateResults + 1);
+  expect(new Set(first.targets.map((target) => target.unitId))).toEqual(new Set(first.unitIds));
+  const whole = commandTemplateRun.parse(
+    await (await call('GET', `/v1/commands/templates/results/${first.id}`, cookies.viewer)).json(),
+  );
+  expect(whole.targets).toHaveLength(limits.commandTemplateResults + 1);
   const next = commandTemplateRuns.parse(
     await (
       await call(
@@ -616,9 +621,7 @@ it('refuses an oversized group and bounds an accepted submission, not its audit 
   expect(next.total).toBe(limits.commandTemplateResults + 1);
   const nextRun = next.runs[0]!;
   expect(nextRun.targets).toHaveLength(1);
-  expect(nextRun.targets[0]?.unitId).toBe(
-    first.unitIds.find((id: string) => !first.targets.some((target) => target.unitId === id)),
-  );
+  expect(first.unitIds).toContain(nextRun.targets[0]?.unitId);
   const logged = await db
     .select()
     .from(audit)
