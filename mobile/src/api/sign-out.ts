@@ -207,7 +207,7 @@ const retire = (retired: (one: Pending) => boolean, abandon = false): Promise<vo
       cookie &&
       (abandon ||
         (base && [...owed].some((one) => retired(one) && matches(one, { base, cookie }))) ||
-        (escaped && retired(escaped)) ||
+        (escaped && retired(escaped) && matches(escaped, { base: base ?? '', cookie })) ||
         (captured && retired(captured)))
     ) {
       await Store.deleteItemAsync(COOKIE);

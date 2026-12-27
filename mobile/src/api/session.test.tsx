@@ -5,7 +5,13 @@ import { LIMITS } from '@/config/limits';
 import { holdLive } from '../media/liveStop';
 import { call, holdCookie } from './client';
 import { type Session, SessionProvider, useSession } from './session';
-import { closeSession, commitStore, savedCookie } from './sign-out';
+import {
+  closeSession,
+  commitStore,
+  restoreCookie,
+  retryRevocations,
+  savedCookie,
+} from './sign-out';
 
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: false }));
 const store = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), remove: vi.fn() }));
@@ -55,6 +61,19 @@ const signedIn = (person: string, cookie: string) =>
     { headers: { 'Set-Cookie': `fs_session=${cookie}; HttpOnly; Secure` } },
   );
 
+const pendingBody = (answer: Response) => {
+  const body = Promise.withResolvers<unknown>();
+  const waiting = Promise.withResolvers<void>();
+  vi.spyOn(answer, 'json').mockImplementation(() => {
+    waiting.resolve();
+    return body.promise;
+  });
+  return { answer, body, waiting };
+};
+
+const noCookieWrite = () =>
+  expect(store.set).not.toHaveBeenCalledWith('routly.cookie', expect.anything(), expect.anything());
+
 // Let the queued operation finish its network/body microtasks before releasing an older write.
 const settledTurn = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 let held: Session | null = null;
@@ -97,15 +116,7 @@ describe('native session transport', () => {
     expect(store.set).not.toHaveBeenCalled();
 
     fetched
-      .mockResolvedValueOnce(
-        Response.json(
-          {
-            id: 'person',
-            measurement: { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' },
-          },
-          { headers: { 'Set-Cookie': 'fs_session=session-secret; HttpOnly; Secure' } },
-        ),
-      )
+      .mockResolvedValueOnce(signedIn('person', 'session-secret'))
       .mockResolvedValueOnce(Response.json({ id: 'person' }));
     await held.signIn(`${BASE}/`, 'person@example.com', 'secret', '123456');
     expect(cookieMirror).toHaveBeenCalledWith('fs_session=session-secret');
@@ -158,8 +169,6 @@ describe('native session transport', () => {
   it.each([
     ['records the credential before removal', 'recorded', 'session-secret'],
     ['retains its non-adoptable marker', 'retained', 'old-secret'],
-    ['retires its acknowledged cookie marker', 'retained-ack', 'old-secret'],
-    ['retains its recovery guard until its raw cookie is purged', 'independent-ack', 'old-secret'],
     ['recovers through its independent protected marker', 'independent', 'session-secret'],
     ['keeps its credential when every protected write fails', 'unwritable', 'session-secret'],
   ])('%s', async (_name, storage, cookie) => {
@@ -179,8 +188,7 @@ describe('native session transport', () => {
         disk.set(key, value);
       });
     }
-    if (storage === 'independent-ack') store.remove.mockRejectedValueOnce('locked');
-    const accepted = storage === 'recorded' || storage.endsWith('-ack');
+    const accepted = storage === 'recorded';
     const stopped = Promise.withResolvers<void>();
     const requests: string[] = [];
     fetched.mockImplementation(async (url) => {
@@ -239,20 +247,65 @@ describe('native session transport', () => {
     expect(disk.get('routly.signout')).toBe(JSON.stringify({ base: BASE, cookie }));
   });
 
-  it('cancels pending sign-in completion after its headers have arrived', async () => {
-    const body = Promise.withResolvers<unknown>();
-    const waiting = Promise.withResolvers<void>();
-    const answer = Response.json(
-      {
-        id: 'old-person',
-        measurement: { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' },
-      },
-      { headers: { 'Set-Cookie': 'fs_session=never-stored; HttpOnly; Secure' } },
-    );
-    vi.spyOn(answer, 'json').mockImplementation(() => {
-      waiting.resolve();
-      return body.promise;
+  it('retires a cookie marker, survives a locked restart, and does not revoke twice', async () => {
+    const disk = memoryStore();
+    disk.set('routly.install', BASE);
+    disk.set('routly.cookie', `revoked-pending:${JSON.stringify({ base: BASE, cookie: 'old' })}`);
+    fetched.mockResolvedValue(Response.json({ ok: true }));
+    store.set.mockRejectedValueOnce(new Error('restart primary locked'));
+    await expect(commitStore(savedCookie)).rejects.toThrow('restart primary locked');
+    expect(disk.get('routly.cookie')).toContain('revoked-pending');
+    await expect(commitStore(savedCookie)).resolves.toBeNull();
+    await retryRevocations();
+    await retryRevocations();
+    expect(fetch).toHaveBeenCalledOnce();
+    fetched.mockClear();
+    await retryRevocations();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the raw guard and a replacement through storage failures', async () => {
+    const disk = memoryStore();
+    disk.set('routly.install', BASE);
+    disk.set('routly.cookie', 'old');
+    store.set.mockImplementation(async (key: string, value: string) => {
+      if (key !== 'routly.recovery') throw new Error('locked');
+      disk.set(key, value);
     });
+    store.remove.mockImplementation(async (key: string) => {
+      if (key === 'routly.cookie') throw new Error('locked');
+      disk.delete(key);
+    });
+    fetched.mockImplementation(async () => Response.json({ ok: true }));
+    await closeSession(BASE, 'old', () => store.remove('routly.cookie'));
+    await vi.waitFor(() => expect(store.remove).toHaveBeenCalledTimes(2));
+    await commitStore(async () => {});
+    expect(disk.get('routly.recovery')?.startsWith('revoked-pending:')).toBe(true);
+    expect(disk.get('routly.cookie')).toBe('old');
+    store.set.mockRejectedValueOnce(new Error('primary locked'));
+    await expect(commitStore(savedCookie)).rejects.toThrow('primary locked');
+    expect(disk.get('routly.recovery')?.startsWith('revoked-pending:')).toBe(true);
+    expect(disk.get('routly.cookie')).toBe('old');
+    store.set.mockImplementation(async (key: string, value: string) => disk.set(key, value));
+    store.remove.mockImplementation(async (key: string) => {
+      if (key === 'routly.recovery') throw new Error('marker locked');
+      disk.delete(key);
+    });
+    await expect(commitStore(restoreCookie)).resolves.toBeNull();
+    await vi.waitFor(() => expect(store.remove).toHaveBeenCalledWith('routly.recovery'));
+    await commitStore(async () => {});
+    await commitStore(async () => {
+      await expect(savedCookie()).resolves.toBeNull();
+      await store.set('routly.install', NEXT);
+      await store.set('routly.cookie', 'new');
+    });
+    await retryRevocations();
+    expect(disk.get('routly.install')).toBe(NEXT);
+    expect(disk.get('routly.cookie')).toBe('new');
+  });
+
+  it('cancels pending sign-in completion after its headers have arrived', async () => {
+    const { answer, body, waiting } = pendingBody(signedIn('old-person', 'never-stored'));
     fetched.mockResolvedValueOnce(answer).mockResolvedValueOnce(Response.json({ ok: true }));
     const held = session();
     const login = held.signIn(BASE, 'person@example.com', 'secret', '123456');
@@ -262,11 +315,7 @@ describe('native session transport', () => {
     await expect(login).resolves.toBe('code');
     await expect(exited).resolves.toBeUndefined();
     expect(store.set).not.toHaveBeenCalledWith('routly.install', BASE);
-    expect(store.set).not.toHaveBeenCalledWith(
-      'routly.cookie',
-      expect.anything(),
-      expect.anything(),
-    );
+    noCookieWrite();
     expect(cookieMirror).toHaveBeenLastCalledWith(null);
   });
 
@@ -279,15 +328,7 @@ describe('native session transport', () => {
       return writing.promise;
     });
     fetched
-      .mockResolvedValueOnce(
-        Response.json(
-          {
-            id: 'old-person',
-            measurement: { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' },
-          },
-          { headers: { 'Set-Cookie': 'fs_session=never-stored; HttpOnly; Secure' } },
-        ),
-      )
+      .mockResolvedValueOnce(signedIn('old-person', 'never-stored'))
       .mockResolvedValueOnce(Response.json({ ok: true }));
     const held = session();
     const login = held.signIn(BASE, 'person@example.com', 'secret', '123456');
@@ -297,21 +338,11 @@ describe('native session transport', () => {
     writing.resolve();
     await expect(login).resolves.toBe('code');
     await expect(exited).resolves.toBeUndefined();
-    expect(store.set).not.toHaveBeenCalledWith(
-      'routly.cookie',
-      expect.anything(),
-      expect.anything(),
-    );
+    noCookieWrite();
   });
 
   it('keeps a newer code step when an older sign-in finishes', async () => {
-    const body = Promise.withResolvers<unknown>();
-    const waiting = Promise.withResolvers<void>();
-    const old = Response.json({ id: 'old-person' });
-    vi.spyOn(old, 'json').mockImplementation(() => {
-      waiting.resolve();
-      return body.promise;
-    });
+    const { answer: old, body, waiting } = pendingBody(Response.json({ id: 'old-person' }));
     fetched.mockResolvedValueOnce(old).mockResolvedValueOnce(Response.json({ twoFactor: true }));
     const held = session();
     const older = held.signIn(BASE, 'old@example.com', 'secret');
@@ -389,24 +420,12 @@ describe('native session transport', () => {
   );
 
   it.each([
-    {
-      outcome: 'rejects with 401',
-      answer: async () => Response.json({ error: 'denied' }, { status: 401 }),
-      failureStatus: 401,
-    },
-    {
-      outcome: 'loses the network',
-      answer: () => Promise.reject(new Error('offline')),
-      failureStatus: 0,
-    },
-    {
-      outcome: 'requires a second factor',
-      answer: async () => Response.json({ twoFactor: true }),
-      failureStatus: null,
-    },
+    ['rejects with 401', async () => Response.json({ error: 'denied' }, { status: 401 }), 401],
+    ['loses the network', () => Promise.reject(new Error('offline')), 0],
+    ['requires a second factor', async () => Response.json({ twoFactor: true }), null],
   ])(
-    'removes an obsolete cookie write when the newer sign-in $outcome',
-    async ({ answer, failureStatus }) => {
+    'removes an obsolete cookie write when the newer sign-in %s',
+    async (_outcome, answer, failureStatus) => {
       const disk = memoryStore();
       const writing = Promise.withResolvers<void>();
       const started = Promise.withResolvers<void>();
@@ -582,16 +601,7 @@ describe('native session transport', () => {
 
 describe('account deletion', () => {
   const open = async () => {
-    fetched.mockResolvedValueOnce(
-      Response.json(
-        {
-          id: 'person',
-          twoFactor: true,
-          measurement: { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' },
-        },
-        { headers: { 'Set-Cookie': 'fs_session=fixture-cookie; HttpOnly; Secure' } },
-      ),
-    );
+    fetched.mockResolvedValueOnce(signedIn('person', 'fixture-cookie'));
     const held = session();
     await held.signIn(BASE, 'fixture@example.test', 'fixture-password');
     vi.clearAllMocks();
