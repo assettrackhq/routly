@@ -30,7 +30,8 @@
       "./messages/timeAlerts/{locale}.json",
       "./messages/account/{locale}.json",
       "./messages/signin/{locale}.json",
-      "./messages/share/{locale}.json"
+      "./messages/share/{locale}.json",
+      "./messages/assistant/{locale}.json"
     ]
   }
 }

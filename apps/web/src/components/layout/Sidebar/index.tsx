@@ -4,7 +4,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { BoardCounts, Me } from '@/api';
-import { PanelLeft } from '@/components/icons';
+import { MessageSquare, PanelLeft } from '@/components/icons';
 import { Link } from '@/components/nav';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
@@ -29,6 +29,7 @@ export function Sidebar({
   installName,
   scope,
   onSignOut,
+  onAsk,
 }: {
   me: Me;
   nav: FrameNav;
@@ -40,6 +41,8 @@ export function Sidebar({
   card: SidebarCard | null;
   installName: string;
   onSignOut: () => void;
+  /** Present only when an owner enabled the Read-only Ask panel. */
+  onAsk?: () => void;
 }) {
   const { pathname } = useLocation();
   /** Per row, and only once its chevron has been used: the rest follow the page. */
@@ -148,6 +151,19 @@ export function Sidebar({
       )}
 
       <div className="space-y-0.5 border-t border-border/70 p-2">
+        {onAsk ? (
+          <Button
+            className="w-full justify-start"
+            size={collapsed ? 'icon' : 'md'}
+            variant="ghost"
+            onClick={onAsk}
+            title={m.assistant_nav_ask()}
+            aria-label={collapsed ? m.assistant_nav_ask() : undefined}
+          >
+            <MessageSquare className="size-4 shrink-0" />
+            {collapsed ? null : m.assistant_nav_ask()}
+          </Button>
+        ) : null}
         <UserMenu me={me} settings={nav.settings} onSignOut={onSignOut} compact={collapsed} />
       </div>
     </aside>

@@ -10,6 +10,7 @@ import { Archive, Clock, ShieldCheck, Tag } from '@/components/icons';
 import { ContentColumn } from '@/components/layout/ContentContext';
 import { FormPage } from '@/components/layout/FormPage';
 import { Skeleton } from '@/components/ui/feedback';
+import { Switch } from '@/components/ui/field';
 import { Confirm } from '@/components/ui/modal';
 import { Problem, RetryProblem } from '@/components/ui/notice';
 import { PickRow, TextRow } from '@/components/ui/setting-rows';
@@ -232,6 +233,21 @@ export function GeneralForm({
                 }}
               />
             </>
+          ),
+        },
+        {
+          id: 'assistant',
+          title: m.settings_panel_assistant(),
+          body: (
+            <div className="border-t border-border pt-3">
+              <Switch
+                checked={data.assistantEnabled}
+                disabled={!mayWrite}
+                onChange={(assistantEnabled) => keep({ assistantEnabled })}
+                label={m.settings_field_assistant_enabled()}
+                hint={m.settings_text_assistant()}
+              />
+            </div>
           ),
         },
         {

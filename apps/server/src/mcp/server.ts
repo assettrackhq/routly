@@ -3,6 +3,7 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { ALL, owingNothing, writeTurn } from '../adapters/engine/index.js';
+import { limits } from '../config/limits.js';
 import { atomically } from '../domain/core/index.js';
 import { findCard, card as toCard } from '../domain/events/index.js';
 import { listUnits, unitAnswer } from '../domain/fleet/index.js';
@@ -10,12 +11,30 @@ import { installZone } from '../domain/settings/index.js';
 import { failed } from '../infra/log.js';
 import { VERSION } from '../infra/version.js';
 import { deps } from '../ports/index.js';
-import { audited, type Caller, clientName, guard, isAgent } from './caller.js';
+import { assistantAllowed, audited, type Caller, clientName, guard, isAgent } from './caller.js';
 import { HANDLERS, SERVED } from './handlers.js';
 import { INSTRUCTIONS } from './instructions.js';
 import type { ToolShape } from './shapes.js';
 import { answerFor, inputFor, measurementFor, resourceFor } from './units.js';
-import { type Answer, fail, REFUSED_MARK, scrub } from './wire.js';
+import { type Answer, fail, REFUSED_MARK, redact, scrub } from './wire.js';
+
+/// Tool arguments, never a transcript, are audit evidence. Explicit credential fields are removed
+/// before the text pass so secrets an install does not mint cannot be persisted either.
+function detailOf(asked: Record<string, unknown>): Record<string, unknown> {
+  const safe = scrub(
+    Object.fromEntries(
+      Object.entries(asked).map(([name, value]) => [
+        name,
+        /^(authorization|proxy-authorization|api[-_]?key|access[-_]?token)$/.test(
+          name.toLowerCase(),
+        )
+          ? '…'
+          : value,
+      ]),
+    ),
+  );
+  return { args: redact(JSON.stringify(safe)).slice(0, limits.assistant.auditArgChars) };
+}
 
 const refusedInside = (tool: string) =>
   fail(
@@ -89,7 +108,7 @@ async function attempt(
   const dry = spec.writes && asked.dryRun === true;
   let answer: Answer;
   try {
-    const refused = guard(spec.action, caller, spec.writes);
+    const refused = guard(spec.action, caller, spec.writes, spec.name);
     if (refused) answer = refused;
     else {
       const measurement = await measurementFor(caller);
@@ -108,7 +127,7 @@ async function attempt(
     failed('mcp tool', err, context);
     answer = refusedInside(spec.name);
   }
-  if ((spec.writes && !dry) || !isAgent(caller)) return answer;
+  if (!caller.person && ((spec.writes && !dry) || !isAgent(caller))) return answer;
   try {
     await askedOf(caller, spec.name, asked, answer);
   } catch (err) {
@@ -163,6 +182,15 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
   };
 
   for (const { spec, shape, config } of REGISTERED) {
+    // Neither name nor schema of a denied tool reaches the provider. guard still protects a
+    // forged call, including a person whose role changes between listing and execution.
+    if (
+      typeof who !== 'function' &&
+      who.person &&
+      !assistantAllowed({ name: spec.name, action: spec.action, writes: spec.writes }, who.person)
+    ) {
+      continue;
+    }
     server.registerTool(
       spec.name,
       config,
@@ -248,6 +276,12 @@ async function askedOf(
   answer: Answer | undefined,
 ) {
   const about = ABOUT.map((field) => asked[field]).find((v) => typeof v === 'string');
+  if (caller.person) {
+    return audited(caller, 'assistant.read', typeof about === 'string' ? about : '', {
+      ...detailOf(asked),
+      ...(answer?.isError ? { refused: answer.structuredContent?.code ?? true } : {}),
+    });
+  }
   await audited(caller, `agent.${tool}`, typeof about === 'string' ? about : '', {
     ...scrub(asked),
     ...(answer?.isError ? { refused: answer.structuredContent?.code ?? true } : {}),

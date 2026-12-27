@@ -79,6 +79,7 @@ export interface Deps {
   state: State;
   jobs: Jobs;
   media: Media;
+  assistant?: import('./assistant.js').Assistant | null;
   /**
    * The organisation work runs in when no caller named one: the single organisation of an install
    * that serves one. An install serving several leaves it out.

@@ -15,6 +15,151 @@
     }
   ],
   "paths": {
+    "/v1/ask-panel/ask": {
+      "post": {
+        "summary": "Ask a read-only question over the signed-in person’s fleet data.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "NOT_CONNECTED",
+                        "THE_ASSISTANT_IS_OFF",
+                        "PROVIDER_FAILED",
+                        "BAD_RESPONSE",
+                        "TOO_BIG",
+                        "ROUND_LIMIT"
+                      ]
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "NOT_CONNECTED",
+                        "THE_ASSISTANT_IS_OFF",
+                        "PROVIDER_FAILED",
+                        "BAD_RESPONSE",
+                        "TOO_BIG",
+                        "ROUND_LIMIT"
+                      ]
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "NOT_CONNECTED",
+                        "THE_ASSISTANT_IS_OFF",
+                        "PROVIDER_FAILED",
+                        "BAD_RESPONSE",
+                        "TOO_BIG",
+                        "ROUND_LIMIT"
+                      ]
+                    }
+                  },
+                  "required": ["error"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantAsk"
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Whether the database and the gateway answer. No session, nothing about the install.",
@@ -20461,6 +20606,35 @@
         },
         "additionalProperties": false
       },
+      "AssistantAnswer": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          }
+        },
+        "required": ["text", "model"],
+        "additionalProperties": false
+      },
+      "AssistantAsk": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "confirmed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": ["question", "confirmed"],
+        "additionalProperties": false
+      },
       "Attention": {
         "type": "object",
         "properties": {
@@ -29261,6 +29435,11 @@
             "pattern": "^[\\x21-\\x7e]*$",
             "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
           },
+          "assistantEnabled": {
+            "default": false,
+            "description": "Whether people may use the assistant.",
+            "type": "boolean"
+          },
           "camera": {
             "$ref": "#/components/schemas/CameraPorts"
           },
@@ -29292,6 +29471,7 @@
           "retentionDays",
           "sharing",
           "openAiChallenge",
+          "assistantEnabled",
           "camera",
           "mail",
           "eventTypes",
@@ -29326,6 +29506,11 @@
             "maxLength": 512,
             "pattern": "^[\\x21-\\x7e]*$",
             "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
+          },
+          "assistantEnabled": {
+            "default": false,
+            "description": "Whether people may use the assistant.",
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -30001,6 +30186,11 @@
             "maxLength": 512,
             "pattern": "^[\\x21-\\x7e]*$",
             "description": "OpenAI's public domain verification token, or empty to keep the endpoint off."
+          },
+          "assistantEnabled": {
+            "default": false,
+            "description": "Whether people may use the assistant.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -30010,7 +30200,8 @@
           "timezoneSet",
           "retentionDays",
           "sharing",
-          "openAiChallenge"
+          "openAiChallenge",
+          "assistantEnabled"
         ],
         "additionalProperties": false
       },

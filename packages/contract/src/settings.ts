@@ -26,6 +26,7 @@ export const storedSettings = answer({
     .max(OPENAI_CHALLENGE_MOST)
     .regex(/^[\x21-\x7e]*$/)
     .describe("OpenAI's public domain verification token, or empty to keep the endpoint off."),
+  assistantEnabled: z.boolean().default(false).describe('Whether people may use the assistant.'),
 }).meta({ id: 'StoredSettings' });
 export type StoredSettings = z.infer<typeof storedSettings>;
 

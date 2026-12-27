@@ -3,6 +3,7 @@
 export * from './access.js';
 export * from './alerting.js';
 export * from './appearance.js';
+export * from './assistant.js';
 export * from './camera.js';
 export * from './cards.js';
 export * from './colour.js';

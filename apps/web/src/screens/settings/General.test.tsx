@@ -37,7 +37,7 @@ describe('GeneralForm', () => {
     expect(html).toContain('Keep video for');
     expect(html).toContain(settings.installName);
     expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>.*Name.*Demo fleet/);
-    expect(html).not.toContain('<input');
+    expect(html).not.toContain('type="text"');
     expect(html).toContain('max-w-[720px]');
     expect(html).not.toContain('aria-pressed');
   });
