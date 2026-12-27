@@ -3,7 +3,7 @@
 // connection and where the app exchanges its code, so a client never guesses a path.
 import { z } from 'zod';
 import { OAUTH_ACCESS } from './plain/oauth.js';
-import { answer, apiError, okAnswer } from './primitives.js';
+import { answer, apiError, isoDate, okAnswer } from './primitives.js';
 import type { Route } from './route.js';
 
 /// The scopes a client may ask for. `read` and `write` are what a grant may do — the console's
@@ -198,6 +198,25 @@ export const oauthTokenError = answer({
 
 /// The revocation endpoint's form body (RFC 7009 §2.1). A public client names itself with the
 /// `client_id` it was issued tokens for; only that app can end the grant behind its own token.
+/// A live connection as Account lists it. The client id itself is not exposed; the app's cached
+/// name and host are enough to recognise it. The person's name is present on both the own and the
+/// key manager's list, so one shape serves both.
+export const oauthGrantInfo = answer({
+  id: z.string(),
+  clientName: z.string(),
+  clientDomain: z.string().describe('The host of the app’s Client ID Metadata Document URL.'),
+  person: answer({ id: z.string(), name: z.string() }),
+  access: z.enum(OAUTH_ACCESS),
+  createdAt: isoDate,
+  lastUsedAt: isoDate.nullable(),
+}).meta({ id: 'OAuthGrantInfo' });
+export type OAuthGrantInfo = z.infer<typeof oauthGrantInfo>;
+
+export const oauthGrants = answer({ grants: z.array(oauthGrantInfo) }).meta({
+  id: 'OAuthGrants',
+});
+export type OAuthGrants = z.infer<typeof oauthGrants>;
+
 export const oauthRevokeRequest = z
   .object({
     token: z.string().describe('The access or refresh token to end the grant behind.'),
@@ -210,6 +229,29 @@ export const oauthRevokeRequest = z
   .meta({ id: 'OAuthRevokeRequest' });
 
 export const OAUTH_ROUTES: Route[] = [
+  {
+    method: 'get',
+    path: '/v1/oauth/grants',
+    summary: "The signed-in person's live connected apps.",
+    action: null,
+    answers: { 200: oauthGrants, 401: apiError, 413: apiError },
+  },
+  {
+    method: 'get',
+    path: '/v1/oauth/grants/all',
+    summary: "Every person's live connected apps, each naming the person who approved it.",
+    action: 'keys.write',
+    answers: { 200: oauthGrants, 401: apiError, 403: apiError, 413: apiError },
+  },
+  {
+    method: 'delete',
+    path: '/v1/oauth/grants/{id}',
+    summary:
+      'Disconnect an app. Its owner may end it; whoever may manage keys may end anyone’s. ' +
+      'Every token behind the grant stops at once.',
+    action: null,
+    answers: { 200: okAnswer, 401: apiError, 404: apiError, 413: apiError },
+  },
   {
     method: 'get',
     path: '/.well-known/oauth-authorization-server',
