@@ -19,6 +19,7 @@ import { type ReplayWindow, windowOfTrip } from '@/trips/replay';
 import { recallReplay, rememberReplay, replayKey } from '@/trips/replayMemory';
 import { TripChronology } from '@/trips/TripChronology';
 import { type PurposeChoice, TripFacts } from '@/trips/TripFacts';
+import { TripSensors } from '@/trips/TripSensors';
 import { useReplay } from '@/trips/useReplay';
 import { Busy, Empty, Frame, Group, Page, Refusal, Txt } from '@/ui';
 
@@ -207,6 +208,17 @@ export default function TripScreen() {
           onSeek={replay.seek}
         />
       ) : null}
+      <TripSensors
+        // A changed unit, trip or signed-in person starts a fresh read and drops the earlier
+        // trip's chosen sensors and values, even while its answer is still on the wire.
+        key={`${base ?? ''}:${me?.id ?? ''}:${id}:${trip.begin}:${trip.end}`}
+        unitId={id}
+        trip={trip}
+        zone={zone}
+        measurement={units}
+        at={replay.clock.at}
+        onSeek={replay.seek}
+      />
       {thread.error ? <Refusal inset>{thread.error}</Refusal> : null}
       {thread.data && !thread.pending ? (
         <TripChronology

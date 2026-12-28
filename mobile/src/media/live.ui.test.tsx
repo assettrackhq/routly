@@ -2,8 +2,9 @@ import { createElement, type ReactNode } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@/config/limits';
-import { LiveView, type Stream } from './live';
+import { LiveView, openLive, type Stream } from './live';
 import { stopLiveFor } from './liveStop';
+import { LIVE_SESSION_ENDED } from './liveText';
 
 const native = vi.hoisted(() => ({
   send: vi.fn(),
@@ -67,6 +68,7 @@ vi.mock('@/ui', () => ({
 const answer = { ok: true, status: 200 } as Response;
 const stream: Stream = { vehicleId: 'unit-1', channel: 1 };
 const screens: ReactTestRenderer[] = [];
+const markup = (screen: ReactTestRenderer) => JSON.stringify(screen.toJSON());
 const advance = (time: number) =>
   act(() => vi.advanceTimersByTimeAsync(time).then(() => undefined));
 const stopCookies = () =>
@@ -74,6 +76,8 @@ const stopCookies = () =>
     const options = call[3];
     return options.body.stop === true ? [options.cookie] : [];
   });
+const startCall = (body: unknown) =>
+  [native.base, 'post', '/v1/live/{vehicleId}', expect.objectContaining({ body })] as const;
 
 const stopRequest = (cookie = 'routly.session=secret') =>
   [
@@ -135,7 +139,61 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-describe('native live ownership', () => {
+describe('native live status', () => {
+  it('shows asking until the first frame and sends the cookie only in player headers', async () => {
+    const screen = await mount();
+    expect(markup(screen)).toContain('Asking the camera');
+    expect(markup(screen)).not.toContain('Playing');
+    expect(native.source?.headers).toEqual({ Cookie: 'routly.session=secret' });
+    expect(native.source?.uri).toContain('/v1/live/unit-1/1/index.m3u8?q=sd');
+    expect(native.source?.uri).not.toMatch(/secret|cookie|routly\.session/i);
+
+    await act(async () => native.video?.onFirstFrameRender());
+    expect(markup(screen)).toContain('Playing');
+    expect(markup(screen)).toContain('"type":"video"');
+    expect(markup(screen)).not.toContain('Asking the camera');
+  });
+
+  it('separates a stall from playing and recovers when playback resumes', async () => {
+    const screen = await mount();
+    await act(async () => native.video?.onFirstFrameRender());
+    await act(async () => native.listeners.statusChange?.({ status: 'loading' } as never));
+    expect(markup(screen)).toContain('Stalled');
+    expect(markup(screen)).toContain('"type":"video"');
+    expect(markup(screen)).not.toContain('Playing');
+    await act(async () => native.listeners.playingChange?.({ isPlaying: true } as never));
+    expect(markup(screen)).toContain('Playing');
+  });
+
+  it('shows a native player reason and retries after failure', async () => {
+    const screen = await mount();
+    await act(async () =>
+      native.listeners.statusChange?.({
+        status: 'error',
+        error: { message: 'decoder refused the stream' },
+      } as never),
+    );
+    expect(markup(screen)).toContain('decoder refused the stream');
+    expect(markup(screen)).toContain('Try again');
+    native.send.mockClear();
+    await act(async () => {
+      screen.root.findAll((one) => typeof one.props.onPress === 'function')[0]!.props.onPress();
+    });
+    expect(native.send).toHaveBeenCalledWith(...startCall({ channel: 1, sub: true }));
+  });
+
+  it('shows expiry and retry when a keepalive ends the started session', async () => {
+    native.send
+      .mockResolvedValueOnce(answer)
+      .mockResolvedValueOnce(Response.json({ error: 'expired' }, { status: 401 }));
+    const screen = await mount();
+    await act(async () => native.video?.onFirstFrameRender());
+    await advance(LIMITS.keepaliveMs);
+    expect(markup(screen)).toContain(LIVE_SESSION_ENDED);
+    expect(markup(screen)).toContain('Try again');
+    expect(native.lost).toHaveBeenCalledOnce();
+  });
+
   it('does not stop a channel reclaimed before an older start answers', async () => {
     const start = delayedResponse();
     const screen = await mount();
@@ -145,6 +203,17 @@ describe('native live ownership', () => {
       await Promise.resolve();
     });
     expect(stopCookies()).toEqual([]);
+  });
+
+  it('starts SD and HD and card playback with their existing live bodies', async () => {
+    await mount();
+    expect(native.send).toHaveBeenLastCalledWith(...startCall({ channel: 1, sub: true }));
+    native.send.mockClear();
+    const screen = screens.at(-1)!;
+    const from = '2026-01-02T03:04:05.000Z';
+    await update(screen, { ...stream, hd: true, from });
+    expect(native.send).toHaveBeenCalledWith(...startCall({ channel: 1, sub: false, from }));
+    expect(native.source?.uri).toContain('q=hd&from=');
   });
 
   it('reclaims a delayed stop under the replacement session cookie', async () => {
@@ -227,5 +296,96 @@ describe('native live ownership', () => {
     await unmount(old);
     await advance(LIMITS.stopGraceMs);
     expect(stopCookies()).toEqual([]);
+  });
+
+  it.each([null, 'replacement'])('keeps a late start from stopping %s', async (replacement) => {
+    const start = delayedResponse();
+    const screen = await mount();
+    if (replacement) {
+      native.headers = { Cookie: 'fs_session=replacement' };
+      await update(screen);
+    }
+    await unmount(screen);
+    if (replacement) {
+      const drained = stopLiveFor(native.base, replacement);
+      await advance(LIMITS.stopGraceMs);
+      await drained;
+      expect(stopCookies()).toEqual(['fs_session=replacement']);
+    }
+    await act(async () => {
+      start.resolve(answer);
+      await Promise.resolve();
+    });
+    if (!replacement) expect(stopCookies()).toEqual([]);
+    await advance(LIMITS.stopGraceMs);
+    expect(stopCookies()).toEqual([
+      replacement ? 'fs_session=replacement' : 'routly.session=secret',
+    ]);
+  });
+
+  it.each(['signout', 'install', 'background', 'leave'] as const)(
+    'stops after the existing grace period on %s',
+    async (why) => {
+      const screen = await mount();
+      native.send.mockClear();
+      if (why === 'signout') {
+        native.phase = 'out';
+        native.headers = {};
+        await update(screen);
+      } else if (why === 'install') {
+        native.base = 'https://two.example.com';
+        native.phase = 'out';
+        await update(screen);
+      } else if (why === 'background') {
+        native.watching = false;
+        await update(screen);
+      } else {
+        await unmount(screen);
+      }
+      expect(native.send).not.toHaveBeenCalled();
+      if (why !== 'leave') expect(markup(screen)).toContain('Stopped');
+      await advance(LIMITS.stopGraceMs);
+      expect(native.send).toHaveBeenCalledWith(...stopRequest());
+    },
+  );
+});
+
+describe('bounded live starts', () => {
+  // Retry attempts cancel the refused answer's body, so every attempt needs its own response.
+  it.each([
+    [
+      'a gateway refusal',
+      () => Response.json({ error: 'still dialling' }, { status: 502 }),
+      502,
+      'The gateway could not start the camera. Try again.',
+    ] as const,
+    [
+      'an offline fault',
+      () => Response.json({ error: 'not attached', fault: 'offline' }, { status: 409 }),
+      409,
+      'The camera is offline. Try again when it reconnects.',
+    ] as const,
+  ])('bounds retries and preserves %s', async (_name, answer, status, message) => {
+    native.send.mockImplementation(async () => answer());
+    const pending = expect(openLive(native.base, 'unit-1', { channel: 1 })).rejects.toMatchObject({
+      status,
+      message,
+    });
+    await advance(LIMITS.startAgainMs * LIMITS.startTries);
+    await pending;
+    expect(native.send).toHaveBeenCalledTimes(LIMITS.startTries);
+  });
+
+  it('cancels the retry pause immediately when the view leaves', async () => {
+    native.send.mockResolvedValue(Response.json({ error: 'still dialling' }, { status: 502 }));
+    const gone = new AbortController();
+    const pending = expect(
+      openLive(native.base, 'unit-1', { channel: 1 }, gone.signal),
+    ).rejects.toMatchObject({ message: 'The view was closed.' });
+    await vi.advanceTimersByTimeAsync(0);
+    gone.abort();
+    await pending;
+    await vi.advanceTimersByTimeAsync(LIMITS.startAgainMs * LIMITS.startTries);
+    expect(native.send).toHaveBeenCalledOnce();
   });
 });

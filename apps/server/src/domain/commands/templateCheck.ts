@@ -83,7 +83,7 @@ export async function checkTemplate(
         unitName: one.unit.name,
         protocol: one.unit.protocol ?? one.unit.expectedProtocol,
         refusal: one.refusal,
-        removed: null,
+        removed: [],
         replaced: [],
       };
       if (one.refusal !== null) {
@@ -96,10 +96,12 @@ export async function checkTemplate(
       const { replaced } = displacedBy(open, body, limits.commands.waiting);
       const gone = new Set([...dropped, ...replaced].map((row) => row.id));
       const ahead = open.filter((row) => !gone.has(row.id));
-      const oldest = dropped[0];
       const item = {
         ...base,
-        removed: oldest ? (commands.get(oldest.id) ?? null) : null,
+        removed: dropped.flatMap((row) => {
+          const command = commands.get(row.id);
+          return command ? [command] : [];
+        }),
         replaced: replaced.flatMap((row) => {
           const command = commands.get(row.id);
           return command ? [command] : [];

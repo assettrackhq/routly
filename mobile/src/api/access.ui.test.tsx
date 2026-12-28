@@ -7,7 +7,7 @@ import { RequireAction } from '@/flows/access';
 import { ThemeProvider } from '@/theme';
 import MediaScreen from '../../app/(app)/(videos)/media/[id]';
 import { FileDetails } from '../media/files';
-import { LINKED_FILE, MEDIA_COMMENTS, MEDIA_STORY } from '../media/media.fixtures';
+import { LINKED_FILE, MEDIA_COMMENTS, MEDIA_FILE, MEDIA_STORY } from '../media/media.fixtures';
 import { ACCESS_FIXTURES } from './access.fixtures';
 import { ApiError, call } from './client';
 import { useLoad, useSend } from './hooks';
@@ -167,6 +167,16 @@ describe('capability-gated screens', () => {
     expect(markup).not.toContain('Save evidence package');
     expect(markup).not.toContain('Hold all files');
     expect(markup).not.toContain('Release all holds');
+    expect(markup).not.toContain('Create event');
+  });
+
+  it('shows story creation to an operator with video.record and not to a viewer', () => {
+    const plain = { ...MEDIA_STORY, eventId: null, eventType: null, parts: [MEDIA_FILE] };
+    const viewer = show(plain);
+    expect(viewer).not.toContain('Create event');
+    const operator = show(plain, 'operator', [...ACCESS_FIXTURES.operator.allowed, 'video.record']);
+    expect(operator).toContain('Create event');
+    expect(operator).toContain('Make this story an event and open it.');
   });
 
   it('hides only media.delete for the operator fixture and keeps the 403 exact', () => {

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
+import type { SensorSeries } from '@/api/schema';
 import TripScreen from '../../app/(app)/(fleet)/unit/[id]/trip';
 import { THREAD, TRIP } from './fixtures';
 
@@ -27,6 +28,7 @@ type Reading = {
 type SendReading = { busy: boolean; error: string | null; send: ReturnType<typeof vi.fn> };
 
 const probe = vi.hoisted(() => ({
+  person: 'person-1',
   params: { id: 'unit-1', day: '2026-03-29', begin: '2026-03-28T22:45:00.000Z' } as {
     id: string;
     day: string;
@@ -37,6 +39,12 @@ const probe = vi.hoisted(() => ({
   writes: {} as Record<string, SendReading>,
   loads: [] as Array<{ path: string; options?: Record<string, unknown> }>,
   rows: [] as Row[],
+  multiChips: [] as Array<{
+    label?: string;
+    choices: Array<{ value: string; label: string }>;
+    chosen: string[];
+    onToggle: (value: string) => void;
+  }>,
   purposes: [] as Array<{ chosen: string; onChoose: (value: string) => void }>,
   fields: [] as Array<{ value: string; onChangeText: (text: string) => void }>,
   buttons: [] as Array<{ label: string; onPress: () => void }>,
@@ -85,6 +93,8 @@ vi.mock('@/api/hooks', () => ({
 }));
 vi.mock('@/api/session', () => ({
   useSession: () => ({
+    base: 'https://fleet.test',
+    me: { id: probe.person },
     measurement: { speed: 'kmh' },
     readerTimezone: 'Europe/Berlin',
   }),
@@ -122,10 +132,12 @@ vi.mock('@/theme', () => ({
   SPACE: { sm: 8, md: 12 },
   RADIUS: { md: 12, pill: 999 },
   TOUCH: 44,
+  toneColor: () => '#007aff',
   useTheme: () => ({
     c: {
       accent: '#007aff',
       accentForeground: '#ffffff',
+      foreground: '#000000',
       subtle: '#eeeeee',
       card: '#ffffff',
       border: '#cccccc',
@@ -168,6 +180,15 @@ vi.mock('@/ui', () => ({
       </button>
     );
   },
+  MultiChips: (props: {
+    label?: string;
+    choices: Array<{ value: string; label: string }>;
+    chosen: string[];
+    onToggle: (value: string) => void;
+  }) => {
+    probe.multiChips.push(props);
+    return <section>{props.choices.map((choice) => choice.label).join(' ')}</section>;
+  },
   Page: ({ children }: Children) => <main>{children}</main>,
   Refusal: ({ children }: Children) => (children ? <aside>{children}</aside> : null),
   Segments: (props: {
@@ -187,6 +208,21 @@ const PURPOSE = '/v1/vehicles/{id}/trips/purpose';
 const TRIPS = '/v1/vehicles/{id}/trips';
 const THREAD_PATH = '/v1/vehicles/{id}/trips/thread';
 const TRACK = '/v1/vehicles/{id}/track';
+const SERIES = '/v1/vehicles/{id}/sensors/series';
+const SENSOR_SERIES: SensorSeries = {
+  sensors: [
+    { key: 'fuel', label: 'Tank', unit: 'L', type: 'fuelLevel', icon: 'fuel', digital: false },
+  ],
+  points: [
+    {
+      at: TRIP.begin,
+      position: null,
+      values: { fuel: 12 },
+      params: {},
+      alarms: [],
+    },
+  ],
+};
 const threadList = () =>
   probe.reads[TRIPS]?.data as { trips: Array<{ id: string; begin: string }> };
 const markup = () => {
@@ -210,10 +246,12 @@ const press = async (label: string) => {
 beforeEach(() => {
   readGeneration = null;
   readRevision = 0;
+  probe.person = 'person-1';
   probe.params = { id: 'unit-1', day: '2026-03-29', begin: TRIP.begin };
   probe.allowed = ['card.write'];
   probe.loads.length = 0;
   probe.rows.length = 0;
+  probe.multiChips.length = 0;
   probe.purposes.length = 0;
   probe.fields.length = 0;
   probe.buttons.length = 0;
@@ -226,6 +264,7 @@ beforeEach(() => {
     [TRIPS]: reading({ trips: [TRIP] }),
     [THREAD_PATH]: reading(THREAD),
     [TRACK]: reading({ points: [] }),
+    [SERIES]: reading(SENSOR_SERIES),
   };
   probe.writes = {
     [COMMENTS]: { busy: false, error: null, send: vi.fn().mockResolvedValue({ id: 'new-line' }) },
@@ -268,6 +307,35 @@ describe('trip screen', () => {
       path: TRACK,
       options: { params: { id: 'unit-1' }, query: { from: TRIP.begin, to: TRIP.end }, skip: false },
     });
+  });
+
+  it('drops the chosen sensors and rereads them when the signed-in person changes', async () => {
+    await open();
+    await act(async () => probe.multiChips.at(-1)?.onToggle('fuel'));
+    expect(probe.multiChips.at(-1)?.chosen).toEqual(['fuel']);
+    expect(probe.rows.some((entry) => entry.title === 'Lowest')).toBe(true);
+    probe.rows.length = 0;
+    probe.loads.length = 0;
+    probe.person = 'person-2';
+    await act(async () => screen.update(<TripScreen />));
+    expect(probe.multiChips.at(-1)?.chosen).toEqual([]);
+    expect(probe.rows.some((entry) => entry.title === 'Lowest')).toBe(false);
+    // The prior person's answer is gone and one fresh read is asked for the new person.
+    expect(probe.loads.filter((entry) => entry.path === SERIES)).toHaveLength(1);
+  });
+
+  it('keeps the route and trip facts usable when the sensors request fails', () => {
+    probe.reads[SERIES] = reading(null, {
+      error: 'Sensor history is unavailable',
+      cause: new ApiError(400, 'Sensor history is unavailable'),
+      pending: false,
+    });
+    const page = markup();
+    expect(page).toContain('12 Harbour Road');
+    expect(page).toContain('No positions were recorded.');
+    expect(page).toContain('Delivery was left at reception.');
+    expect(page).toContain('The install could not be reached. Try again.');
+    expect(probe.multiChips).toHaveLength(0);
   });
 
   it('shows no positions and keeps facts readable when the chronology partially fails', () => {

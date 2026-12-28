@@ -88,21 +88,22 @@ export function Segments<T extends string>({
 }
 
 /**
- * One scrolling row of capsules, where a second tap on the chosen one clears it. For a set too
- * long or too open-ended to be segments — a fortnight of days, a list of groups. A capsule is 32
- * tall because a row of 44-tall ones reads as a row of buttons; the target is grown back to 44
- * with hitSlop, which is what the guidelines ask for — the target, not the paint.
+ * The scroller and capsules Chips and MultiChips share. A capsule is 32 tall because a row of
+ * 44-tall ones reads as a row of buttons; the target is grown back to 44 with hitSlop, which is
+ * what the guidelines ask for — the target, not the paint.
  */
-export function Chips<T extends string>({
+function CapsuleRow<T extends string>({
   choices,
-  chosen,
-  onChoose,
+  isChosen,
+  onPress,
   label,
+  scrollToChosen = false,
 }: {
   choices: Choice<T>[];
-  chosen: T | null;
-  onChoose: (value: T | null) => void;
+  isChosen: (value: T) => boolean;
+  onPress: (value: T, on: boolean) => void;
   label?: string;
+  scrollToChosen?: boolean;
 }) {
   const { c } = useTheme();
   const row = useRef<ScrollViewInstance>(null);
@@ -116,7 +117,7 @@ export function Chips<T extends string>({
       contentContainerStyle={{ gap: SPACE.sm, paddingHorizontal: GUTTER }}
     >
       {choices.map((choice) => {
-        const on = choice.value === chosen;
+        const on = isChosen(choice.value);
         return (
           <Pressable
             key={choice.value}
@@ -125,14 +126,14 @@ export function Chips<T extends string>({
             hitSlop={{ top: SPACE.sm, bottom: SPACE.sm }}
             onLayout={(event) => {
               // A preset choice far along the row starts on screen, once; later taps leave it be.
-              if (!on || shown.current) return;
+              if (!scrollToChosen || !on || shown.current) return;
               shown.current = true;
               const x = Math.max(0, event.nativeEvent.layout.x - GUTTER);
               row.current?.scrollTo({ x, animated: false });
             }}
             onPress={() => {
               feel.select();
-              onChoose(on ? null : choice.value);
+              onPress(choice.value, on);
             }}
             style={({ pressed }) => ({
               backgroundColor: on ? c.accent : c.subtle,
@@ -154,5 +155,56 @@ export function Chips<T extends string>({
         );
       })}
     </ScrollView>
+  );
+}
+
+/**
+ * One scrolling row of capsules, where a second tap on the chosen one clears it. For a set too
+ * long or too open-ended to be segments — a fortnight of days, a list of groups.
+ */
+export function Chips<T extends string>({
+  choices,
+  chosen,
+  onChoose,
+  label,
+}: {
+  choices: Choice<T>[];
+  chosen: T | null;
+  onChoose: (value: T | null) => void;
+  label?: string;
+}) {
+  return (
+    <CapsuleRow
+      choices={choices}
+      label={label}
+      scrollToChosen
+      isChosen={(value) => value === chosen}
+      onPress={(value, on) => onChoose(on ? null : value)}
+    />
+  );
+}
+
+/**
+ * The same row where any number of capsules stand, for the sensors drawn together over one trip.
+ * A tap toggles its capsule; several chosen ones can sit side by side.
+ */
+export function MultiChips<T extends string>({
+  choices,
+  chosen,
+  onToggle,
+  label,
+}: {
+  choices: Choice<T>[];
+  chosen: readonly T[];
+  onToggle: (value: T) => void;
+  label?: string;
+}) {
+  return (
+    <CapsuleRow
+      choices={choices}
+      label={label}
+      isChosen={(value) => chosen.includes(value)}
+      onPress={(value) => onToggle(value)}
+    />
   );
 }

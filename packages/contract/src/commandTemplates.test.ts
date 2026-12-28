@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest';
+import { unitCommandSendBody } from './commands.js';
 import {
+  commandTemplateRunBody,
   coversModel,
   newCommandTemplate,
-  parseTemplateQuestion,
   TEMPLATE_MODELS,
 } from './commandTemplates.js';
+import { parseTemplateQuestion } from './templateQuestion.js';
 
 const base = {
   name: 'Switch',
@@ -55,4 +57,23 @@ it('covers one to fifty models, each named once whatever its case', () => {
     expect(parse(wrong).success).toBe(false);
   expect(coversModel(['FMB920', 'FMC130'], ' fmc130 ')).toBe(true);
   expect(coversModel(['FMB920'], '')).toBe(false);
+});
+
+it('leaves the group size limit to the install rather than the contract', () => {
+  const ids = Array.from({ length: 300 }, (_, index) => `unit-${index}`);
+  const run = (expectedRemovals: unknown, checkedUnitIds: unknown = ids) =>
+    commandTemplateRunBody.safeParse({
+      kind: 'group',
+      groupId: 'g',
+      revision: 1,
+      checkedUnitIds,
+      expectedRemovals,
+    });
+  const full = Object.fromEntries(ids.map((id) => [id, ids]));
+  expect(run(full).success).toBe(true);
+  expect(run({ [ids[0]!]: ids }).success).toBe(true);
+  expect(run({}, ids).success).toBe(true);
+  expect(unitCommandSendBody.safeParse({ name: 'reboot', expectedRemovals: ids }).success).toBe(
+    true,
+  );
 });

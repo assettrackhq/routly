@@ -1,6 +1,6 @@
 // The fleet as dots on a layer, not as a view per unit: a layer redraws without React. Past a few
 // dozen units the dots are gathered into clusters, each ringed in the colour of what most of it is
-// doing, and a tap on one opens it.
+// doing, and a tap on one zooms in or lists the units it cannot separate.
 import {
   type CameraRef,
   GeoJSONSource,
@@ -9,10 +9,12 @@ import {
   type LngLat,
   type MapRef,
 } from '@maplibre/maplibre-react-native';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Unit, Zone } from '@/api/schema';
-import { placed as hasFix, UNIT_STATUS } from '@/domain/meta';
+import { LIMITS } from '@/config/limits';
+import { located, UNIT_STATUS } from '@/domain/meta';
 import { FIXED, toneColor, useTheme } from '@/theme';
+import { clusterMemberIds, clusterZoom } from './cluster';
 import { Frame } from './frame';
 import { type MarkerCollection, resolveMarkerPress } from './port';
 import { hostedMapOffline } from './style';
@@ -27,7 +29,7 @@ const REACH = 14;
 /** Screen pixels within which dots are gathered; a thumb's width at the fleet's own zoom. */
 const GATHER = 48;
 /** The zoom past which every unit is its own dot again, however close they stand. */
-const SPREAD_ZOOM = 14;
+const SPREAD_ZOOM = LIMITS.clusterSpreadZoom;
 
 export interface FleetMapProps {
   units: Unit[];
@@ -35,6 +37,12 @@ export interface FleetMapProps {
   zones?: Zone[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
+  /** Leaves of a cluster whose units share a spot too closely to separate by zooming. */
+  onCluster?: (ids: string[]) => void;
+  /** The selected unit the camera follows only until a tap changes it. */
+  followId?: string | null;
+  /** An explicit Fit tap ends following, since it moves the camera away by choice. */
+  onFit?: () => void;
   fitLabel?: string;
 }
 
@@ -43,13 +51,26 @@ export function FleetMap({
   zones = [],
   selectedId,
   onSelect,
+  onCluster,
+  followId = null,
+  onFit,
   fitLabel = 'Fit the fleet',
 }: FleetMapProps) {
   const { c } = useTheme();
   const map = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
   const source = useRef<GeoJSONSourceRef>(null);
-  const placed = useMemo(() => units.filter(hasFix), [units]);
+  const [mapReady, setMapReady] = useState(0);
+  const attempt = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      attempt.current += 1;
+    };
+  }, []);
+  const placed = useMemo(() => units.filter(located), [units]);
   const many = placed.length > 1;
 
   const data = useMemo<MarkerCollection>(
@@ -76,7 +97,19 @@ export function FleetMap({
     [placed],
   );
 
+  const followed = useMemo(
+    () => (followId ? placed.find((unit) => unit.id === followId) : undefined),
+    [placed, followId],
+  );
+  const followLat = followed?.position.latitude;
+  const followLon = followed?.position.longitude;
+  useEffect(() => {
+    if (mapReady === 0 || followLat === undefined || followLon === undefined) return;
+    camera.current?.easeTo({ center: [followLon, followLat], duration: LIMITS.fleetFollowMs });
+  }, [mapReady, followLat, followLon]);
+
   const pick = async ({ point, lngLat }: { point: [number, number]; lngLat: LngLat }) => {
+    const ticket = ++attempt.current;
     const [x, y] = point;
     const found = await map.current?.queryRenderedFeatures(
       [
@@ -85,15 +118,23 @@ export function FleetMap({
       ],
       { layers: [CLUSTERS, DOTS] },
     );
+    if (!mounted.current || ticket !== attempt.current) return;
+    const hit = found?.[0]?.properties;
+    const count = typeof hit?.point_count === 'number' ? hit.point_count : 0;
     const press = await resolveMarkerPress(lngLat, found ?? [], async (clusterId) =>
       source.current?.getClusterExpansionZoom(clusterId),
     );
+    if (!mounted.current || ticket !== attempt.current) return;
     if (press.kind === 'cluster') {
-      camera.current?.easeTo({
-        center: press.coordinate,
-        zoom: press.zoom ?? SPREAD_ZOOM,
-        duration: 350,
-      });
+      const zoom = clusterZoom(press.zoom, SPREAD_ZOOM);
+      if (zoom !== null) {
+        camera.current?.easeTo({ center: press.coordinate, zoom, duration: 350 });
+        return;
+      }
+      const ids = await clusterMemberIds(source.current, press.id, count);
+      if (!mounted.current || ticket !== attempt.current) return;
+      if (ids.length > 0) onCluster?.(ids);
+      else camera.current?.easeTo({ center: press.coordinate, zoom: SPREAD_ZOOM, duration: 350 });
       return;
     }
     if (press.kind === 'marker') onSelect?.(press.id);
@@ -108,7 +149,15 @@ export function FleetMap({
   ] as const;
 
   return (
-    <Frame mapRef={map} cameraRef={camera} seats={seats} fitLabel={fitLabel} onPress={pick}>
+    <Frame
+      mapRef={map}
+      cameraRef={camera}
+      seats={seats}
+      fitLabel={fitLabel}
+      onReady={() => setMapReady((count) => count + 1)}
+      onFit={onFit}
+      onPress={pick}
+    >
       <ZoneLayer zones={zones} />
       <GeoJSONSource
         ref={source}

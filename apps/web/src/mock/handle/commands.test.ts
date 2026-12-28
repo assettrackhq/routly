@@ -6,7 +6,7 @@ import {
   type UnitCommands,
 } from '@routly/contract';
 import { expect, it, vi } from 'vitest';
-import { units } from '../fixtures';
+import { unitGroups, units } from '../fixtures';
 import { handleCommands } from './commands.js';
 
 const ask = (method: string, body = {}, unit = 'demo') =>
@@ -59,7 +59,7 @@ it('orders waiting commands by insertion when their send times match, as a run r
   try {
     let fillers = 0;
     while (true) {
-      const filler = ask('POST', { name: 'reboot' }, 'v4') as UnitCommand;
+      const filler = ask('POST', { name: 'reboot' }, 'v10') as UnitCommand;
       const number = Number(filler.id.slice(1).split('-')[0]);
       fillers += 1;
       if (/^9+$/.test(String(number + 1))) break;
@@ -77,9 +77,15 @@ it('orders waiting commands by insertion when their send times match, as a run r
       unitId: 'v9',
     }) as CommandTemplateCheck;
     const target = checked.queued.find((one) => one.unitId === 'v9')!;
-    expect(target.removed?.id).toBe(waiting[0]!.id);
+    const removed = target.removed.map((one) => one.id);
+    expect(removed).toEqual([waiting[0]!.id]);
 
-    template('ct1', 'run', { kind: 'unit', unitId: 'v9' });
+    template('ct1', 'run', {
+      kind: 'unit',
+      unitId: 'v9',
+      revision: checked.templateRevision,
+      expectedRemovals: removed,
+    });
     expect(list('v9').commands.find((one) => one.id === waiting[0]!.id)).toMatchObject({
       state: 'cancelled',
       error: 'queue full',
@@ -107,4 +113,70 @@ it('gives each demo run its own id within the same millisecond', () => {
   } finally {
     now.mockRestore();
   }
+});
+
+it('refuses a repeated run id for another unit and reuses it for the same unit', () => {
+  const id = 'run-id-unit-check';
+  const first = template('ct1', 'run', {
+    kind: 'unit',
+    unitId: 'v18',
+    revision: 1,
+    id,
+  }) as CommandTemplateRun;
+  expect(first.id).toBe(id);
+  const commands = list('v18').commands.length;
+
+  const other = template('ct1', 'run', {
+    kind: 'unit',
+    unitId: 'v21',
+    revision: 1,
+    id,
+  });
+  expect(other).toBeInstanceOf(Response);
+  expect((other as Response).status).toBe(409);
+
+  const again = template('ct1', 'run', {
+    kind: 'unit',
+    unitId: 'v18',
+    revision: 1,
+    id,
+  }) as CommandTemplateRun;
+  expect(again).toEqual(first);
+  expect(again.id).toBe(first.id);
+  expect(list('v18').commands).toHaveLength(commands);
+});
+
+it('refuses only a group unit whose queue changed since the check', () => {
+  const first = units[0]!;
+  const other = units[3]!;
+  const group = unitGroups.find((one) => one.id === 'g1')!;
+  while (list(first.id).waiting.length < list().waitingLimit)
+    ask('POST', { name: 'reboot' }, first.id);
+  const waiting = list(first.id).waiting;
+  expect(waiting).toHaveLength(list().waitingLimit);
+  const run = handleCommands(
+    'commands',
+    'POST',
+    'templates',
+    'ct2',
+    new URLSearchParams(),
+    {
+      kind: 'group',
+      groupId: 'g1',
+      revision: 1,
+      checkedUnitIds: group.unitIds,
+      expectedRemovals: { [first.id]: [], [other.id]: [] },
+    },
+    ['commands', 'templates', 'ct2', 'run'],
+  ) as { targets: { unitId: string; compatible: boolean; refusal: string | null }[] };
+  expect(run.targets.find((one) => one.unitId === first.id)).toMatchObject({
+    compatible: false,
+    refusal:
+      'The command could not be queued: The queue changed before the command was sent. Read the updated warning and confirm again.',
+  });
+  expect(run.targets.find((one) => one.unitId === other.id)).toMatchObject({
+    compatible: true,
+    refusal: null,
+  });
+  expect(list(first.id).waiting).toContainEqual(waiting[0]);
 });

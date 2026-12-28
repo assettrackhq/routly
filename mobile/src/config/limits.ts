@@ -86,6 +86,12 @@ export const LIMITS = {
   /** How long the camera glides to the replay cursor while following. Reduced motion jumps instead. */
   replayFollowMs: num(process.env.EXPO_PUBLIC_FS_REPLAY_FOLLOW_MS, 250),
 
+  /** How long the fleet camera glides to a followed unit when a tap starts or refreshes it. */
+  fleetFollowMs: num(process.env.EXPO_PUBLIC_FS_FLEET_FOLLOW_MS, 250),
+
+  /** Expansion past this zoom means clustered units share a spot too closely to separate, so list them. */
+  clusterSpreadZoom: num(process.env.EXPO_PUBLIC_FS_CLUSTER_SPREAD_ZOOM, 14),
+
   /** The fit-the-fleet zoom cap: past this, one yard of parked vans fills the screen. */
   fitMaxZoom: num(process.env.EXPO_PUBLIC_FS_FIT_MAX_ZOOM, 13),
 

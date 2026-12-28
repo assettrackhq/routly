@@ -4,7 +4,7 @@ import { memo } from 'react';
 import { View } from 'react-native';
 import type { Measurement, Unit } from '@/api/schema';
 import { cameraLine } from '@/domain/camera';
-import { UNIT_ORDER, UNIT_STATUS } from '@/domain/meta';
+import { located, UNIT_ORDER, UNIT_STATUS } from '@/domain/meta';
 import { distance, duration, since, speed } from '@/lib/format';
 import { SPACE, type Tone } from '@/theme';
 import { Txt } from './base';
@@ -26,14 +26,24 @@ export const unitTitle = (unit: Unit): string =>
   unit.plate ? `${unit.name} · ${unit.plate}` : unit.name;
 
 /** What the unit is doing; `brief` leaves off the day's distance, for a tile half a row wide. */
-export const unitNow = (unit: Unit, units: Measurement, brief = false): string =>
-  [
+export const unitNow = (unit: Unit, units: Measurement, brief = false): string => {
+  if (!located(unit)) {
+    return [
+      UNIT_STATUS[unit.status].label,
+      unit.status === 'moving' ? null : since(unit.lastSeenAt),
+      'No position',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+  return [
     UNIT_STATUS[unit.status].label,
     unit.status === 'moving' ? speed(unit.position.speed, units) : since(unit.lastSeenAt),
     brief ? null : `${distance(unit.distanceTodayKm, units)} today`,
   ]
     .filter(Boolean)
     .join(' · ');
+};
 
 /** The figure a row ends on: the speed while moving, how long otherwise. */
 const unitFigure = (unit: Unit, units: Measurement): { text: string; tone: Tone } => {
@@ -57,10 +67,16 @@ export const UnitRow = memo(function UnitRow({
   const meta = UNIT_STATUS[unit.status];
   const figure = unitFigure(unit, units);
   const reason = cameraLine(unit, since);
+  const noPosition = !located(unit);
+  const subtitle = noPosition
+    ? reason
+      ? `${reason} · No position`
+      : unitNow(unit, units)
+    : (reason ?? unit.address ?? unitNow(unit, units));
   return (
     <ListRow
       title={unitTitle(unit)}
-      subtitle={reason ?? unit.address ?? unitNow(unit, units)}
+      subtitle={subtitle}
       subtitleTone={reason ? 'warning' : undefined}
       selected={chosen}
       onPress={onPress}

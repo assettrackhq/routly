@@ -144,11 +144,15 @@ export const eventIcon = (type: string): SFSymbol => {
   return EVENT_ICONS.find(([when]) => when.test(name))?.[1] ?? 'exclamationmark.circle.fill';
 };
 
-/** A unit telematics has no fix for yet is not drawn on the map. */
+/** A coordinate that can hold a marker: finite and never the default 0,0. */
 export const placed = (unit: Unit): boolean =>
   Number.isFinite(unit.position.latitude) &&
   Number.isFinite(unit.position.longitude) &&
   (unit.position.latitude !== 0 || unit.position.longitude !== 0);
+
+/** A unit the fleet maps and lists with a position: a fix from at least one reported message. */
+export const located = (unit: Unit): boolean =>
+  unit.fix && unit.lastSeenAt !== null && placed(unit);
 
 // A fired firing is coloured; the others are quiet, even a late one that pulled only its media.
 export const FIRING_STATUS: Record<AlertFiring['status'], Meta> = {

@@ -63,6 +63,8 @@ export interface ListRowProps {
   iconTone?: Tone;
   tone?: Tone;
   onPress?: () => void;
+  /** What VoiceOver reads for a row whose visible content is not its whole label. */
+  accessibilityLabel?: string;
   /** A row that opens something shows the chevron; one that only reports does not. */
   chevron?: boolean;
   /** The row the rest of the screen is currently about, which iOS leaves filled. */
@@ -90,6 +92,7 @@ export function ListRow({
   iconTone = 'accent',
   tone,
   onPress,
+  accessibilityLabel,
   chevron,
   selected,
   lines = 1,
@@ -159,6 +162,7 @@ export function ListRow({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={onPress}
     >

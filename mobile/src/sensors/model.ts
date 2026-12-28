@@ -128,6 +128,12 @@ export const formatValue = (value: number | null, unit: string): string =>
       ? `${formatNumber(value)} ${unit}`
       : formatNumber(value);
 
+/** A table value exactly as returned, without rounding; a missing value keeps its word. */
+export const formatExactValue = (value: number | null, unit: string): string =>
+  value === null || !Number.isFinite(value)
+    ? 'Missing'
+    : `${exactNumber(value)}${unit ? ` ${unit}` : ''}`;
+
 /** The route thins its default chart projection but has no flag saying whether points were lost. */
 export const thinningNotice = (): string =>
   `History uses the install's chart series, thinned to about ${LIMITS.sensorChartPoints} points when the window is larger. The table lists every returned point.`;
