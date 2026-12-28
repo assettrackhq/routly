@@ -29,6 +29,8 @@ export interface Options<P extends Route, M extends Verb<P>> {
   params?: Params<P, M>;
   query?: Partial<Record<keyof Query<P, M>, string | number | undefined>>;
   body?: Body<P, M>;
+  /** Raw request bytes instead of a JSON body, sent as `application/octet-stream`. */
+  raw?: Uint8Array;
   signal?: AbortSignal;
   /** A `Cookie` header value to send instead of the held one: revoking a session the phone has left. */
   cookie?: string | null;
@@ -113,7 +115,8 @@ async function request<T, P extends Route, M extends Verb<P>>(
   if (options.signal?.aborted || lifetime.signal.aborted) give.abort();
   const cookie = options.cookie === undefined ? held : options.cookie;
   const headers: Record<string, string> = DEVICE_ZONE ? { [TIME_ZONE_HEADER]: DEVICE_ZONE } : {};
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (options.raw !== undefined) headers['Content-Type'] = 'application/octet-stream';
+  else if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (cookie) headers.Cookie = cookie;
   let consuming = false;
   // JSON readers are also raced with cancellation: a stalled error body cannot outlive the owner.
@@ -125,7 +128,14 @@ async function request<T, P extends Route, M extends Verb<P>>(
         method: String(method).toUpperCase(),
         credentials: 'omit',
         headers,
-        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        // React Native sends a typed array as raw bytes; the DOM lib only types BufferSource over
+        // an ArrayBuffer, while the picked slice is a Uint8Array over ArrayBufferLike.
+        body:
+          options.raw !== undefined
+            ? (options.raw as unknown as BodyInit)
+            : options.body === undefined
+              ? undefined
+              : JSON.stringify(options.body),
         signal: give.signal,
       },
     );

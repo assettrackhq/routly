@@ -21,11 +21,14 @@ export function DriverPicker({
   chosenId,
   onClose,
   onChoose,
+  allowNone = true,
 }: {
   visible: boolean;
   chosenId: string | null;
   onClose: () => void;
   onChoose: (driver: PickedDriver | null) => void;
+  /** A filter needs "Any driver"; assigning a file needs one chosen driver. */
+  allowNone?: boolean;
 }) {
   const { c } = useTheme();
   const [needle, setNeedle] = useState('');
@@ -78,12 +81,14 @@ export function DriverPicker({
             title="Driver"
             note="Search by name or employee number. Every driver on the install can be reached."
           >
-            <ListRow
-              title="Any driver"
-              selected={chosenId === null}
-              onPress={() => pick(null)}
-              chevron={false}
-            />
+            {allowNone ? (
+              <ListRow
+                title="Any driver"
+                selected={chosenId === null}
+                onPress={() => pick(null)}
+                chevron={false}
+              />
+            ) : null}
             {rows.map((driver: Driver) => (
               <ListRow
                 key={driver.id}

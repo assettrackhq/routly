@@ -174,6 +174,8 @@ vi.mock('@/api/session', () => ({
     organizationTimezone: probe.organizationTimezone,
   }),
 }));
+vi.mock('expo-file-system', () => ({ File: vi.fn(), Directory: vi.fn(), Paths: { cache: {} } }));
+vi.mock('expo-sharing', () => ({ isAvailableAsync: vi.fn(), shareAsync: vi.fn() }));
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => ({ subject: probe.subject, id: probe.id }),
@@ -1225,7 +1227,7 @@ describe('Tachograph files list and detail', () => {
     const markup = show(<TachoFileScreen />);
     expect(rowOf('Unmatched')?.subtitle).toBe('Waiting for an owner');
     expect(noteOf('Belongs to')).toBe(
-      'No vehicle or driver claimed this file yet; a person assigns it in the console.',
+      'No vehicle or driver claimed this file yet. Assign it here or in the console.',
     );
     expect(rowOf('evidence-vu-full.ddd')).toBeUndefined();
     expect(markup).not.toContain('Evidence vehicle 1');

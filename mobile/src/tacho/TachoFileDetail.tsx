@@ -1,10 +1,11 @@
 // One tachograph file: what it says it is, when the unit or card was read, the period it holds,
 // who it belongs to, what reading it left to warn about, and the verifier that checked it.
 import { Stack } from 'expo-router';
+import { useState } from 'react';
 import { accessDecision, useAccess } from '@/api/access';
 import { readFailure } from '@/api/failure';
 import { usePoll } from '@/api/hooks';
-import type { TachoFileDetail as Detail } from '@/api/schema';
+import type { TachoFileDetail as Detail, TachoFile } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { TACHO_COMPLETENESS, TACHO_KIND, TACHO_SIGNATURE, TACHO_SOURCE } from '@/domain/meta';
 import { go } from '@/flows/go';
@@ -12,6 +13,7 @@ import { bytes, dateTime } from '@/lib/format';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { to } from '@/navigation/routes';
 import { Busy, Group, ListRow, Page, Refusal } from '@/ui';
+import { AssignTachoFile } from './AssignTachoFile';
 import {
   CARD_TYPES,
   COMPLETENESS_NOTE,
@@ -22,22 +24,33 @@ import {
   periodText,
   SIGNATURE_NOTE,
 } from './labels';
+import { TachoOriginal } from './TachoOriginal';
 
 const DRIVER_DENIED = 'Opening the driver screen needs drivers.read.';
 
-function Opened({ detail, error }: { detail: Detail; error: string | null }) {
+function Opened({
+  detail,
+  error,
+  onReload,
+}: {
+  detail: Detail;
+  error: string | null;
+  onReload: () => void;
+}) {
+  const [assigned, setAssigned] = useState<{ id: string; file: TachoFile } | null>(null);
+  const shown = assigned?.id === detail.file.id ? { ...detail, file: assigned.file } : detail;
   const { readerTimezone, organizationTimezone } = useSession();
   const driverAccess = accessDecision(useAccess(), 'drivers.read');
   const canOpenDriver = driverAccess.state === 'ready';
   const driverNote =
-    detail.file.driver && !canOpenDriver
+    shown.file.driver && !canOpenDriver
       ? driverAccess.state === 'denied'
         ? DRIVER_DENIED
         : driverAccess.state === 'unavailable'
           ? driverAccess.message
           : undefined
       : undefined;
-  const { file, warnings, verifier } = detail;
+  const { file, warnings, verifier } = shown;
   const completeness = TACHO_COMPLETENESS[file.completeness];
   const signature = TACHO_SIGNATURE[file.signature];
   const source = TACHO_SOURCE[file.source];
@@ -124,6 +137,7 @@ function Opened({ detail, error }: { detail: Detail; error: string | null }) {
         />
         <ListRow title="SHA-256" subtitle={file.sha256} chevron={false} />
       </Group>
+      <TachoOriginal file={file} />
       <Group title="What the file says it is">
         {identity.length === 0 ? (
           <ListRow title="Nothing recorded in the file" chevron={false} />
@@ -137,7 +151,7 @@ function Opened({ detail, error }: { detail: Detail; error: string | null }) {
         title="Belongs to"
         note={
           unmatched
-            ? 'No vehicle or driver claimed this file yet; a person assigns it in the console.'
+            ? 'No vehicle or driver claimed this file yet. Assign it here or in the console.'
             : driverNote
         }
       >
@@ -165,6 +179,15 @@ function Opened({ detail, error }: { detail: Detail; error: string | null }) {
             icon="questionmark.circle"
             iconTone="warning"
             chevron={false}
+          />
+        ) : null}
+        {unmatched ? (
+          <AssignTachoFile
+            file={file}
+            onAssigned={(updated) => {
+              setAssigned({ id: detail.file.id, file: updated });
+              onReload();
+            }}
           />
         ) : null}
       </Group>
@@ -209,6 +232,7 @@ export function TachoFileDetail({ id }: { id: string }) {
       key={id}
       detail={reading.data}
       error={reading.error ? readFailure(reading.error, reading.cause) : null}
+      onReload={reading.reload}
     />
   );
 }
