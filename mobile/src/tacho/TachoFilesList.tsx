@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, RefreshControl, View } from 'react-native';
 import { accessDecision, useAccess } from '@/api/access';
+import { ApiError } from '@/api/client';
 import { usePoll } from '@/api/hooks';
 import type { TachoFile } from '@/api/schema';
 import { useSession } from '@/api/session';
@@ -64,7 +65,7 @@ export function TachoFilesList() {
   const [driver, setDriver] = useState<PickedDriver | null>(null);
   const [pickingDriver, setPickingDriver] = useState(false);
   const canPickDrivers = accessDecision(useAccess(), 'drivers.read').state === 'ready';
-  const vehicles = usePoll('/v1/vehicles');
+  const vehicles = usePoll('/v1/vehicles', { dropOnRefusal: true });
   const vehicleList = vehicles.data?.vehicles ?? [];
   const driverId = driver?.id ?? null;
   const filterKey = `${kind ?? ''}|${matched ?? ''}|${vehicleId ?? ''}|${driverId ?? ''}`;
@@ -79,6 +80,7 @@ export function TachoFilesList() {
       pageSize: String(LIMITS.pageSize),
     },
     resetOnKeyChange: true,
+    dropOnRefusal: true,
   });
   const { rows, more, pulling, pull, next } = usePaged(
     paging,
@@ -98,8 +100,9 @@ export function TachoFilesList() {
 
   const pickDriver = () => setPickingDriver(true);
 
+  const refused = load.cause instanceof ApiError && load.cause.status === 403;
   const vehicleName = vehicleList.find((unit) => unit.id === vehicleId)?.name ?? 'Any vehicle';
-  const driverName = driver?.name ?? 'Any driver';
+  const driverName = refused ? 'Any driver' : (driver?.name ?? 'Any driver');
 
   return (
     <View style={{ flex: 1 }}>

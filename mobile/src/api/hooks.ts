@@ -24,6 +24,11 @@ export interface Load<T> {
   revision: number;
   /** Synchronous read-start snapshot with trackLifecycle enabled; otherwise zero. */
   generation: () => number;
+  /**
+   * Increments when a refusal dropped an answer that was on screen under `dropOnRefusal`; a paged
+   * list uses it to discard rows accumulated under the dropped answer.
+   */
+  withdrawn: number;
   reload: () => void;
 }
 
@@ -36,6 +41,11 @@ export interface LoadOptions<P extends Readable> extends Options<P, 'get'> {
   trackLifecycle?: boolean;
   /** A screen that cannot show the previous request's answer asks for a clean key transition. */
   resetOnKeyChange?: boolean;
+  /**
+   * A protected read whose permission was withdrawn (403) drops the answer it was showing instead
+   * of keeping it under the refusal. Ordinary read failures keep the held answer.
+   */
+  dropOnRefusal?: boolean;
 }
 
 /**
@@ -79,6 +89,7 @@ export function useLoad<P extends Readable>(
   // The request the held answer belongs to, so a screen can tell it from the one now asked for.
   const [answered, setAnswered] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
+  const [withdrawn, setWithdrawn] = useState(0);
   const generation = useRef(0);
   const held = useRef<Answer<P, 'get'> | null>(null);
   const failed = useRef(false);
@@ -87,6 +98,7 @@ export function useLoad<P extends Readable>(
   const owned = useRef<string | null>(null);
   const { skip } = options;
   const resetOnKeyChange = options.resetOnKeyChange === true;
+  const dropOnRefusal = options.dropOnRefusal === true;
   const trackLifecycle = options.trackLifecycle === true;
   const every = typeof options.every === 'function' ? options.every(data) : options.every;
   const watching = useWatching();
@@ -150,6 +162,14 @@ export function useLoad<P extends Readable>(
         if (mine.signal.aborted) return;
         if (reason instanceof ApiError && reason.status === 401) return lost();
         failed.current = true;
+        if (dropOnRefusal && reason instanceof ApiError && reason.status === 403) {
+          // A withdrawn permission must not leave the previous answer readable under the refusal.
+          if (held.current !== null) {
+            held.current = null;
+            setData(null);
+            setWithdrawn((count) => count + 1);
+          }
+        }
         setError(reason instanceof Error ? reason.message : String(reason));
         setCause(reason);
         if (trackLifecycle) setRevision(begun);
@@ -164,7 +184,7 @@ export function useLoad<P extends Readable>(
       inflight?.abort();
       if (timer) clearInterval(timer);
     };
-  }, [base, path, shape, key, every, skip, turn, lost, watching, resetOnKeyChange]);
+  }, [base, path, shape, key, every, skip, turn, lost, watching, resetOnKeyChange, dropOnRefusal]);
 
   return {
     data,
@@ -174,6 +194,7 @@ export function useLoad<P extends Readable>(
     pending: !skip && answered !== key,
     revision,
     generation: useCallback(() => generation.current, []),
+    withdrawn,
     reload: useCallback(() => setTurn((n) => n + 1), []),
   };
 }

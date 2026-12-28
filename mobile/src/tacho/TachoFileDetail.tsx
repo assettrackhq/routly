@@ -69,7 +69,7 @@ function Opened({ detail, error }: { detail: Detail; error: string | null }) {
         title="Reading"
         note={
           file.completeness === 'damaged'
-            ? 'A damaged file is kept byte for byte in the install; it is kept, not missing.'
+            ? 'The install’s metadata records this file as damaged and kept. That records damage and retention metadata, not that the original file can still be downloaded.'
             : undefined
         }
       >
@@ -190,7 +190,11 @@ function Opened({ detail, error }: { detail: Detail; error: string | null }) {
 }
 
 export function TachoFileDetail({ id }: { id: string }) {
-  const reading = usePoll('/v1/tacho/files/{id}', { params: { id }, resetOnKeyChange: true });
+  const reading = usePoll('/v1/tacho/files/{id}', {
+    params: { id },
+    resetOnKeyChange: true,
+    dropOnRefusal: true,
+  });
   if (reading.pending) return <Busy label="Asking the install about this file…" />;
   if (reading.error && !reading.data) {
     return (

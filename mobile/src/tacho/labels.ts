@@ -39,7 +39,8 @@ export const COMPLETENESS_NOTE: Record<TachoFile['completeness'], string> = {
   full: 'Every period in the file was read.',
   partial: 'Only some periods were downloaded; any others are not in this file.',
   overview_only: 'Holds the overview and no activity records.',
-  damaged: 'Kept byte for byte, not missing; its activity records could not be read.',
+  damaged:
+    'The install’s metadata records this file as damaged; its activity records could not be read. That records damage and retention metadata, not that the original can still be downloaded.',
 };
 
 export const SIGNATURE_NOTE: Record<TachoFile['signature'], string> = {

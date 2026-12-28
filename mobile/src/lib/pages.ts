@@ -10,18 +10,22 @@ export function useAppended<T>(
   keyOf: (row: T) => string,
   filter: string,
 ) {
-  const [held, setHeld] = useState<T[]>([]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the filter is what clears the list
-  useEffect(() => setHeld([]), [filter]);
+  const [held, setHeld] = useState<{ filter: string; rows: T[] }>({ filter, rows: [] });
+  if (held.filter !== filter) setHeld({ filter, rows: [] });
+  // Rows accumulated under another filter never render under this one, even on the render in
+  // which the filter changes; clearing only in an effect would show them once beside the refusal.
+  const shown = held.filter === filter ? held.rows : [];
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new answer brings new rows with it
   useEffect(() => {
     if (!answer || !rows) return;
-    setHeld((was) => appended(was, answer.page, rows, keyOf));
+    setHeld((was) => ({
+      filter,
+      rows: appended(was.filter === filter ? was.rows : [], answer.page, rows, keyOf),
+    }));
   }, [answer]);
 
-  return { rows: held, more: hasMore(answer, held.length) };
+  return { rows: shown, more: hasMore(answer, shown.length) };
 }
 
 /**
@@ -41,15 +45,26 @@ export function usePaging(filter: string) {
  * over from page one, and `next` for the end of the list. `load` is the read made with the page
  * from `usePaging`; `alsoReload` re-reads whatever else the screen shows beside the list.
  */
-export function usePaged<L extends Pullable & { data: Paging | null; pending: boolean }, T>(
+export function usePaged<
+  L extends Pullable & { data: Paging | null; pending: boolean; withdrawn?: number },
+  T,
+>(
   paging: ReturnType<typeof usePaging>,
   load: L,
   rowsOf: (answer: NonNullable<L['data']>) => T[],
   keyOf: (row: T) => string,
   alsoReload?: () => void,
 ) {
+  const withdrawn = load.withdrawn ?? 0;
   const data = load.pending ? null : load.data;
-  const { rows, more } = useAppended(data, data ? rowsOf(data) : undefined, keyOf, paging.filter);
+  // A refusal (or a new filter) belongs to a different accumulated list: page one starts again once
+  // the permission returns, and no earlier rows can render meanwhile.
+  const filter = withdrawn === 0 ? paging.filter : `${paging.filter}|${withdrawn}`;
+  const { rows, more } = useAppended(data, data ? rowsOf(data) : undefined, keyOf, filter);
+
+  useEffect(() => {
+    if (withdrawn > 0) paging.restart();
+  }, [withdrawn, paging.restart]);
 
   // The poll only re-reads the page it is on, so a row that arrived at the top would never show
   // for somebody who had scrolled on: a reload starts over from page one.

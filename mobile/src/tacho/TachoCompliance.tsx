@@ -150,6 +150,7 @@ export function TachoCompliance({ id }: { id: string }) {
     params: { id },
     query: { from, to: through },
     resetOnKeyChange: true,
+    dropOnRefusal: true,
   });
   const picker = (
     <Inset>

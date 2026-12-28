@@ -13,7 +13,7 @@ const NO_SECRET = 'Set FS_SECRET_KEY on this install to store a TachoSync key.';
 
 export function TachoSyncStatus() {
   const { readerTimezone } = useSession();
-  const reading = useLoad('/v1/tacho/sync');
+  const reading = useLoad('/v1/tacho/sync', { dropOnRefusal: true });
   const state = reading.data;
   const zone = readerTimezone ?? undefined;
 
@@ -25,12 +25,12 @@ export function TachoSyncStatus() {
         <>
           <Group
             title="Link"
-            note="One TachoSync company is linked per organisation, in the console. Its remote downloads are imported every hour."
+            note="One TachoSync company link is stored per organisation, in the console. This shows the recorded stored link and makes no claim that the hourly importer is enabled or healthy; the importer runs only when TachoSync is enabled on the install."
           >
             {state.company ? (
               <ListRow
                 title={linkedText(state.company.name)}
-                subtitle="Company the hourly import reads"
+                subtitle="Recorded company link"
                 icon="checkmark.circle.fill"
                 iconTone="success"
                 trailing={<Pill label="Linked" tone="success" />}
@@ -58,7 +58,7 @@ export function TachoSyncStatus() {
           </Group>
           <Group
             title="Import"
-            note="Running an import, linking and unlinking stay in the console; the phone reads the status."
+            note="Last run and imported are recorded past progress from the install. No enabled or healthy importer is claimed; running an import, linking and unlinking stay in the console, and the hourly importer requires TachoSync enabled on the install."
           >
             <ListRow
               title="Last run"

@@ -1,7 +1,8 @@
 // The driver filter picker for tachograph files: server search and paging over the contract's
 // driver list, so a driver past the first page can still narrow the file list.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Modal, ScrollView, View } from 'react-native';
+import { ApiError } from '@/api/client';
 import { usePoll } from '@/api/hooks';
 import type { Driver } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
@@ -38,6 +39,7 @@ export function DriverPicker({
     },
     skip: !visible,
     resetOnKeyChange: true,
+    dropOnRefusal: true,
   });
   const { rows, more, pulling, next } = usePaged(
     paging,
@@ -45,6 +47,12 @@ export function DriverPicker({
     (answer) => answer.drivers.map((row) => row.driver),
     (driver) => driver.id,
   );
+
+  useEffect(() => {
+    if (chosenId !== null && load.cause instanceof ApiError && load.cause.status === 403) {
+      onChoose(null);
+    }
+  }, [chosenId, load.cause, onChoose]);
 
   const pick = (driver: PickedDriver | null) => {
     onChoose(driver);

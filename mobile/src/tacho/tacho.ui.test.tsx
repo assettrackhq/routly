@@ -890,6 +890,7 @@ describe('Tachograph files list and detail', () => {
     expect(probe.poll).toHaveBeenLastCalledWith('/v1/tacho/files', {
       query,
       resetOnKeyChange: true,
+      dropOnRefusal: true,
     });
 
   it('hides the files entry without tacho.read and explains a direct link', () => {
@@ -916,6 +917,7 @@ describe('Tachograph files list and detail', () => {
       expect(probe.poll).toHaveBeenCalledWith('/v1/tacho/files', {
         query: filesQuery(),
         resetOnKeyChange: true,
+        dropOnRefusal: true,
       });
       expect([...new Set(probe.chips.map((chip) => chip.label))]).toEqual(['Kind', 'Owner']);
       expect(choiceValues('Kind')).toEqual(['vu', 'card']);
@@ -1018,6 +1020,7 @@ describe('Tachograph files list and detail', () => {
         query: { page: '1', pageSize: String(LIMITS.pageSize) },
         skip: false,
         resetOnKeyChange: true,
+        dropOnRefusal: true,
       });
       expect(probe.search.at(-1)?.placeholder).toBe('Search drivers');
       await act(async () => rowOf('Evidence driver 2')?.onPress?.());
@@ -1082,6 +1085,7 @@ describe('Tachograph files list and detail', () => {
         query: { page: '1', pageSize: String(LIMITS.pageSize) },
         skip: false,
         resetOnKeyChange: true,
+        dropOnRefusal: true,
       });
       expect(rowOf('Evidence driver 26')).toBeUndefined();
       const more = probe.buttons.findLast((button) => button.label === 'Load more drivers');
@@ -1091,6 +1095,7 @@ describe('Tachograph files list and detail', () => {
         query: { page: '2', pageSize: String(LIMITS.pageSize) },
         skip: false,
         resetOnKeyChange: true,
+        dropOnRefusal: true,
       });
       expect(rowOf('Evidence driver 26')?.onPress).toBeDefined();
       const search = probe.search.at(-1);
@@ -1103,6 +1108,7 @@ describe('Tachograph files list and detail', () => {
         query: { q: 'driver 26', page: '1', pageSize: String(LIMITS.pageSize) },
         skip: false,
         resetOnKeyChange: true,
+        dropOnRefusal: true,
       });
       await act(async () => rowOf('Evidence driver 26')?.onPress?.());
       lastFilesQuery(filesQuery({ driverId: 'fixture-driver-26' }));
@@ -1161,7 +1167,7 @@ describe('Tachograph files list and detail', () => {
     });
   });
 
-  it('shows a damaged file kept byte for byte with its warning, verifier and words', () => {
+  it('shows a damaged file as recorded metadata without promising the original downloads', () => {
     probe.allowed = ['tacho.read'];
     probe.id = 'fixture-file-2';
     filesPoll();
@@ -1172,6 +1178,7 @@ describe('Tachograph files list and detail', () => {
     expect(probe.poll).toHaveBeenCalledWith('/v1/tacho/files/{id}', {
       params: { id: file.id },
       resetOnKeyChange: true,
+      dropOnRefusal: true,
     });
     for (const text of [
       fileTitle(file),
@@ -1184,12 +1191,15 @@ describe('Tachograph files list and detail', () => {
       'Completeness',
       'Damaged',
       COMPLETENESS_NOTE.damaged,
-      'kept, not missing',
+      'records damage and retention metadata, not that the original can still be downloaded',
+      'not that the original file can still be downloaded',
       'Signature',
       'Invalid',
       SIGNATURE_NOTE.invalid,
     ])
       expect(markup).toContain(text);
+    expect(markup).not.toContain('kept byte for byte');
+    expect(markup).not.toContain('kept, not missing');
     expect(rowOf('Completeness')?.value).toBe(TACHO_COMPLETENESS.damaged.label);
     expect(rowOf('Signature')?.value).toBe(TACHO_SIGNATURE.invalid.label);
     expect(rowOf('Kind')?.value).toBe('Driver card');
@@ -1305,6 +1315,7 @@ describe('Tachograph compliance', () => {
     params: { id: TACHO_COMPLIANCE.driverId },
     query: { from, to },
     resetOnKeyChange: true,
+    dropOnRefusal: true,
   });
 
   it('hides TachoSync without tacho.read and explains direct compliance and sync links', () => {
@@ -1487,9 +1498,17 @@ describe('TachoSync status', () => {
     probe.load.mockImplementation(() => ({ ...reading(TACHO_SYNC_LINKED), reload }));
     const company = TACHO_SYNC_LINKED.company!;
     await mounted(<TachoSyncScreen />, async ({ json }) => {
-      expect(probe.load).toHaveBeenCalledWith('/v1/tacho/sync');
+      expect(probe.load).toHaveBeenCalledWith('/v1/tacho/sync', { dropOnRefusal: true });
       expect(probe.poll).not.toHaveBeenCalled();
-      expect(rowOf(linkedText(company.name))?.subtitle).toBe('Company the hourly import reads');
+      expect(rowOf(linkedText(company.name))?.subtitle).toBe('Recorded company link');
+      expect(noteOf('Link')).toContain('recorded stored link');
+      expect(noteOf('Link')).toContain('no claim');
+      expect(noteOf('Link')).toContain('enabled or healthy');
+      expect(noteOf('Link')).toContain('TachoSync is enabled');
+      expect(noteOf('Link')).not.toContain('imported every hour');
+      expect(noteOf('Import')).toContain('recorded past progress');
+      expect(noteOf('Import')).toContain('No enabled or healthy importer is claimed');
+      expect(noteOf('Import')).toContain('requires TachoSync enabled');
       expect(rowOf('Last run')?.value).toBe(
         dateTime(TACHO_SYNC_LINKED.lastRunAt!, 'Pacific/Honolulu'),
       );
