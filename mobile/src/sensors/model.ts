@@ -116,6 +116,8 @@ const TWO_DECIMALS = new Intl.NumberFormat(undefined, {
   useGrouping: false,
 });
 
+const exactNumber = (value: number): string => (Number.isFinite(value) ? String(value) : '—');
+
 export const formatNumber = (value: number): string =>
   Number.isFinite(value) ? TWO_DECIMALS.format(value) : '—';
 
@@ -162,15 +164,15 @@ export function pageOf<T>(
 export const limitsText = (sensor: Pick<SensorDef, 'min' | 'max'>): string => {
   if (sensor.min === null && sensor.max === null) return 'None';
   if (sensor.min !== null && sensor.max !== null)
-    return `${formatNumber(sensor.min)} to ${formatNumber(sensor.max)}`;
-  if (sensor.min !== null) return `At least ${formatNumber(sensor.min)}`;
-  return `At most ${formatNumber(sensor.max as number)}`;
+    return `${exactNumber(sensor.min)} to ${exactNumber(sensor.max)}`;
+  if (sensor.min !== null) return `At least ${exactNumber(sensor.min)}`;
+  return `At most ${exactNumber(sensor.max as number)}`;
 };
 
 export const calibrationPointsText = (points: readonly CalibrationPoint[]): string =>
   points.length === 0
     ? 'None'
-    : points.map((point) => `(${formatNumber(point.x)}, ${formatNumber(point.y)})`).join(', ');
+    : points.map((point) => `(${exactNumber(point.x)}, ${exactNumber(point.y)})`).join(', ');
 
 export const CALIBRATION_SHORT_NOTE =
   'Fewer than two calibration points apply no calibration; values pass through unchanged.';

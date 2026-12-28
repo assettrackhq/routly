@@ -46,6 +46,7 @@ export default function SensorsScreen() {
     resetOnKeyChange: true,
     dropOnRefusal: true,
     trackLifecycle: true,
+    revisionOnSuccess: true,
   });
   const templates = useLoad('/v1/sensor-templates', { dropOnRefusal: true });
   const series = useLoad('/v1/vehicles/{id}/sensors/series', {
@@ -78,10 +79,7 @@ export default function SensorsScreen() {
   };
 
   const sensors = readUnit.current === id ? drafts.sensors(config.data?.sensors ?? [], id) : [];
-  const knownTemplates =
-    templates.loading || templates.pending || templates.error
-      ? null
-      : (templates.data?.templates ?? null);
+  const knownTemplates = templates.data?.templates ?? null;
   const history = series.data;
   const readerZone = readerTimezone ?? undefined;
   const chartSensors = history?.sensors ?? [];

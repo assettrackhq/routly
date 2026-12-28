@@ -90,7 +90,7 @@ export function CalibrationEditor({
             onChangeText={(value) => edit(at, 'x', value)}
             keyboard={Platform.select({
               ios: 'numbers-and-punctuation',
-              default: 'decimal-pad',
+              default: 'numeric',
             })}
             disabled={save.busy}
           />
@@ -100,7 +100,7 @@ export function CalibrationEditor({
             onChangeText={(value) => edit(at, 'y', value)}
             keyboard={Platform.select({
               ios: 'numbers-and-punctuation',
-              default: 'decimal-pad',
+              default: 'numeric',
             })}
             disabled={save.busy}
           />

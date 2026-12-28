@@ -36,12 +36,21 @@ let current: {
 } | null = null;
 let pollingRenders = 0;
 
-function Harness({ day, reset }: { day: string; reset: boolean }) {
+function Harness({
+  day,
+  reset,
+  success = false,
+}: {
+  day: string;
+  reset: boolean;
+  success?: boolean;
+}) {
   const read = useLoad('/v1/vehicles/{id}/trips', {
     params: { id: 'unit-1' },
     query: { day },
     resetOnKeyChange: reset,
     trackLifecycle: true,
+    revisionOnSuccess: success,
   });
   current = {
     data: read.data,
@@ -66,17 +75,19 @@ function PollingHarness({ day = '2026-03-29' }: { day?: string }) {
   return null;
 }
 
-async function loadThenChange(reset: boolean) {
+async function loadThenChange(reset: boolean, success = false) {
   let screen: ReactTestRenderer | undefined;
   await act(async () => {
-    screen = create(<Harness day="2026-03-29" reset={reset} />);
+    screen = create(<Harness day="2026-03-29" reset={reset} success={success} />);
   });
   const answer = { trips: [{ begin: '2026-03-28T22:45:00.000Z' }] };
   await act(async () => replies.get('2026-03-29')?.resolve(answer));
   expect(current?.data).toEqual(answer);
   expect(current?.revision).toBe(1);
   expect(current?.generation()).toBe(1);
-  await act(async () => screen?.update(<Harness day="2026-03-28" reset={reset} />));
+  await act(async () =>
+    screen?.update(<Harness day="2026-03-28" reset={reset} success={success} />),
+  );
   expect(current?.generation()).toBe(2);
   return { screen: screen!, answer };
 }
@@ -139,6 +150,14 @@ describe('key-specific trip reads', () => {
     expect(current?.revision).toBe(4);
     expect(current?.generation()).toBe(4);
     expect(answer).not.toEqual(current?.data);
+    await act(async () => screen.unmount());
+  });
+
+  it('keeps a successful revision through failures when requested', async () => {
+    const { screen } = await loadThenChange(true, true);
+    await act(async () => replies.get('2026-03-28')?.reject(new Error('Next day is offline')));
+    expect(current?.revision).toBe(1);
+    expect(current?.generation()).toBe(2);
     await act(async () => screen.unmount());
   });
 

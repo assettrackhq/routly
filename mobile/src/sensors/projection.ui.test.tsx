@@ -25,7 +25,7 @@ const extreme = [
 
 it('uses finite heights for extreme finite values and timestamps rather than sample indexes', () => {
   const columns = chartColumns(extreme, 120, window);
-  expect(columns.map((column) => column.left)).toEqual([0, 0.25, 1 - 1 / 3]);
+  expect(columns.map((column) => column.left)).toEqual([0, 0.125, 0.625]);
   expect(columns.every((column) => Number.isFinite(column.height))).toBe(true);
   expect(columns.every((column) => column.height !== null && column.height <= 120)).toBe(true);
   const zeroWidth = chartColumns(
@@ -39,6 +39,34 @@ it('uses finite heights for extreme finite values and timestamps rather than sam
   );
   expect(zeroWidth.every((column) => Number.isFinite(column.left) && column.width > 0)).toBe(true);
   expect(zeroWidth[1]?.height).toBeNull();
+  const irregular = chartColumns(
+    [
+      { at: window.from, value: 1 },
+      { at: '2026-01-01T00:00:15.000Z', value: null },
+      { at: window.to, value: 3 },
+    ],
+    120,
+    window,
+  );
+  expect(irregular.map(({ left, width }) => [left, width])).toEqual([
+    [0, 0.125],
+    [0.125, 0.5],
+    [0.625, 0.375],
+  ]);
+});
+
+it('keeps a lower sample finite when its adjacent upper midpoint rounds down', () => {
+  const from = '2026-01-01T00:00:00.000Z';
+  const to = '2026-01-01T00:00:01.000Z';
+  const columns = chartColumns(
+    [
+      { at: from, value: 1 },
+      { at: to, value: 1.0000000000000002 },
+    ],
+    120,
+    { from, to },
+  );
+  expect(columns.map((column) => column.height)).toEqual([2, 120]);
 });
 
 it('bounds every dense column without discarding its sample', () => {
@@ -48,7 +76,7 @@ it('bounds every dense column without discarding its sample', () => {
   }));
   const columns = chartColumns(samples, 120, { from: samples[0]!.at, to: samples.at(-1)!.at });
   expect(columns).toHaveLength(1000);
-  expect(columns.every((column) => column.width > 0 && column.width <= 0.001)).toBe(true);
+  expect(columns.every((column) => column.width > 0 && column.width <= 2 / 999)).toBe(true);
   expect(columns.every((column) => column.left >= 0 && column.left + column.width <= 1)).toBe(true);
 });
 

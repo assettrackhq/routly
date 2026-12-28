@@ -26,7 +26,8 @@ export interface Load<T> {
   generation: () => number;
   /**
    * Increments when a refusal dropped an answer that was on screen under `dropOnRefusal`; a paged
-   * list uses it to discard rows accumulated under the dropped answer.
+   * list uses it to discard rows accumulated under the dropped answer. A successful protected
+   * read clears this episode, so a newly loaded list starts again without the old rows.
    */
   withdrawn: number;
   reload: () => void;
@@ -39,11 +40,13 @@ export interface LoadOptions<P extends Readable> extends Options<P, 'get'> {
   skip?: boolean;
   /** Track read starts and completions for acknowledgement ordering; unchanged polls stay render-free. */
   trackLifecycle?: boolean;
+  /** With trackLifecycle, keep the last successful revision through failures. */
+  revisionOnSuccess?: boolean;
   /** A screen that cannot show the previous request's answer asks for a clean key transition. */
   resetOnKeyChange?: boolean;
   /**
-   * A protected read whose permission was withdrawn (403) drops the answer it was showing instead
-   * of keeping it under the refusal. Ordinary read failures keep the held answer.
+   * A protected read whose permission was withdrawn (401/403) drops the answer it was showing
+   * instead of keeping it under the refusal. Ordinary read failures keep the held answer.
    */
   dropOnRefusal?: boolean;
 }
@@ -93,8 +96,6 @@ export function useLoad<P extends Readable>(
   const generation = useRef(0);
   const held = useRef<Answer<P, 'get'> | null>(null);
   const failed = useRef(false);
-  // Whether the current refusal episode already dropped the rows accumulated beside the answer.
-  const refused = useRef(false);
   // Accepted completion is synchronous too: React's answered state may settle a render later.
   const completed = useRef<string | null>(null);
   const owned = useRef<string | null>(null);
@@ -140,8 +141,7 @@ export function useLoad<P extends Readable>(
         const { params, query } = asked.current;
         const answer = await call(base, 'get', path, { params, query, signal: mine.signal });
         if (mine.signal.aborted) return;
-        // An ordinary clean equal poll returns before any state setter only after this key has
-        // been answered. A matching recovery success still clears a previous poll failure.
+        // An equal poll under a failure still lands to clear its error and withdrawal episode.
         if (
           !trackLifecycle &&
           !fresh &&
@@ -151,10 +151,8 @@ export function useLoad<P extends Readable>(
         )
           return;
         failed.current = false;
-        refused.current = false;
-        // An equal poll answer is the same screen: keeping the held object spares every list and
-        // every map marker a redraw fifteen seconds apart.
         setData((was) => (!fresh && same(was, answer) ? was : answer));
+        if (dropOnRefusal) setWithdrawn(0);
         if (trackLifecycle) setRevision(begun);
         setError(null);
         setCause(null);
@@ -163,25 +161,26 @@ export function useLoad<P extends Readable>(
         setAnswered(key);
       } catch (reason) {
         if (mine.signal.aborted) return;
-        if (reason instanceof ApiError && reason.status === 401) return lost();
         failed.current = true;
-        if (dropOnRefusal && reason instanceof ApiError && reason.status === 403) {
+        if (
+          dropOnRefusal &&
+          reason instanceof ApiError &&
+          (reason.status === 401 || reason.status === 403)
+        ) {
           // A withdrawn permission must not leave the previous answer or the rows accumulated
           // beside it readable under the refusal. Clear unconditionally: a success whose render
           // has not committed yet leaves `held.current` stale, and both updates batch together.
           held.current = null;
           setData(null);
-          if (!refused.current) {
-            refused.current = true;
-            setWithdrawn((count) => count + 1);
-          }
+          setWithdrawn((count) => count + 1);
         }
         setError(reason instanceof Error ? reason.message : String(reason));
         setCause(reason);
-        if (trackLifecycle) setRevision(begun);
+        if (trackLifecycle && !options.revisionOnSuccess) setRevision(begun);
         owned.current = key;
         completed.current = key;
         setAnswered(key);
+        if (reason instanceof ApiError && reason.status === 401) lost();
       }
     };
     void read(true);

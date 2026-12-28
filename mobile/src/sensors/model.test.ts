@@ -3,6 +3,7 @@ import type { SensorSeries } from '@/api/schema';
 import {
   calibrationDraft,
   calibrationEffectText,
+  calibrationPointsText,
   formatNumber,
   formatValue,
   limitsText,
@@ -144,6 +145,8 @@ describe('sensor history calculations', () => {
     expect(limitsText({ min: null, max: null })).toBe('None');
     expect(limitsText({ min: 1, max: null })).toBe('At least 1');
     expect(limitsText({ min: null, max: 9 })).toBe('At most 9');
+    expect(limitsText({ min: 12.345, max: 1e-7 })).toBe('12.345 to 1e-7');
+    expect(calibrationPointsText([{ x: 12.345, y: -0.0000001 }])).toBe('(12.345, -1e-7)');
   });
 });
 

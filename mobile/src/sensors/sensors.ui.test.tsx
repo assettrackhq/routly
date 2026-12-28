@@ -10,6 +10,7 @@ import SensorsScreen from '../../app/(app)/(fleet)/unit/[id]/sensors';
 
 const probe = vi.hoisted(() => ({
   unitId: 'unit-1',
+  platformOS: 'ios' as 'ios' | 'android',
   readerTimezone: null as string | null,
   accessDenied: false,
   accessFailure: false,
@@ -79,7 +80,10 @@ vi.mock('@/theme', () => ({
   useTheme: () => ({ c: {} }),
 }));
 vi.mock('react-native', () => ({
-  Platform: { select: (choices: { ios: unknown }) => choices.ios },
+  Platform: {
+    select: (choices: { ios: unknown; default: unknown }) =>
+      probe.platformOS === 'ios' ? choices.ios : choices.default,
+  },
   AppState: {
     currentState: 'active',
     addEventListener: () => ({ remove: vi.fn() }),
@@ -244,6 +248,7 @@ async function type(label: string, value: string) {
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   probe.unitId = 'unit-1';
+  probe.platformOS = 'ios';
   probe.readerTimezone = null;
   probe.accessDenied = false;
   probe.accessFailure = false;
@@ -461,20 +466,30 @@ describe('protected sensor reads', () => {
       expect(visible()).toContain(fixture.secret);
       probe.failures.set(fixture.path, { after: Number.POSITIVE_INFINITY, status: 403 });
       await press('Refresh sensors');
-      await vi.waitFor(() => expect(visible()).toContain('Your role does not allow this record.'));
-      expect(visible()).not.toContain(fixture.secret);
+      await act(async () => {
+        await vi.waitFor(() => {
+          expect(visible()).toContain('Your role does not allow this record.');
+          expect(visible()).not.toContain(fixture.secret);
+          if (fixture.resource === 'unit')
+            expect(visible()).not.toContain('Edit calibration of Tank');
+        });
+      });
       if (fixture.resource === 'templates') expect(visible()).toContain('Config-provided name');
       probe.failures.delete(fixture.path);
       await press('Refresh sensors');
-      await vi.waitFor(() => expect(visible()).toContain(fixture.secret));
+      await act(async () => {
+        await vi.waitFor(() => {
+          expect(visible()).toContain(fixture.secret);
+          if (fixture.resource === 'unit') expect(visible()).toContain('Edit calibration of Tank');
+        });
+      });
       probe.accessFailure = false;
       probe.failures.delete(fixture.path);
       probe.failures.set(fixture.path, { after: 0, status: 400 });
       const warningCount = probe.refusals.length;
       await press('Refresh sensors');
       await vi.waitFor(() => {
-        const visibleRows =
-          fixture.resource === 'templates' ? 'Config-provided name' : fixture.secret;
+        const visibleRows = fixture.secret;
         if (fixture.resource === 'templates' || fixture.resource === 'unit')
           expect(visible()).toContain(visibleRows);
         else expect(probe.rows.some((props) => props.value === visibleRows)).toBe(true);
@@ -483,6 +498,20 @@ describe('protected sensor reads', () => {
       await act(async () => widget.unmount());
     },
   );
+
+  it('withdraws every protected answer on 401 and still cleans up the session', async () => {
+    probe.sensors = [sensor({ template: { id: template.id, name: template.name } })];
+    const widget = await mount();
+    const visible = () => JSON.stringify(widget.toJSON());
+    for (const fixture of protectedReads) {
+      expect(visible()).toContain(fixture.secret);
+      probe.failures.set(fixture.path, { after: Number.POSITIVE_INFINITY, status: 401 });
+    }
+    await press('Refresh sensors');
+    await vi.waitFor(() => expect(probe.lost).toHaveBeenCalledTimes(4));
+    for (const fixture of protectedReads) expect(visible()).not.toContain(fixture.secret);
+    await act(async () => widget.unmount());
+  });
 
   it('routes a protected 401 through the session and keeps no local role decision', async () => {
     probe.failures.set('/v1/vehicles/unit-1', { after: 0, status: 401 });
@@ -564,6 +593,33 @@ describe('calibration access and narrow writes', () => {
         { x: 10, y: 21 },
       ],
     });
+  });
+
+  it('keeps a saved calibration and the warning when its immediate config refresh fails', async () => {
+    const widget = await mount();
+    await press('Edit calibration of Tank');
+    await type('Point 1 x', '2.5');
+    await press('Save calibration');
+    const path = '/v1/vehicles/unit-1/sensors/config';
+    probe.failures.set(path, { after: Number.POSITIVE_INFINITY, status: 400 });
+    await press('Refresh sensors');
+    expect(row('Calibration')?.value).toBe('(2.5, 1), (10, 21)');
+    expect(JSON.stringify(probe.refusals)).toContain('The install could not be reached');
+    probe.failures.delete(path);
+    probe.sensors = [sensor({ calibration: [{ x: 3.5, y: 4.5 }] })];
+    await press('Refresh sensors');
+    expect(row('Calibration')?.value).toBe('(3.5, 4.5)');
+    await act(async () => widget.unmount());
+  });
+
+  it('requests signed numeric entry for Android calibration fields', async () => {
+    probe.platformOS = 'android';
+    const widget = await mount();
+    await press('Edit calibration of Tank');
+    for (const input of probe.fields) expect(input.keyboard).toBe('numeric');
+    await type('Point 1 x', '-2.5');
+    expect(row('New calibration')?.value).toBe('(-2.5, 1), (10, 21)');
+    await act(async () => widget.unmount());
   });
 
   it('never lets a late A save close the newer B editor', async () => {

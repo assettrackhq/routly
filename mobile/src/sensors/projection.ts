@@ -1,6 +1,5 @@
-// Geometry for the chart only: the table always retains every returned value. Time positions,
-// clamped equal-width columns and a two-segment value scale avoid gaps that overflow mobile layouts
-// and NaN heights from opposite extreme finite values.
+// Geometry for the chart only: the table always retains every returned value. Midpoint boundaries
+// place time and irregular gaps truthfully; a finite value scale avoids overflowing bar heights.
 import type { SeriesSample } from './model';
 
 export interface ChartColumn {
@@ -13,11 +12,10 @@ export interface ChartColumn {
 
 const boundedHeight = (value: number, lowest: number, highest: number, height: number): number => {
   if (value === lowest && value === highest) return height / 2;
-  const middle = lowest / 2 + highest / 2;
   const fraction =
-    value <= middle
-      ? ((value - lowest) / (middle - lowest)) * 0.5
-      : 0.5 + ((value - middle) / (highest - middle)) * 0.5;
+    lowest < 0 && highest > 0
+      ? (value / 2 - lowest / 2) / (highest / 2 - lowest / 2)
+      : (value - lowest) / (highest - lowest);
   return Math.min(height, Math.max(Math.min(2, height), fraction * height));
 };
 
@@ -38,20 +36,25 @@ export function chartColumns(
   const from = Date.parse(window?.from ?? samples[0]?.at ?? '');
   const to = Date.parse(window?.to ?? samples.at(-1)?.at ?? '');
   const duration = Number.isFinite(from) && Number.isFinite(to) && to > from ? to - from : null;
-  const width = samples.length > 0 ? 1 / samples.length : 1;
-  return samples.map((sample, at) => {
+  const positions = samples.map((sample, at) => {
     const timestamp = Date.parse(sample.at);
-    const position =
-      duration !== null && Number.isFinite(timestamp)
-        ? (timestamp - from) / duration
-        : samples.length === 1
-          ? 0.5
-          : at / (samples.length - 1);
+    return duration !== null && Number.isFinite(timestamp)
+      ? Math.min(1, Math.max(0, (timestamp - from) / duration))
+      : samples.length === 1
+        ? 0.5
+        : at / (samples.length - 1);
+  });
+  return samples.map((sample, at) => {
+    const position = positions[at] as number;
+    const previous = positions[at - 1];
+    const next = positions[at + 1];
+    const left = previous === undefined ? 0 : previous / 2 + position / 2;
+    const right = next === undefined ? 1 : position / 2 + next / 2;
     return {
       id: at,
       sample,
-      left: Math.min(1 - width, Math.max(0, position)),
-      width,
+      left,
+      width: right - left,
       height:
         typeof sample.value === 'number' && Number.isFinite(sample.value)
           ? boundedHeight(sample.value, lowest, highest, height)
