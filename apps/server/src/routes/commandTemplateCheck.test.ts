@@ -209,6 +209,17 @@ it('checks the same units the run decides on, without writing anything', async (
   expect(one.receivesNow.map((row) => row.unitId)).toEqual(['t-now']);
   expect(await counts()).toEqual(before);
 
+  const stale = await call('POST', `/v1/commands/templates/${made.id}/check`, cookies.owner, {
+    kind: 'group',
+    groupId: 'mixed',
+    revision: 2,
+  });
+  expect(stale.status).toBe(409);
+  expect(await stale.json()).toEqual({
+    error: 'this template was changed; read its new revision',
+    code: 'template_revision_conflict',
+  });
+
   const runRes = await call('POST', `/v1/commands/templates/${made.id}/run`, cookies.owner, {
     kind: 'group',
     groupId: 'mixed',
@@ -868,7 +879,9 @@ it('refuses a group run when the members changed since its check and sends nothi
     checkedUnitIds: checked,
   });
   expect(refused.status).toBe(409);
-  expect((await refused.json()).error).toMatch(/group changed since the check/);
+  const refusedBody = await refused.json();
+  expect(refusedBody.error).toMatch(/group changed since the check/);
+  expect(refusedBody.code).toBeUndefined();
   expect(await counts()).toEqual(before);
 
   await db.delete(unitGroupMember).where(eq(unitGroupMember.groupId, 'member-change'));
@@ -904,6 +917,7 @@ it('returns one existing run for a repeated id and refuses that id for another c
     body,
   );
   expect(byOtherPerson.status).toBe(409);
+  expect((await byOtherPerson.json()).code).toBeUndefined();
   const byOtherTemplate = await call(
     'POST',
     `/v1/commands/templates/${other.id}/run`,

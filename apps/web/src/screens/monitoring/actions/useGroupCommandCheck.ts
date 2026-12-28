@@ -49,7 +49,9 @@ export function useGroupCommandCheck({
             out = false;
             if (!live) return;
             setCheck(null);
-            setCheckError(readable(failed.message));
+            setCheckError(
+              readable(failed.message, failed instanceof ApiError ? failed.code : undefined),
+            );
             if (failed instanceof ApiError && failed.status === 409) stale.current?.();
           },
         );

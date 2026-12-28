@@ -5,6 +5,7 @@ import type {
   CommandTemplateRun,
   UnitCommand,
 } from '@routly/contract';
+import { TEMPLATE_REVISION_CONFLICT } from '@routly/contract/plain';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api';
@@ -643,9 +644,16 @@ it('reads one run while a command is open, follows fresh statuses and stops poll
   act(() => root.unmount());
 });
 
-it('tells the menu to read its templates again when a check answers 409', async () => {
+it('tells the menu to read its templates again when a check answers the revision code', async () => {
   const onStale = vi.fn();
-  post.mockRejectedValueOnce(new ApiError(409, 'this template was changed; read its new revision'));
+  post.mockRejectedValueOnce(
+    new ApiError(
+      409,
+      'the template has a newer revision; read it again',
+      undefined,
+      TEMPLATE_REVISION_CONFLICT,
+    ),
+  );
   let root!: ReactTestRenderer;
   await act(async () => {
     root = create(
@@ -654,10 +662,11 @@ it('tells the menu to read its templates again when a check answers 409', async 
   });
   expect(onStale).toHaveBeenCalledTimes(1);
   expect(body(root)).toContain('This template was changed. Close and choose it again.');
+  expect(body(root)).not.toContain('the template has a newer revision; read it again');
   act(() => root.unmount());
 });
 
-it('keeps the question open and asks for fresh templates when the send answers 409', async () => {
+it('keeps the question open and asks for fresh templates when the send answers the revision code', async () => {
   const onStale = vi.fn();
   post.mockResolvedValueOnce(check);
   let root!: ReactTestRenderer;
@@ -666,7 +675,14 @@ it('keeps the question open and asks for fresh templates when the send answers 4
       <GroupCommandDialog group={group} template={template} onClose={() => {}} onStale={onStale} />,
     );
   });
-  post.mockRejectedValueOnce(new ApiError(409, 'this template was changed; read its new revision'));
+  post.mockRejectedValueOnce(
+    new ApiError(
+      409,
+      'the template has a newer revision; read it again',
+      undefined,
+      TEMPLATE_REVISION_CONFLICT,
+    ),
+  );
   await act(async () => {
     button(root, 'Send to 2')!.props.onClick();
     await Promise.resolve();
@@ -677,8 +693,57 @@ it('keeps the question open and asks for fresh templates when the send answers 4
   expect(sent).toHaveLength(1);
   expect(onStale).toHaveBeenCalledTimes(1);
   expect(body(root)).toContain('This template was changed. Close and choose it again.');
-  expect(body(root)).not.toContain('this template was changed; read its new revision');
+  expect(body(root)).not.toContain('the template has a newer revision; read it again');
   expect(button(root, 'Send to 2')?.props.disabled).toBe(false);
+  act(() => root.unmount());
+});
+
+it('reads a template that changed on an older server, which sends no code, by its words', async () => {
+  const onStale = vi.fn();
+  post.mockRejectedValueOnce(new ApiError(409, 'this template was changed; read its new revision'));
+  let root!: ReactTestRenderer;
+  await act(async () => {
+    root = create(
+      <GroupCommandDialog group={group} template={template} onClose={() => {}} onStale={onStale} />,
+    );
+  });
+  expect(onStale).toHaveBeenCalledTimes(1);
+  expect(body(root)).toContain('This template was changed. Close and choose it again.');
+  expect(body(root)).not.toContain('this template was changed; read its new revision');
+  act(() => root.unmount());
+});
+
+it('shows another conflict’s own words even when they match the old template sentence', async () => {
+  const root = await open();
+  post.mockRejectedValueOnce(
+    new ApiError(
+      409,
+      'this template was changed; read its new revision',
+      undefined,
+      'group_members_conflict',
+    ),
+  );
+  await act(async () => {
+    button(root, 'Send to 2')!.props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(body(root)).toContain('this template was changed; read its new revision');
+  expect(body(root)).not.toContain('This template was changed. Close and choose it again.');
+  act(() => root.unmount());
+});
+
+it('shows an older server’s uncoded refusal in its own words when it is not the template sentence', async () => {
+  post.mockRejectedValueOnce(
+    new ApiError(409, 'the group changed since the check; check it again'),
+  );
+  let root!: ReactTestRenderer;
+  await act(async () => {
+    root = create(<GroupCommandDialog group={group} template={template} onClose={() => {}} />);
+  });
+  expect(body(root)).toContain('the group changed since the check; check it again');
+  expect(body(root)).not.toContain('This template was changed. Close and choose it again.');
   act(() => root.unmount());
 });
 

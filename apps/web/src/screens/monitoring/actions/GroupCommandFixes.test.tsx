@@ -5,6 +5,7 @@ import type {
   CommandTemplateRun,
   UnitCommand,
 } from '@routly/contract';
+import { TEMPLATE_REVISION_CONFLICT } from '@routly/contract/plain';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api';
@@ -298,8 +299,15 @@ it('keeps the lost warning while a unit in the table still waits', async () => {
 });
 
 it('says what to do when the template changed in the group window', async () => {
-  const root = await open(new ApiError(409, 'this template was changed; read its new revision'));
+  const root = await open(
+    new ApiError(
+      409,
+      'this template has moved on; read its new revision',
+      undefined,
+      TEMPLATE_REVISION_CONFLICT,
+    ),
+  );
   expect(body(root)).toContain('This template was changed. Close and choose it again.');
-  expect(body(root)).not.toContain('this template was changed; read its new revision');
+  expect(body(root)).not.toContain('this template has moved on; read its new revision');
   act(() => root.unmount());
 });

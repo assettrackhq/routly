@@ -12,6 +12,7 @@ import {
   unitCommandBody,
 } from './commands.js';
 import type { DeviceProtocol } from './ingest.js';
+import { TEMPLATE_REVISION_CONFLICT } from './plain/commands.js';
 
 export type { CommandName as CommandTemplateName } from './commands.js';
 
@@ -23,6 +24,18 @@ export const SUPPORTED_PROTOCOLS = (Object.keys(COMMANDS_BY_PROTOCOL) as DeviceP
 );
 export type SupportedProtocol = (typeof SUPPORTED_PROTOCOLS)[number];
 export const templateRevision = z.number().int().min(1);
+
+/// A 409 on a saved template's write, check or run. A template that moved on under the caller
+/// carries the stable code; another conflict — a run id another command holds, a group that
+/// changed since its check — is refused in prose alone.
+export const templateConflict = answer({
+  error: z.string(),
+  code: z
+    .literal(TEMPLATE_REVISION_CONFLICT)
+    .optional()
+    .describe('Present when the template changed since the revision that was read.'),
+}).meta({ id: 'CommandTemplateConflict' });
+export type CommandTemplateConflict = z.infer<typeof templateConflict>;
 
 /** The longest name of a template, and the longest model it covers. */
 export const TEMPLATE_TITLE = 120;
@@ -272,7 +285,7 @@ export const COMMAND_TEMPLATE_ROUTES: Route[] = [
     summary: 'Change a command template, conditional on the revision that was read.',
     action: 'commands.template.write',
     body: commandTemplatePatch,
-    answers: { 200: commandTemplate, ...failures, 409: apiError },
+    answers: { 200: commandTemplate, ...failures, 409: templateConflict },
   },
   {
     method: 'delete',
@@ -280,7 +293,7 @@ export const COMMAND_TEMPLATE_ROUTES: Route[] = [
     summary: 'Move a command template to Trash; its run history remains available.',
     action: 'commands.template.write',
     body: z.strictObject({ revision: templateRevision }).meta({ id: 'DeleteCommandTemplate' }),
-    answers: { 200: commandTemplate, ...failures, 409: apiError },
+    answers: { 200: commandTemplate, ...failures, 409: templateConflict },
   },
   {
     method: 'post',
@@ -290,7 +303,12 @@ export const COMMAND_TEMPLATE_ROUTES: Route[] = [
     body: commandTemplateRunBody,
     // 202 means a repeated id whose first request is still queueing; read the run's results
     // until every target has an outcome.
-    answers: { 201: commandTemplateRun, 202: commandTemplateRun, ...failures, 409: apiError },
+    answers: {
+      201: commandTemplateRun,
+      202: commandTemplateRun,
+      ...failures,
+      409: templateConflict,
+    },
   },
   {
     method: 'post',
@@ -299,7 +317,7 @@ export const COMMAND_TEMPLATE_ROUTES: Route[] = [
       'What running a saved command against one unit or a unit group would do for every unit; nothing is written, queued or audited.',
     action: 'unit.control',
     body: commandTemplateRunBody,
-    answers: { 200: commandTemplateCheck, ...failures, 409: apiError },
+    answers: { 200: commandTemplateCheck, ...failures, 409: templateConflict },
   },
   {
     method: 'get',
