@@ -5,6 +5,12 @@ import type { Units } from '@routly/contract';
 import { line } from './line.ts';
 import { read } from './read.ts';
 
+// A test that ends while its own route handler still reads the unit list would fail with
+// "Response has been disposed"; let those handlers finish quietly before the page closes.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
 const NAMES = ['Battery', 'Cargo', 'Fuel', 'Door', 'Signal'];
 const EVENTS = 'open_tasks';
 const KEYS = NAMES.map((name) => `sensor:${name.toLowerCase()}`);

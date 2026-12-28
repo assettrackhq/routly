@@ -6,6 +6,8 @@ export const NO_GROUP = 'none';
 
 export type Section = {
   id: string;
+  /** The server's group id; null for the section of units in no group. */
+  groupId: string | null;
   name: string;
   /** In the fleet's order. */
   units: Unit[];
@@ -20,8 +22,14 @@ export function sectionsOf(
   groups: readonly UnitGroup[],
   noGroup: string,
 ): Section[] {
-  const sections: Section[] = groups.map(({ id, name }) => ({ id, name, units: [], tasks: 0 }));
-  const rest: Section = { id: NO_GROUP, name: noGroup, units: [], tasks: 0 };
+  const sections: Section[] = groups.map(({ id, name }) => ({
+    id,
+    groupId: id,
+    name,
+    units: [],
+    tasks: 0,
+  }));
+  const rest: Section = { id: NO_GROUP, groupId: null, name: noGroup, units: [], tasks: 0 };
   const homes = new Map<string, Section[]>();
   groups.forEach((group, i) => {
     const section = sections[i] as Section;

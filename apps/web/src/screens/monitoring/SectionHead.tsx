@@ -1,8 +1,11 @@
-// A section's header in the unit list: its arrow, name and number of units fold it, and the open
-// tasks stand beside that button, not in it, in the column of the lines' own badges.
+// A section's header in the unit list: its arrow, name and number of units fold it, the open tasks
+// stand beside that button, and the lightning button sends a saved command to the whole group.
+import { can } from '@/access';
+import type { Me } from '@/api';
 import { ChevronRight } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
+import { GroupCommand, type GroupCommandPick } from './GroupCommand';
 import { OpenTasks } from './OpenTasks';
 import type { Section } from './sections';
 
@@ -10,12 +13,16 @@ export function SectionHead({
   section,
   open,
   disabled,
+  me,
+  onCommand,
   onToggle,
 }: {
   section: Section;
   open: boolean;
   /** While a search decides what is open. */
   disabled: boolean;
+  me?: Me | null;
+  onCommand?: (pick: GroupCommandPick) => void;
   onToggle: (id: string) => void;
 }) {
   const count = section.units.length;
@@ -56,6 +63,14 @@ export function SectionHead({
         >
           <OpenTasks count={section.tasks} />
         </span>
+      ) : null}
+      {section.groupId && can(me, 'unit.control') ? (
+        <GroupCommand
+          groupId={section.groupId}
+          groupName={section.name}
+          me={me}
+          onPick={onCommand}
+        />
       ) : null}
     </div>
   );

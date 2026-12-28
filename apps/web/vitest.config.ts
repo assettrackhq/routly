@@ -42,6 +42,8 @@ const OWN_GRAPH = [
   'screens/monitoring/ListMenu.test.tsx',
   'screens/monitoring/UnitCard.test.tsx',
   'screens/monitoring/UnitSections.test.tsx',
+  'screens/monitoring/actions/GroupCommandDialog.test.tsx',
+  'screens/monitoring/actions/GroupCommandFixes.test.tsx',
   'screens/monitoring/live/index.test.tsx',
   'screens/monitoring/live/watched.test.tsx',
   'screens/monitoring/noCamera.test.tsx',

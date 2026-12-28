@@ -65,6 +65,8 @@ export function MoreMenu({
   label = m.kit_tip_more(),
   trigger,
   defaultOpen = false,
+  empty,
+  onOpenChange,
 }: {
   items: MenuItem[];
   label?: string;
@@ -72,12 +74,20 @@ export function MoreMenu({
   trigger?: ReactNode;
   /** Open once on mount, for a menu that is the next step of the action that made it. */
   defaultOpen?: boolean;
+  /** What the open menu says when it has no rows; without it an empty menu is not shown. */
+  empty?: ReactNode;
+  /** Told when the menu opens or closes, so what fills it can be read then. */
+  onOpenChange?: (open: boolean) => void;
 }) {
   const layer = useLayer();
   const [open, setOpen] = useState(defaultOpen);
-  if (items.length === 0) return null;
+  const change = (next: boolean) => {
+    setOpen(next);
+    onOpenChange?.(next);
+  };
+  if (items.length === 0 && empty === undefined) return null;
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root open={open} onOpenChange={change}>
       <Popover.Trigger asChild>
         {trigger ?? (
           <Button variant="ghost" size="icon" aria-label={label} title={label}>
@@ -98,7 +108,11 @@ export function MoreMenu({
             items.some((item) => item.value !== undefined) ? 'w-60' : 'w-48',
           )}
         >
-          <MenuRows items={items} onPicked={() => setOpen(false)} />
+          {items.length ? (
+            <MenuRows items={items} onPicked={() => change(false)} />
+          ) : (
+            <p className="px-2.5 py-2 text-label text-muted-foreground">{empty}</p>
+          )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

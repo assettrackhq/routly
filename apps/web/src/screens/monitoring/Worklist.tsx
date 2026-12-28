@@ -3,7 +3,7 @@
 // list only.
 
 import { type ReactNode, useRef, useState } from 'react';
-import type { Sensor, Unit, UnitGroup } from '@/api';
+import type { Me, Sensor, Unit, UnitGroup } from '@/api';
 import { Search, VehicleFront } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { EmptyState, FailedState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
@@ -12,7 +12,9 @@ import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { ScrollArea } from '@/components/ui/scroll';
 import { m } from '@/paraglide/messages.js';
+import { GroupCommandDialog } from './actions/GroupCommandDialog';
 import type { Chip } from './chips';
+import type { GroupCommandPick } from './GroupCommand';
 import { UnitSections } from './UnitSections';
 
 /** What the lines show beside the unit, and what a click there does. */
@@ -40,6 +42,7 @@ export function Worklist({
   lines,
   above,
   className,
+  me,
 }: {
   units: Unit[] | null;
   /** Why the units could not be loaded; the pane offers a retry instead of skeleton rows. */
@@ -63,8 +66,12 @@ export function Worklist({
   /** Over the list and under the search, out of what scrolls: the editor of the badges. */
   above?: ReactNode;
   className?: string;
+  /** The signed-in person, for the group command button. */
+  me?: Me | null;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const [command, setCommand] = useState<GroupCommandPick | null>(null);
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState('');
   const needle = query.trim().toLowerCase();
@@ -74,6 +81,12 @@ export function Worklist({
         `${unit.name} ${unit.plate} ${unit.ident}`.toLowerCase().includes(needle),
       )
     : units;
+  const closeCommand = () => {
+    const trigger = command?.trigger;
+    setCommand(null);
+    // A live update may have taken the group's header, and its button with it.
+    requestAnimationFrame(() => (trigger?.isConnected ? trigger : searchButton.current)?.focus());
+  };
   return (
     <Panel
       title={title}
@@ -82,6 +95,7 @@ export function Worklist({
       scroll={false}
       actions={
         <Button
+          ref={searchButton}
           variant="ghost"
           size="icon"
           onClick={() => {
@@ -148,10 +162,21 @@ export function Worklist({
               onPick={onPick}
               lines={lines}
               scroller={scroller}
+              me={me}
+              onCommand={setCommand}
             />
           )}
         </ScrollArea>
       </div>
+      {command ? (
+        <GroupCommandDialog
+          key={`${command.group.id}:${command.template.id}`}
+          group={command.group}
+          template={command.template}
+          onClose={closeCommand}
+          onStale={command.onStale}
+        />
+      ) : null}
     </Panel>
   );
 }

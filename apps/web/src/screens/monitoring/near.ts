@@ -36,7 +36,7 @@ export function useNear(
     const root = list.current;
     // Hidden behind an open unit it has no height, and keeps what it had for the way back.
     if (!box?.clientHeight || !root) return;
-    const line = heightOf(root.querySelector('li')) ?? near.line;
+    const line = heightOf(root.querySelector('[data-line]')) ?? near.line;
     const head = heightOf(root.querySelector('[data-head]')) ?? near.head;
     const top = Math.floor(box.scrollTop / STEP) * STEP;
     const spans: Span[] = [

@@ -263,8 +263,14 @@ test('a fleet of thousands draws only the lines near the view, and every one can
 
   // Tab goes on from line to line, past what was drawn when it started, and back from below.
   const focused = () => page.evaluate(() => document.activeElement?.closest('li')?.ariaPosInSet);
-  await head(page, name).focus();
-  for (let press = 0; press < 30; press++) await page.keyboard.press('Tab');
+  // The header's task count and lightning button are controls of their own before the lines.
+  await page
+    .getByRole('button', { name: /^Send a command to the whole group / })
+    .last()
+    .focus();
+  await page.keyboard.press('Tab');
+  await expect.poll(focused).toBe('1');
+  for (let press = 1; press < 30; press++) await page.keyboard.press('Tab');
   await expect.poll(focused).toBe('30');
   await page.getByRole('separator', { name: 'Resize the pane' }).focus();
   await page.keyboard.press('Shift+Tab');

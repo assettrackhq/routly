@@ -11,7 +11,8 @@ import { m } from '@/paraglide/messages.js';
 import { fullNameOf } from './meta';
 import { commandsPath } from './send';
 
-const said = (c: UnitCommand) => ({
+/** The fields the dropped and replaced warnings name a command with. */
+export const queueSaid = (c: UnitCommand) => ({
   command: fullNameOf(c),
   at: dayAt(c.createdAt),
   name: c.askedBy ?? m.commands_text_system(),
@@ -94,11 +95,11 @@ export function QueueWarning({
   return (
     <Warning>
       {replaced.map((c) => (
-        <p key={c.id}>{m.commands_dialog_replaced(said(c))}</p>
+        <p key={c.id}>{m.commands_dialog_replaced(queueSaid(c))}</p>
       ))}
       {dropped.length ? <p className="font-medium">{m.commands_dialog_full()}</p> : null}
       {dropped.map((c) => (
-        <p key={c.id}>{m.commands_dialog_dropped(said(c))}</p>
+        <p key={c.id}>{m.commands_dialog_dropped(queueSaid(c))}</p>
       ))}
     </Warning>
   );

@@ -226,6 +226,7 @@ export function Monitoring({ me }: { me: Me }) {
                     menu={menu(units ?? NO_UNITS)}
                     groups={list.split}
                     units={shown}
+                    me={me}
                     error={unitsError}
                     onRetry={reloadUnits}
                     chosen={unitId}
