@@ -463,6 +463,28 @@ describe('raw telemetry messages screen', () => {
     await act(async () => widget.unmount());
   });
 
+  it('rebuilds the selected window when the reader timezone changes', async () => {
+    const widget = await mount();
+    probe.requests.length = 0;
+    probe.readerTimezone = 'Europe/Berlin';
+    await act(async () => {
+      widget.update(<MessagesScreen />);
+    });
+    await settle();
+    const reread = probe.requests.filter(({ path }) => path.endsWith('/messages')).at(-1);
+    expect(reread?.query).toEqual({
+      from: '2026-01-06T23:00:00.000Z',
+      to: '2026-01-07T22:59:59.999Z',
+    });
+    const text = JSON.stringify(widget.toJSON());
+    expect(text).toContain(
+      'Every message from 12:00 AM to 11:59 PM, with time, position, values, parameters and alarms.',
+    );
+    expect(text).not.toContain('01:00 AM');
+    expect(text).toContain('11:00:05 · live');
+    await act(async () => widget.unmount());
+  });
+
   it('aborts the messages and export reads when the screen is left', async () => {
     probe.holdMessages = true;
     let widget = await mount();
