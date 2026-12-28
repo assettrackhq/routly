@@ -3,6 +3,7 @@ import { PASSWORD_MINIMUM } from '@/invitation/join';
 import { LIMITS } from '../config/limits';
 import { accessFixture } from './access.fixtures';
 import { PERSON, screenWrites } from './account.fixture';
+import { commandReads } from './commands.fixture';
 import {
   type FixtureRead,
   type FixtureRequest,
@@ -134,9 +135,10 @@ export const navigationReads: readonly FixtureRead[] = [
   ...tachoReads,
 ];
 
-// Screen-only reads: the hosted navigation flow never opens More -> Zones or a zone detail, so
-// these stay out of `navigationReads` and its expected request journal. They are still served in
-// the named fixture mode so the zone screens have exact answers in tests and manual runs.
+// Screen-only reads: the hosted navigation flow never opens More -> Zones, a zone detail or a
+// unit's command history, so these stay out of `navigationReads` and its expected request journal.
+// They are still served in the named fixture mode so those screens have exact answers in tests and
+// manual runs.
 export const screenReads: readonly FixtureRead[] = [
   bound({ path: '/v1/zones/{id}', params: { id: 'fixture-yard' }, answer: ZONES[0] as Zone }),
   bound({ path: '/v1/zones/{id}', params: { id: 'fixture-road' }, answer: ZONES[1] as Zone }),
@@ -176,9 +178,11 @@ export const screenReads: readonly FixtureRead[] = [
     ],
     answer: <ZoneVisits>{ visits: [], total: 0, page: 1, pageSize: LIMITS.pageSize },
   }),
-  // Tachograph compliance and TachoSync status are read-only screens outside the hosted flow.
+  // Tachograph compliance, TachoSync status and unit command history are read-only screens
+  // outside the hosted flow.
   ...tachoComplianceReads,
   ...tachoSyncReads,
+  ...commandReads,
 ];
 
 const allReads: readonly FixtureRead[] = [...navigationReads, ...screenReads];
