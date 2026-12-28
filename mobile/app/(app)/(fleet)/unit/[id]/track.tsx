@@ -26,7 +26,7 @@ import { GUTTER, SPACE } from '@/theme';
 import { ReplayCompare } from '@/trips/ReplayCompare';
 import { ReplayControls } from '@/trips/ReplayControls';
 import { ReplayPoints } from '@/trips/ReplayPoints';
-import { type ReplayWindow, windowOfDay } from '@/trips/replay';
+import { type ReplayWindow, savedAtMoment, windowOfDay } from '@/trips/replay';
 import { recallReplay, rememberReplay, replayKey } from '@/trips/replayMemory';
 import { useReplay } from '@/trips/useReplay';
 import { Busy, Chips, Empty, Group, ListRow, Refusal, TownsCredit, Txt } from '@/ui';
@@ -72,7 +72,15 @@ const TripRow = memo(function TripRow({
 });
 
 export default function Track() {
-  const { id, day: linkedDay } = useLocalSearchParams<{ id: string; day?: string | string[] }>();
+  const {
+    id,
+    day: linkedDay,
+    at: linkedAt,
+  } = useLocalSearchParams<{
+    id: string;
+    day?: string | string[];
+    at?: string | string[];
+  }>();
   const { measurement: units, readerTimezone, base, me } = useSession();
   const zone = readerTimezone ?? undefined;
   const today = dayStamp(0, zone);
@@ -93,11 +101,21 @@ export default function Track() {
       ? recent
       : [...recent, { value: selected, label: dayLabel(selected, zone) }];
   const [day, setDay] = useState(selected);
+  // A message handoff names its exact moment only for the initial restoration on the day the
+  // link belongs to; a later day change keeps that day's own remembered position.
+  const [link, setLink] = useState<{ day: string; at: string | string[] } | null>(() => {
+    if (typeof linkedAt !== 'string' && !Array.isArray(linkedAt)) return null;
+    const moment = Date.parse(typeof linkedAt === 'string' ? linkedAt : (linkedAt[0] ?? ''));
+    return Number.isFinite(moment) ? { day: selected, at: linkedAt } : null;
+  });
   // A cold link restores its local-day window; an omitted or unknown day keeps today's default.
   useEffect(() => {
     setDay(selected);
     if (linkedDay !== selected) router.setParams({ day: selected });
   }, [selected, linkedDay]);
+  useEffect(() => {
+    if (link && link.day !== day) setLink(null);
+  }, [link, day]);
 
   const trips = useLoad('/v1/vehicles/{id}/trips', {
     params: { id },
@@ -125,7 +143,11 @@ export default function Track() {
   const window = useMemo<ReplayWindow>(() => windowOfDay(day, zone), [day, zone]);
   const dayKey = replayKey(base ?? '', me?.id, id, `day:${day}`);
   const saved = recallReplay(dayKey);
-  const replay = useReplay(points, window, saved);
+  const replay = useReplay(
+    points,
+    window,
+    savedAtMoment(day, saved, link?.day === day ? link.at : undefined),
+  );
   const reducedMotion = useReducedMotion();
   const windowKey = `${window.from}:${window.to}`;
 
@@ -170,8 +192,9 @@ export default function Track() {
           label="Day"
           onChoose={(picked) => {
             const next = picked ?? today;
+            setLink(null);
             setDay(next);
-            router.setParams({ day: next });
+            router.setParams(link ? { day: next, at: undefined } : { day: next });
           }}
         />
       </View>

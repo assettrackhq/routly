@@ -9,6 +9,10 @@ const namespace = 'routly-shared';
 const extensionPattern = /^\.[a-z0-9]{1,10}$/i;
 // Keep reclaiming the original media prefix while new callers use the extension-neutral name.
 const timestampPattern = /^routly-(?:media-)?(\d+)-\d+(?:\.[a-z0-9]{1,10})?$/i;
+// A named handoff keeps the sanitized telemetry basename, so retention must still recognize it.
+const namedPattern = /^telemetry-[A-Za-z0-9._-]+$/;
+const namePattern = /^[A-Za-z0-9._-]{1,200}$/;
+const ownedSource = (name: string) => timestampPattern.test(name) || namedPattern.test(name);
 const expirySuffix = '-expiry';
 const pendingSuffix = '.expiry.pending';
 // Interrupted copy/delete publication on Android below 26 can leave a positive numeric prefix.
@@ -79,7 +83,7 @@ function readExpiry(destination: File): number | null | undefined {
 // The positive absolute deadline is encoded before the private temporary is created. Even an
 // interrupted write therefore identifies its handoff-time expiry after a process restart.
 const pendingPattern =
-  /^(routly-(?:media-)?\d+-\d+(?:\.[a-z0-9]{1,10})?)\.(\d+)\.expiry\.pending$/i;
+  /^((?:routly-(?:media-)?\d+-\d+(?:\.[a-z0-9]{1,10})?)|(?:telemetry-[A-Za-z0-9._-]+))\.(\d+)\.expiry\.pending$/i;
 const pendingFile = (destination: File, expiresAt: number) =>
   new File(`${destination.uri}.${expiresAt}${pendingSuffix}`);
 
@@ -132,13 +136,13 @@ export function pruneHandoffFiles(now = Date.now()): void {
     if (entry.name.endsWith(expirySuffix)) {
       const sourceName = entry.name.slice(0, -expirySuffix.length);
       const source = new File(directory, sourceName);
-      if (timestampPattern.test(sourceName) && !source.exists) removeHandoffFile(source);
+      if (ownedSource(sourceName) && !source.exists) removeHandoffFile(source);
       continue;
     }
     if (entry.name.endsWith(pendingSuffix)) {
       const match = entry.name.match(pendingPattern);
       const sourceName = match?.[1] ?? entry.name.slice(0, -pendingSuffix.length);
-      if (!timestampPattern.test(sourceName)) continue;
+      if (!ownedSource(sourceName)) continue;
       const source = new File(directory, sourceName);
       if (activeFiles.has(source.uri)) continue;
       if (!source.exists) {
@@ -228,16 +232,45 @@ export function clearHandoffFiles(): void {
   directory.delete();
 }
 
-/** Creates an empty destination in a namespace that may be cold or concurrently recreated. */
-export function createHandoffFile(extension: string): File {
+/** A unique plain filename in the shared directory; a collision gets a numeric suffix before its extension. */
+function namedDestination(directory: Directory, name: string): File {
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const extension = dot > 0 ? name.slice(dot) : '';
+  for (let attempt = 1; ; attempt += 1) {
+    const candidate = attempt === 1 ? name : `${stem}-${attempt}${extension}`;
+    const file = new File(directory, candidate);
+    if (!file.exists) return file;
+  }
+}
+
+/**
+ * Creates an empty destination in a namespace that may be cold or concurrently recreated. A
+ * caller that must share a named file passes its sanitized basename; a collision never overwrites.
+ */
+export function createHandoffFile(extension: string, name?: string): File {
   if (extension !== '' && !extensionPattern.test(extension)) {
     throw new Error('The handoff extension must be a dot and up to ten alphanumeric characters.');
+  }
+  if (name !== undefined) {
+    if (
+      !namePattern.test(name) ||
+      name.includes('..') ||
+      !name.toLowerCase().endsWith(extension.toLowerCase())
+    ) {
+      throw new Error('The handoff name must be a plain filename with that extension.');
+    }
   }
   pruneHandoffFiles();
   const directory = cacheDirectory();
   directory.create({ intermediates: true, idempotent: true });
-  sequence = (sequence + 1) % Number.MAX_SAFE_INTEGER;
-  const destination = new File(directory, `routly-${Date.now()}-${sequence}${extension}`);
+  let destination: File;
+  if (name !== undefined) {
+    destination = namedDestination(directory, name);
+  } else {
+    sequence = (sequence + 1) % Number.MAX_SAFE_INTEGER;
+    destination = new File(directory, `routly-${Date.now()}-${sequence}${extension}`);
+  }
   activeFiles.add(destination.uri);
   destination.create({ overwrite: false });
   return destination;

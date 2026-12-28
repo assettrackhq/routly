@@ -70,6 +70,16 @@ describe('destination registry', () => {
         begin: '2026-12-24T23:45:00.000Z',
       },
     });
+    expect(
+      to('track', { id: 'unit-7', day: '2026-12-25', at: '2026-12-25T10:00:05.100Z' }),
+    ).toEqual({
+      pathname: '/unit/[id]/track',
+      params: { id: 'unit-7', day: '2026-12-25', at: '2026-12-25T10:00:05.100Z' },
+    });
+    expect(to('messages', { id: 'unit-7', day: '2026-12-25' })).toEqual({
+      pathname: '/unit/[id]/messages',
+      params: { id: 'unit-7', day: '2026-12-25' },
+    });
     expect(to('live', { id: 'unit-7', channel: '2' })).toEqual({
       pathname: '/unit/[id]/live',
       params: { id: 'unit-7', channel: '2' },

@@ -10,11 +10,7 @@ export const ROUTES = {
     file: '(app)/(queue)/events.tsx',
     parameters: EVENT_FILTER_NAMES,
   },
-  find: {
-    pathname: '/find',
-    file: '(app)/(find)/find.tsx',
-    parameters: ['unit', 'state'],
-  },
+  find: { pathname: '/find', file: '(app)/(find)/find.tsx', parameters: ['unit', 'state'] },
   videos: { pathname: '/videos', file: '(app)/(videos)/videos.tsx', parameters: ['shelf'] },
   walls: { pathname: '/walls', file: '(app)/(videos)/walls.tsx', parameters: [] },
   wall: {
@@ -42,7 +38,7 @@ export const ROUTES = {
   track: {
     pathname: '/unit/[id]/track',
     file: '(app)/(fleet)/unit/[id]/track.tsx',
-    parameters: ['id', 'day'],
+    parameters: ['id', 'day', 'at'],
   },
   trip: {
     pathname: '/unit/[id]/trip',
@@ -69,17 +65,14 @@ export const ROUTES = {
     file: '(app)/(fleet)/unit/[id]/sensors.tsx',
     parameters: ['id'],
   },
-  event: {
-    pathname: '/event/[id]',
-    file: '(app)/(queue)/event/[id].tsx',
-    parameters: ['id'],
+  messages: {
+    pathname: '/unit/[id]/messages',
+    file: '(app)/(fleet)/unit/[id]/messages.tsx',
+    parameters: ['id', 'day'],
   },
+  event: { pathname: '/event/[id]', file: '(app)/(queue)/event/[id].tsx', parameters: ['id'] },
   firings: { pathname: '/firings', file: '(app)/(queue)/firings.tsx', parameters: [] },
-  media: {
-    pathname: '/media/[id]',
-    file: '(app)/(videos)/media/[id].tsx',
-    parameters: ['id'],
-  },
+  media: { pathname: '/media/[id]', file: '(app)/(videos)/media/[id].tsx', parameters: ['id'] },
   zones: { pathname: '/more/zones', file: '(app)/(more)/more/zones.tsx', parameters: [] },
   unitGroups: {
     pathname: '/more/unit-groups',
@@ -243,6 +236,8 @@ export const ROUTES = {
 } as const;
 
 export const goTrack = (id: string, day: string) => to('track', { id, day });
+export const goTrackAt = (id: string, day: string, at: string) => to('track', { id, day, at });
+export const goMessages = (id: string, day: string) => to('messages', { id, day });
 export const goTrip = (id: string, day: string, begin: string) => to('trip', { id, day, begin });
 
 export const goRecordings = (id: string, day: string) => to('recordings', { id, day });
@@ -265,12 +260,13 @@ export interface RouteParams extends Record<'tachoExport' | 'tachoTracking', Non
   moreWalls: None;
   more: None;
   unit: { id: string; 'view-id'?: string; native?: '1' };
-  track: { id: string; day: string };
+  track: { id: string; day: string; at?: string };
   trip: { id: string; day: string; begin: string };
   live: { id: string; channel: string };
   recordings: { id: string; day: string };
   unitSettings: { id: string };
   sensors: { id: string };
+  messages: { id: string; day?: string };
   event: { id: string };
   firings: None;
   media: { id: string };
