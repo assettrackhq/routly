@@ -14,7 +14,9 @@ const boundedHeight = (value: number, lowest: number, highest: number, height: n
   if (value === lowest && value === highest) return height / 2;
   const fraction =
     lowest < 0 && highest > 0
-      ? (value / 2 - lowest / 2) / (highest / 2 - lowest / 2)
+      ? lowest >= -Number.MIN_VALUE && highest <= Number.MIN_VALUE
+        ? (value - lowest) / (highest - lowest) || 0
+        : (value / 2 - lowest / 2) / (highest / 2 - lowest / 2)
       : (value - lowest) / (highest - lowest);
   return Math.min(height, Math.max(Math.min(2, height), fraction * height));
 };

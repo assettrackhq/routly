@@ -69,6 +69,27 @@ it('keeps a lower sample finite when its adjacent upper midpoint rounds down', (
   expect(columns.map((column) => column.height)).toEqual([2, 120]);
 });
 
+it('keeps opposite-signed subnormal heights finite through the actual chart', async () => {
+  const samples = [
+    { at: window.from, value: -Number.MIN_VALUE },
+    { at: window.to, value: Number.MIN_VALUE },
+  ];
+  expect(chartColumns(samples, 120, window).map(({ height }) => height)).toEqual([2, 120]);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  let chart: ReturnType<typeof create> | undefined;
+  await act(async () => {
+    chart = create(<SensorChart label="Fuel" unit="L" samples={samples} window={window} />);
+  });
+  const heights =
+    chart?.root
+      .findAll((node) => typeof node.props.style?.backgroundColor === 'string')
+      .map((node) => node.props.style.height)
+      .filter((height) => height !== undefined) ?? [];
+  expect(heights.every(Number.isFinite)).toBe(true);
+  expect([...new Set(heights)]).toEqual([2, 120]);
+  await act(async () => chart?.unmount());
+});
+
 it('bounds every dense column without discarding its sample', () => {
   const samples = Array.from({ length: 1000 }, (_, index) => ({
     at: new Date(Date.parse(window.from) + index * 1000).toISOString(),
