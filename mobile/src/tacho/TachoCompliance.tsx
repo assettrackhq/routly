@@ -131,12 +131,13 @@ function useInstallDay(zone: string): string {
   const watching = useWatching();
   const [day, setDay] = useState(() => dayStamp(0, zone));
   useEffect(() => {
-    setDay(dayStamp(0, zone));
+    const today = dayStamp(0, zone);
+    if (day !== today) setDay(today);
     if (!watching) return;
     const midnight = instantAt(dayStamp(-1, zone), '00', zone);
     const timer = setTimeout(() => setDay(dayStamp(0, zone)), Math.max(0, midnight - Date.now()));
     return () => clearTimeout(timer);
-  }, [watching, zone, day]);
+  }, [day, watching, zone]);
   return day;
 }
 

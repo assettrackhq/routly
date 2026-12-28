@@ -80,7 +80,11 @@ const probe = vi.hoisted(() => ({
   buttons: [] as ButtonProps[],
   flat: null as { onEndReached?: () => void; key?: string; data?: unknown[] } | null,
   flatMounts: 0,
-  search: [] as Array<{ value: string; onChangeText: (value: string) => void; placeholder?: string }>,
+  search: [] as Array<{
+    value: string;
+    onChangeText: (value: string) => void;
+    placeholder?: string;
+  }>,
   allowed: [] as string[],
   accessMode: 'live' as 'live' | 'loading' | 'unavailable',
   accessError: 'Access could not be read. Permission controls are unavailable.',
@@ -267,7 +271,11 @@ vi.mock('@/ui', () => {
       probe.chips.push(props);
       return <div>{props.choices.map((choice) => choice.label).join(' ')}</div>;
     },
-    Search: (props: { value: string; onChangeText: (value: string) => void; placeholder?: string }) => {
+    Search: (props: {
+      value: string;
+      onChangeText: (value: string) => void;
+      placeholder?: string;
+    }) => {
       probe.search.push(props);
       return <input value={props.value} readOnly />;
     },
@@ -1036,7 +1044,10 @@ describe('Tachograph files list and detail', () => {
       },
     });
     probe.poll.mockImplementation(
-      (path: string, options?: { query?: Record<string, string>; params?: Record<string, string> }) => {
+      (
+        path: string,
+        options?: { query?: Record<string, string>; params?: Record<string, string> },
+      ) => {
         if (path === '/v1/vehicles') return reading(UNITS);
         if (path === '/v1/drivers') {
           const page = Number(options?.query?.page ?? '1');
@@ -1126,22 +1137,20 @@ describe('Tachograph files list and detail', () => {
 
   it('keeps the list and its accumulated rows while the next page is loading', async () => {
     probe.allowed = ['tacho.read'];
-    probe.poll.mockImplementation(
-      (path: string, options?: { query?: Record<string, string> }) => {
-        if (path === '/v1/vehicles') return reading(UNITS);
-        if (path === '/v1/tacho/files') {
-          const page = Number(options?.query?.page ?? '1');
-          if (page === 2) return reading(null, { loading: true, pending: true });
-          return reading({
-            files: [TACHO_FILES[0]],
-            total: 30,
-            page,
-            pageSize: LIMITS.pageSize,
-          });
-        }
-        return reading();
-      },
-    );
+    probe.poll.mockImplementation((path: string, options?: { query?: Record<string, string> }) => {
+      if (path === '/v1/vehicles') return reading(UNITS);
+      if (path === '/v1/tacho/files') {
+        const page = Number(options?.query?.page ?? '1');
+        if (page === 2) return reading(null, { loading: true, pending: true });
+        return reading({
+          files: [TACHO_FILES[0]],
+          total: 30,
+          page,
+          pageSize: LIMITS.pageSize,
+        });
+      }
+      return reading();
+    });
     await mounted(<TachoFilesScreen />, async () => {
       expect(probe.flatMounts).toBe(1);
       expect(rowOf('evidence-vu-full.ddd')).toBeDefined();

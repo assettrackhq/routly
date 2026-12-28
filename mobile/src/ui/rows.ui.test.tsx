@@ -63,7 +63,9 @@ it('wraps both the title and subtitle of an untruncated row', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   let widget: ReactTestRenderer | undefined;
   await act(async () => {
-    widget = create(<ListRow title="Long title" subtitle="Long subtitle" untruncated chevron={false} />);
+    widget = create(
+      <ListRow title="Long title" subtitle="Long subtitle" untruncated chevron={false} />,
+    );
   });
   const lines = () => widget?.root.findAllByType('span').map((span) => span.props['data-lines']);
   expect(lines()).toEqual(['none', 'none']);
