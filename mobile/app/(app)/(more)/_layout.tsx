@@ -69,6 +69,11 @@ export default function MoreStack() {
         options={{ title: 'Compliance', headerLeft: back }}
       />
       <Stack.Screen name="more/tacho-sync" options={{ title: 'TachoSync', headerLeft: back }} />
+      <Stack.Screen
+        name="more/export"
+        options={{ title: 'Export tachograph evidence', headerLeft: back }}
+      />
+      <Stack.Screen name="more/track" options={{ title: 'Unit tracking', headerLeft: back }} />
       <Stack.Screen name="more/reports" options={{ title: 'Reports', headerLeft: back }} />
       <Stack.Screen name="more/report/[id]" options={{ title: 'Report', headerLeft: back }} />
       <Stack.Screen name="more/dashboards" options={{ title: 'Dashboards', headerLeft: back }} />

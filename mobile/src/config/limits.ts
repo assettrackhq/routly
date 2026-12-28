@@ -67,6 +67,10 @@ export const LIMITS = {
    *  to cover. A person asks for the shorter and longer periods offered around it. */
   tachoComplianceDays: num(process.env.EXPO_PUBLIC_FS_TACHO_COMPLIANCE_DAYS, 28),
 
+  /** Days back the unit-tracking picker offers for a start day. A tachograph year is the longest
+   *  stretch one card or vehicle unit holds, so a year back reaches every day a file may name. */
+  tachoTrackingDays: num(process.env.EXPO_PUBLIC_FS_TACHO_TRACKING_DAYS, 365),
+
   /** Mirrors the server's default FS_TACHO_FILE_MB (16 MB) so a huge pick is refused before its
    *  bytes are read into memory; the server still answers 413 for any other limit. */
   tachoUploadBytes: num(process.env.EXPO_PUBLIC_FS_TACHO_FILE_MB, 16) * 1024 * 1024,

@@ -120,6 +120,23 @@ describe('native navigation ownership', () => {
     expect(existsSync(fileURLToPath(new URL('../media/Pulled.tsx', import.meta.url)))).toBe(true);
   });
 
+  test('every More destination is registered in the More stack with a fallback Back', () => {
+    const layout = source('(app)/(more)/_layout.tsx');
+    const screens = new Map(
+      [...layout.matchAll(/<Stack\.Screen\b([\s\S]*?)\/>/g)].map((match) => {
+        const attributes = match[1] ?? '';
+        const name = attributes.match(/name="([^"]+)"/)?.[1] ?? '';
+        return [name, /headerLeft:\s*back\b/.test(attributes)];
+      }),
+    );
+    for (const route of Object.values(ROUTES)) {
+      if (!route.pathname.startsWith('/more/')) continue;
+      const name = route.pathname.slice(1);
+      expect(screens.has(name), name).toBe(true);
+      expect(screens.get(name), name).toBe(true);
+    }
+  });
+
   test('an unknown link has an explanation and a working way home', () => {
     expect(existsSync(`${app}+not-found.tsx`)).toBe(true);
     const missing = source('+not-found.tsx');
