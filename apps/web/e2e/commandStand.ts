@@ -20,6 +20,12 @@ export async function stand(page: Page) {
     properties: { keys: ['0x0029'] },
     protocol: unit.protocol ?? unit.expectedProtocol,
     revision: 3,
+    ownerId: null,
+    ownerName: null,
+    createdBy: null,
+    createdByName: null,
+    createdAt: '2026-01-15T10:00:00.000Z',
+    updatedAt: '2026-01-15T10:00:00.000Z',
   });
   await page.route('**/v1/commands/templates/*/run', (route) => void runs.push(route));
   await page.route('**/v1/commands/templates?*', (route) => {

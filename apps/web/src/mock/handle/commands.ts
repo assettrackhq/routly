@@ -203,17 +203,67 @@ export function handleCommands(
       return { commands, waiting, waitingLimit: WAITING_LIMIT, total: all.length, page, pageSize };
     }
     if (seg[4] === 'cancel') {
-      const command = SENT.find((c) => c.id === seg[3]);
-      if (command?.state === 'queued') command.state = 'cancelled';
+      const command = SENT.find((c) => c.id === seg[3] && c.vehicleId === one);
+      if (!command) return Response.json({ error: 'No such command' }, { status: 404 });
+      if (command.state === 'queued') command.state = 'cancelled';
       return command;
     }
     return sent(one ?? '', String(body.name), body.properties);
   }
   if (root !== 'commands' || one !== 'templates') return undefined;
-  if (!two) return { templates: TEMPLATES, total: TEMPLATES.length, page: 1, pageSize: 200 };
+  if (!two) {
+    if (method !== 'POST')
+      return { templates: TEMPLATES, total: TEMPLATES.length, page: 1, pageSize: 200 };
+    const question = (body.question ?? {}) as Partial<CommandTemplate>;
+    const now = new Date().toISOString();
+    const made: CommandTemplate = {
+      id: `ct${TEMPLATES.length + 1}`,
+      name: String(body.name ?? 'Command'),
+      command: question.command ?? 'reboot',
+      protocol: question.protocol ?? 'jt808',
+      profiles: question.profiles?.length ? question.profiles : ['JC450'],
+      ...(question.properties === undefined ? {} : { properties: question.properties }),
+      revision: 1,
+      ownerId: null,
+      ownerName: null,
+      createdBy: null,
+      createdByName: null,
+      createdAt: now,
+      updatedAt: now,
+    };
+    TEMPLATES.push(made);
+    return made;
+  }
   if (two === 'results' && seg[3]) {
     const found = RUNS.get(seg[3]);
     return found ? freshRun(found) : undefined;
+  }
+  if (two === 'results') {
+    const templateId = query.get('templateId');
+    const runId = query.get('runId');
+    const pageNo = Number(query.get('page') ?? 1);
+    const pageSize = Number(query.get('pageSize') ?? 50);
+    if (runId) {
+      const found = RUNS.get(runId);
+      if (!found) return { runs: [], total: 0, page: pageNo, pageSize };
+      const current = freshRun(found);
+      const targets = current.targets.slice((pageNo - 1) * pageSize, pageNo * pageSize);
+      return {
+        runs: [{ ...current, targets }],
+        total: current.targets.length,
+        page: pageNo,
+        pageSize,
+      };
+    }
+    const all = [...RUNS.values()]
+      .filter((one) => !templateId || one.templateId === templateId)
+      .map(freshRun);
+    return {
+      runs: all.slice((pageNo - 1) * pageSize, pageNo * pageSize),
+      total: all.length,
+      page: pageNo,
+      pageSize,
+    };
   }
   const template = TEMPLATES.find((t) => t.id === two);
   if (!template) return undefined;

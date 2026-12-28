@@ -49,6 +49,7 @@ export function handlePeople(
       return { ok: true };
     }
     if (one === 'invites') return {};
+    if (one === 'join' && method === 'POST') return { ok: true };
     if (one && method === 'PATCH') {
       const user = users.find((u) => u.id === one);
       if (user && body.role) user.role = body.role as Role;

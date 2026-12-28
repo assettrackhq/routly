@@ -231,6 +231,12 @@ test('Enter in the question of an output switch waits for the queue too', async 
       properties: { index: 2, on: true },
       protocol: 'teltonika',
       revision: 1,
+      ownerId: null,
+      ownerName: null,
+      createdBy: null,
+      createdByName: null,
+      createdAt: '2026-01-15T10:00:00.000Z',
+      updatedAt: '2026-01-15T10:00:00.000Z',
     };
     await route.fulfill({ json: { templates: [saved], total: 1, page: 1, pageSize: 50 } });
   });

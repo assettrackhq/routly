@@ -218,6 +218,23 @@ export function handleMedia(
       sdRequests.unshift(made);
       return made;
     }
+    if (two) {
+      const at = sdRequests.findIndex((r) => r.id === two);
+      if (at < 0) return undefined;
+      if (method === 'DELETE' && !seg[3]) {
+        sdRequests.splice(at, 1);
+        return { ok: true };
+      }
+      if (method === 'POST' && seg[3] === 'retry') {
+        const found = sdRequests[at]!;
+        found.status = 'running';
+        found.error = null;
+        found.attempts += 1;
+        found.progress = 0;
+        found.dueAt = back(-15 * 60 * 1000);
+        return found;
+      }
+    }
     const many = unitsOf(query);
     const asked = sdRequests.filter((r) => !many || many.includes(r.vehicleId));
     return page(asked, query, 'requests', 100);
