@@ -45,6 +45,9 @@ test('the group lightning checks every unit, sends to the group and keeps failed
       );
       await page.reload();
 
+      const tasksLink = page.getByRole('link', { name: '6 open tasks', exact: true });
+      await expect(tasksLink).toBeVisible();
+      await expect(tasksLink).toHaveAttribute('href', '/events?groups=g1');
       const lightning = page.getByRole('button', {
         name: `Send a command to the whole group ${group.name}`,
       });

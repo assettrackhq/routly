@@ -99,7 +99,9 @@ export function Listing({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setMany({ type: null, unit: null, assignee: null, review: null })}
+                onClick={() =>
+                  setMany({ type: null, unit: null, groups: null, assignee: null, review: null })
+                }
               >
                 {m.common_button_clear_filters()}
               </Button>

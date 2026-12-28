@@ -7,7 +7,9 @@ import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
 const { db } = await import('../db/client.js');
-const { event, eventComment, media, user, vehicle } = await import('../db/schema.js');
+const { event, eventComment, media, unitGroup, unitGroupMember, user, vehicle } = await import(
+  '../db/schema.js'
+);
 const { events } = await import('./events.js');
 const { Hono } = await import('hono');
 
@@ -256,6 +258,35 @@ it('filters by type, severity floor, unit, assignee and case-insensitive text', 
   expect(await ids('q=HARSH')).toEqual([lightBrake, braking]);
   expect(await ids('q=van%20alpha')).toEqual([lightBrake, braking]);
   expect(await ids('q=xyz-987')).toEqual([speeding]);
+});
+
+it('filters the page, its total and the column counts by a unit group', async () => {
+  const day = '2026-11-26';
+  await db.insert(unitGroup).values({ id: 'ev-north', name: 'Event north depot' });
+  await db.insert(unitGroupMember).values({ groupId: 'ev-north', unitId: 'veh-1' });
+  const newest = await addCard({ occurredAt: at(day, 10), vehicleId: 'veh-1' });
+  const older = await addCard({
+    occurredAt: at(day, 9),
+    vehicleId: 'veh-1',
+    reviewStatus: 'in_review',
+  });
+  const outside = await addCard({ occurredAt: at(day, 11), vehicleId: 'veh-2' });
+
+  const first = await page(`from=${day}&to=${day}&groups=ev-north&pageSize=1&page=1`);
+  expect(first.total).toBe(2);
+  expect(first.events.map((row) => row.event.id)).toEqual([newest]);
+  const second = await page(`from=${day}&to=${day}&groups=ev-north&pageSize=1&page=2`);
+  expect(second.events.map((row) => row.event.id)).toEqual([older]);
+  const all = await page(`from=${day}&to=${day}&groups=ev-north&pageSize=50`);
+  expect(all.events.map((row) => row.event.id)).not.toContain(outside);
+
+  expect(await counts(`from=${day}&to=${day}&groups=ev-north`)).toEqual({
+    new: 1,
+    in_review: 1,
+    action_needed: 0,
+    done: 0,
+    mine: 0,
+  });
 });
 
 it('keeps records off the board: no list, no count, no detail, no writes', async () => {
