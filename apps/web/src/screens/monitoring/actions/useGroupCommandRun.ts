@@ -142,7 +142,10 @@ export function useGroupCommandRun({
     } catch (failed) {
       const failure = failed as Error;
       const lostAnswer = !(failure instanceof ApiError) || failure.status >= 500;
-      const message = readable(failure.message);
+      const message = readable(
+        failure.message,
+        failure instanceof ApiError ? failure.code : undefined,
+      );
       if (!lostAnswer) {
         if (open.current) setError(message);
         else say(named(message), { failed: true });

@@ -32,7 +32,8 @@ export const commandTemplates = new Hono<Vars>();
 
 function templateFailure(c: Context<Vars>, error: unknown): Response {
   if (error instanceof TemplateTargetLimitError) return c.json({ error: error.message }, 413);
-  if (error instanceof TemplateConflictError) return c.json({ error: error.message }, 409);
+  if (error instanceof TemplateConflictError)
+    return c.json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, 409);
   if (error instanceof TemplatePermissionError) return c.json({ error: error.message }, 403);
   throw error;
 }
@@ -128,8 +129,7 @@ commandTemplates.patch('/templates/:id', may('commands.template.write'), async (
     });
     return c.json(templateAnswer(row));
   } catch (error) {
-    if (error instanceof TemplateConflictError) return c.json({ error: error.message }, 409);
-    throw error;
+    return templateFailure(c, error);
   }
 });
 
@@ -148,8 +148,7 @@ commandTemplates.delete('/templates/:id', may('commands.template.write'), async 
     });
     return c.json(templateAnswer(row));
   } catch (error) {
-    if (error instanceof TemplateConflictError) return c.json({ error: error.message }, 409);
-    throw error;
+    return templateFailure(c, error);
   }
 });
 

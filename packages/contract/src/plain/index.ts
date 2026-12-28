@@ -7,6 +7,7 @@ export * from './assistant.js';
 export * from './camera.js';
 export * from './cards.js';
 export * from './colour.js';
+export * from './commands.js';
 export * from './dashboards.js';
 export * from './day.js';
 export * from './eventTypes.js';

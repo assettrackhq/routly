@@ -327,15 +327,16 @@ it('drift-checks creation and keeps independent durable partial-group outcomes',
       (await call('POST', `/v1/commands/templates/${made.id}/run`, cookies.owner, target)).status,
     ).toBe(404);
   }
-  expect(
-    (
-      await call('POST', `/v1/commands/templates/${made.id}/run`, cookies.owner, {
-        kind: 'unit',
-        unitId: 'tel',
-        revision: 2,
-      })
-    ).status,
-  ).toBe(409);
+  const staleRun = await call('POST', `/v1/commands/templates/${made.id}/run`, cookies.owner, {
+    kind: 'unit',
+    unitId: 'tel',
+    revision: 2,
+  });
+  expect(staleRun.status).toBe(409);
+  expect(await staleRun.json()).toEqual({
+    error: 'this template was changed; read its new revision',
+    code: 'template_revision_conflict',
+  });
 });
 
 async function readRun(id: string) {
@@ -344,14 +345,15 @@ async function readRun(id: string) {
 
 it('checks revisions, snapshots missing hardware and keeps trashed run history', async () => {
   const made = await make('position.request');
-  expect(
-    (
-      await call('PATCH', `/v1/commands/templates/${made.id}`, cookies.owner, {
-        name: 'Changed',
-        revision: 2,
-      })
-    ).status,
-  ).toBe(409);
+  const stalePatch = await call('PATCH', `/v1/commands/templates/${made.id}`, cookies.owner, {
+    name: 'Changed',
+    revision: 2,
+  });
+  expect(stalePatch.status).toBe(409);
+  expect(await stalePatch.json()).toEqual({
+    error: 'this template was changed; read its new revision',
+    code: 'template_revision_conflict',
+  });
   const edited = await call('PATCH', `/v1/commands/templates/${made.id}`, cookies.owner, {
     name: 'Changed',
     question: question('position.request'),
@@ -422,10 +424,14 @@ it('checks revisions, snapshots missing hardware and keeps trashed run history',
   expect(
     await (await call('GET', `/v1/commands/templates/${made.id}`, cookies.viewer)).json(),
   ).toEqual(beforeTrash);
-  expect(
-    (await call('DELETE', `/v1/commands/templates/${made.id}`, cookies.owner, { revision: 1 }))
-      .status,
-  ).toBe(409);
+  const staleDelete = await call('DELETE', `/v1/commands/templates/${made.id}`, cookies.owner, {
+    revision: 1,
+  });
+  expect(staleDelete.status).toBe(409);
+  expect(await staleDelete.json()).toEqual({
+    error: 'this template was changed; read its new revision',
+    code: 'template_revision_conflict',
+  });
   expect((await readRun(run.id)).id).toBe(run.id);
   const first = await (
     await call('GET', '/v1/commands/templates?pageSize=1', cookies.owner)

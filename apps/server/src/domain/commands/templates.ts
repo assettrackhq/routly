@@ -1,7 +1,7 @@
 // A template belongs to the organisation. Its author and last editor are kept as names because
 // the snapshot must survive a person being removed; those names never authorize a request.
-import type { SupportedProtocol, UnitCommandBody } from '@routly/contract';
-import { unitCommandBody } from '@routly/contract';
+import type { CommandTemplateConflict, SupportedProtocol, UnitCommandBody } from '@routly/contract';
+import { TEMPLATE_REVISION_CONFLICT, unitCommandBody } from '@routly/contract';
 import { and, count, desc, eq, ilike } from 'drizzle-orm';
 import { columns, db, type Tx } from '../../db/client.js';
 import { commandTemplate } from '../../db/schema.js';
@@ -15,7 +15,24 @@ registerTrashKind({
   label: (row) => `Command template — ${String(row.name)}`,
 });
 
-export class TemplateConflictError extends Error {}
+/// A refusal of a template write, check or run. `code` is the stable reason a program branches
+/// on, where the contract gives one: a template that changed since the revision that was read.
+export class TemplateConflictError extends Error {
+  constructor(
+    message: string,
+    readonly code?: CommandTemplateConflict['code'],
+  ) {
+    super(message);
+  }
+}
+
+/// The template moved on under the caller. The sentence stays for consoles that predate the code
+/// and still match its words; the code is what the console branches on.
+export const templateChanged = () =>
+  new TemplateConflictError(
+    'this template was changed; read its new revision',
+    TEMPLATE_REVISION_CONFLICT,
+  );
 export class TemplatePermissionError extends Error {
   constructor(action: string) {
     super(`not allowed: ${action}`);
@@ -122,8 +139,7 @@ export async function updateTemplate(
         .select({ id: commandTemplate.id })
         .from(commandTemplate)
         .where(eq(commandTemplate.id, id));
-      if (existing)
-        throw new TemplateConflictError('this template was changed; read its new revision');
+      if (existing) throw templateChanged();
       return false;
     }
     return true;
@@ -135,11 +151,9 @@ export async function updateTemplate(
 export async function removeTemplate(id: string, revision: number, actor: Actor) {
   const found = await readTemplate(id);
   if (!found) return null;
-  if (found.revision !== revision)
-    throw new TemplateConflictError('this template was changed; read its new revision');
+  if (found.revision !== revision) throw templateChanged();
   const removed = await putInTrash('command_template', id, actor, (current) => {
-    if (current.revision !== revision)
-      throw new TemplateConflictError('this template was changed; read its new revision');
+    if (current.revision !== revision) throw templateChanged();
   });
   return removed ? found : null;
 }

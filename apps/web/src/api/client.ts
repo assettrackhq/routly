@@ -56,11 +56,9 @@ async function call<T>(
             ? String(said.error)
             : res.statusText || m.shell_error_http({ status: res.status });
         if (res.status === 401 && !answersOwn401(path)) sessionLost();
-        throw new ApiError(
-          res.status,
-          why,
-          typeof said.fault === 'string' ? said.fault : undefined,
-        );
+        const fault = typeof said.fault === 'string' ? said.fault : undefined;
+        const code = typeof said.code === 'string' ? said.code : undefined;
+        throw new ApiError(res.status, why, fault, code);
       }
       return body as T;
     }, options?.signal);

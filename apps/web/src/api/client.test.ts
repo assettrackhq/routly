@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { m } from '@/paraglide/messages.js';
-import { api } from './client';
+import { ApiError, api } from './client';
 import { REQUEST_DEADLINE_MS } from './deadline';
 import { onSessionLost } from './session';
 
@@ -64,6 +64,19 @@ it('does not report a session lost for other failures', async () => {
   await expect(api.get('/vehicles')).rejects.toThrow('bad gateway');
   expect(lost).not.toHaveBeenCalled();
   off();
+});
+
+it('carries the stable code a refusal names beside its sentence', async () => {
+  answer(409, {
+    error: 'the template changed under this dialog',
+    code: 'template_revision_conflict',
+  });
+  const failed = await api.get('/commands/templates/t1').catch((error: unknown) => error);
+  expect(failed).toBeInstanceOf(ApiError);
+  const refusal = failed as ApiError;
+  expect(refusal.status).toBe(409);
+  expect(refusal.message).toBe('the template changed under this dialog');
+  expect(refusal.code).toBe('template_revision_conflict');
 });
 
 it("names the browser's time zone on every call, sign-in and uploads included", async () => {

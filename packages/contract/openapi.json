@@ -3829,7 +3829,7 @@
                       "type": "string"
                     },
                     "code": {
-                      "description": "A stable reason to branch on, where the refusal has one: `units_locked`.",
+                      "description": "A stable reason to branch on, where the refusal has one: `units_locked`, `template_revision_conflict`.",
                       "type": "string"
                     },
                     "units": {
@@ -5031,7 +5031,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/CommandTemplateConflict"
                 }
               }
             }
@@ -5127,7 +5127,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/CommandTemplateConflict"
                 }
               }
             }
@@ -5235,7 +5235,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/CommandTemplateConflict"
                 }
               }
             }
@@ -5333,7 +5333,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/CommandTemplateConflict"
                 }
               }
             }
@@ -20354,7 +20354,7 @@
             "type": "string"
           },
           "code": {
-            "description": "A stable reason to branch on, where the refusal has one: `units_locked`.",
+            "description": "A stable reason to branch on, where the refusal has one: `units_locked`, `template_revision_conflict`.",
             "type": "string"
           }
         },
@@ -21467,6 +21467,21 @@
           }
         },
         "required": ["unitId", "unitName", "protocol", "refusal", "removed", "replaced"],
+        "additionalProperties": false
+      },
+      "CommandTemplateConflict": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "description": "Present when the template changed since the revision that was read.",
+            "type": "string",
+            "const": "template_revision_conflict"
+          }
+        },
+        "required": ["error"],
         "additionalProperties": false
       },
       "CommandTemplatePatch": {

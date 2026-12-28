@@ -32,7 +32,9 @@ export const apiError = answer({
   code: z
     .string()
     .optional()
-    .describe('A stable reason to branch on, where the refusal has one: `units_locked`.'),
+    .describe(
+      'A stable reason to branch on, where the refusal has one: `units_locked`, `template_revision_conflict`.',
+    ),
 }).meta({
   id: 'ApiError',
   description: 'A refusal, with the reason in prose. The status says what kind.',

@@ -8,7 +8,7 @@ import { commandTemplateRun, commandTemplateTarget, unitCommand } from '../../db
 import { newId } from '../../infra/id.js';
 import { enqueueCommand } from './queue.js';
 import { compatibility, decideTemplate, refusalSentence, type Target } from './templateDecision.js';
-import { type Actor, lockedTemplate, TemplateConflictError } from './templates.js';
+import { type Actor, lockedTemplate, TemplateConflictError, templateChanged } from './templates.js';
 
 export { compatibility } from './templateDecision.js';
 
@@ -134,8 +134,7 @@ export async function runTemplate(
     return { data: { runId, template, body, targets } };
   });
   if ('error' in prepared) {
-    if (prepared.error === 'conflict')
-      throw new TemplateConflictError('this template was changed; read its new revision');
+    if (prepared.error === 'conflict') throw templateChanged();
     return null;
   }
   if ('existing' in prepared && typeof prepared.existing === 'string') {

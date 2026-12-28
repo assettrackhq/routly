@@ -28,8 +28,8 @@ import {
   type Actor,
   allTemplates,
   readTemplateIn,
-  TemplateConflictError,
   templateAnswer,
+  templateChanged,
 } from './templates.js';
 
 type CheckedUnit = {
@@ -127,8 +127,7 @@ export async function checkTemplate(
     };
   });
   if ('error' in done) {
-    if (done.error === 'conflict')
-      throw new TemplateConflictError('this template was changed; read its new revision');
+    if (done.error === 'conflict') throw templateChanged();
     return null;
   }
   return done.data;
