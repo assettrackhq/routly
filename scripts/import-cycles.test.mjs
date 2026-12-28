@@ -1,5 +1,6 @@
-// The cycle check itself is exercised on fixtures: one pair that imports each other, and one whose
-// only reverse reference is a type import, which emits no JavaScript.
+// The cycle check itself is exercised on fixtures: one pair that imports each other, one whose
+// only reverse reference is a type import, one pair per value binding named `type`, and one that
+// closes the ring only through a module-level awaited dynamic import.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -8,6 +9,10 @@ import { baselineEdges, graphOf, newCycles } from './import-cycles.mjs';
 
 const script = resolve(import.meta.dirname, 'import-cycles.mjs');
 const fixtures = join(import.meta.dirname, 'fixtures/import-cycles');
+const names = (root, file) =>
+  graphOf(root)
+    .get(join(root, file))
+    .map((target) => target.slice(root.length + 1));
 
 test('a runtime cycle between two files is reported', () => {
   const root = join(fixtures, 'cycle');
@@ -19,13 +24,35 @@ test('a runtime cycle between two files is reported', () => {
   assert.match(run.stderr, /moving what both sides need into an independent module/);
 });
 
-test('a type-only import is not a runtime edge', () => {
+test('value bindings named type stay runtime edges', () => {
+  const root = join(fixtures, 'value-type');
+  const cycles = newCycles(graphOf(root), { root });
+  assert.deepEqual(cycles, [
+    'alias-export-a.ts -> alias-export-b.ts -> alias-export-a.ts',
+    'alias-import-a.ts -> alias-import-b.ts -> alias-import-a.ts',
+    'default-comma-a.ts -> default-comma-b.ts -> default-comma-a.ts',
+    'default-type-a.ts -> default-type-b.ts -> default-type-a.ts',
+  ]);
+  const run = spawnSync(process.execPath, [script, root], { encoding: 'utf8' });
+  assert.equal(run.status, 1);
+  for (const cycle of cycles) assert.ok(run.stderr.includes(cycle), cycle);
+});
+
+test('type-only imports and exports are not runtime edges', () => {
   const root = join(fixtures, 'type-only');
   const graph = graphOf(root);
-  assert.deepEqual(
-    graph.get(join(root, 'a.ts')).map((file) => file.slice(root.length + 1)),
-    [],
-  );
+  assert.deepEqual(names(root, 'a.ts'), []);
+  assert.deepEqual(names(root, 'b.ts'), ['a.ts']);
+  assert.deepEqual(newCycles(graph, { root }), []);
+  const run = spawnSync(process.execPath, [script, root], { encoding: 'utf8' });
+  assert.equal(run.status, 0);
+});
+
+test('dynamic imports, including module-level await import, are outside the check', () => {
+  const root = join(fixtures, 'dynamic');
+  const graph = graphOf(root);
+  assert.deepEqual(names(root, 'a.ts'), ['b.ts']);
+  assert.deepEqual(names(root, 'b.ts'), []);
   assert.deepEqual(newCycles(graph, { root }), []);
   const run = spawnSync(process.execPath, [script, root], { encoding: 'utf8' });
   assert.equal(run.status, 0);

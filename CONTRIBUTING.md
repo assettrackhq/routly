@@ -43,6 +43,7 @@ needed; the server runs an embedded Postgres when `FS_DATABASE_URL` is unset.
 pnpm install
 pnpm check
 pnpm max-lines
+node scripts/import-cycles.mjs
 pnpm -r type-check
 pnpm mobile-types
 pnpm -r test

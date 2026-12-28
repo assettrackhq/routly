@@ -107,10 +107,6 @@ re-exports `db/schema/`, because drizzle-kit names that path.
 `node scripts/doc-paths.mjs`: every file this document and the other written instructions name
 exists.
 
-`node scripts/import-cycles.mjs`: no new runtime relative import cycle in the server. Type-only
-imports and exports and lazy `await import()` are not edges; the cycles that predate the check
-are the edges listed in `scripts/import-cycles.baseline.json`, and removing one needs no edit.
-
 ## Conventions the linter does not check
 
 - A number an install might want different goes in `apps/server/src/config/limits.ts` with its own
@@ -270,7 +266,6 @@ What CI runs, and what to run before handing work back:
 pnpm check                                    # biome: format, lint, import boundaries
 pnpm max-lines
 node scripts/doc-paths.mjs
-node scripts/import-cycles.mjs
 pnpm -r type-check
 pnpm mobile-types                             # the mobile client's types, emitted from openapi.json
 pnpm -r test                                  # vitest in server and web

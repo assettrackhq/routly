@@ -109,6 +109,7 @@ const UNGATED = [
   'node scripts/doc-paths.mjs',
   'sh scripts/max-lines.sh',
   'node scripts/import-cycles.mjs',
+  'node --test scripts/import-cycles.test.mjs',
 ];
 // Each evidence upload also holds its own console gate and file hash; without files none is empty.
 const isEvidence = (step) =>

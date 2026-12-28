@@ -72,6 +72,8 @@ jobs:
       - run: sh scripts/max-lines.sh
       # Plain Node over the server's relative imports; the baseline holds the cycles that predate it.
       - run: node scripts/import-cycles.mjs
+      # The fixtures and grammar cases of that check, also on Node builtins only.
+      - run: node --test scripts/import-cycles.test.mjs
       - if: steps.scope.outputs.node == 'true'
         uses: ./.github/actions/node
       - if: steps.scope.outputs.node == 'true'

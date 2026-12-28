@@ -1,6 +1,7 @@
 // The server's runtime import graph is acyclic: a cycle makes initialization order depend on which
-// module is loaded first. Type-only imports and exports are absent from the emitted JavaScript, and
-// lazy dynamic imports run after the module has initialized, so neither is an edge here.
+// module is loaded first. Type-only imports and exports are absent from the emitted JavaScript.
+// All dynamic import() expressions -- lazy ones and module-level `await import()` alike -- are
+// outside this static check, so neither is an edge here.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
@@ -50,16 +51,29 @@ function stripComments(source) {
   return out;
 }
 
-/// A clause that names only `type` specifiers emits no JavaScript import.
+/// A specifier is type-only when `type` modifies its imported name. `type as t` and `type as as`
+/// import a value named `type`, while `type as as as` is a type-only import of `as` as `as`.
+function specifierOnlyTypes(specifier) {
+  const words = specifier.trim().split(/\s+/);
+  if (words.length < 2 || words[0] !== 'type') return false;
+  return !(words[1] === 'as' && words.length === 3);
+}
+
+/// A clause emits no JavaScript import when every binding it names is type-only. A default import
+/// or export binding named `type` (`import type from`, `import type, { X } from`) is a value.
 function onlyTypes(clause) {
-  if (/^(?:import|export)\s+type\b/.test(clause)) return true;
-  const named = /^(?:import|export)\s*\{([\s\S]*)\}\s*$/.exec(clause.trim());
+  const match = /^(?:import|export)\s+([\s\S]+)$/.exec(clause.trim());
+  if (!match) return false;
+  const body = match[1].trim();
+  if (body === 'type' || /^type\s*,/.test(body)) return false;
+  if (/^type(?:\s+|(?=\{)|(?=\*))/.test(body)) return true;
+  const named = /^\{([\s\S]*)\}$/.exec(body);
   if (!named) return false;
   const specifiers = named[1]
     .split(',')
     .map((part) => part.trim())
     .filter(Boolean);
-  return specifiers.length > 0 && specifiers.every((part) => /^type\s+\S/.test(part));
+  return specifiers.length > 0 && specifiers.every(specifierOnlyTypes);
 }
 
 function specsOf(source) {
@@ -169,8 +183,8 @@ function main() {
   console.error(`Runtime import cycles:\n${cycles.join('\n\n')}`);
   console.error(
     '\nBreak each cycle by moving what both sides need into an independent module, by making the' +
-      ' one-way reference type-only, or by loading it lazily with `await import()`. Import a' +
-      ' domain module through its index.ts only.',
+      ' one-way reference type-only, or by loading it lazily with `await import()` (dynamic imports' +
+      ' are outside this check). Import a domain module through its index.ts only.',
   );
   process.exit(1);
 }
