@@ -44,12 +44,17 @@ pnpm install
 pnpm check
 pnpm max-lines
 node scripts/import-cycles.mjs
+pnpm duplicates
 pnpm -r type-check
 pnpm mobile-types
 pnpm -r test
 pnpm --filter @routly/web build
 cd gateway && gofmt -l . && go vet ./... && go test ./...   # when gateway/ changed
 ```
+
+`pnpm duplicates` refuses a new duplicated block against `scripts/duplicates.baseline.json`;
+`pnpm duplicates origin/main` compares against a git ref instead. See `docs/duplicates.md` for the
+exclusions, the reviewed baseline pairs and how to update the baseline deliberately.
 
 That is what CI runs, and a pull request merges only when it is green. A change to anything
 that parses or signs comes with a test built from the sample that shows it working. A change
