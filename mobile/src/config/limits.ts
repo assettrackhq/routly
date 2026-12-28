@@ -53,6 +53,16 @@ export const LIMITS = {
   /** How far back the day picker on the track screen offers to go. */
   historyDays: num(process.env.EXPO_PUBLIC_FS_HISTORY_DAYS, 14),
 
+  /** Periods offered for one unit's sensor history, in days, within the install's longest window. */
+  sensorShortDays: num(process.env.EXPO_PUBLIC_FS_SENSOR_SHORT_DAYS, 1),
+  sensorDays: num(process.env.EXPO_PUBLIC_FS_SENSOR_DAYS, 7),
+  sensorLongDays: num(process.env.EXPO_PUBLIC_FS_SENSOR_LONG_DAYS, 30),
+
+  /** The install thins a chart series to at most this many points; the table pages every returned
+   *  point instead of mounting the whole window at once. The default matches the server's own. */
+  sensorChartPoints: num(process.env.EXPO_PUBLIC_FS_SENSOR_CHART_POINTS, 1000),
+  sensorTableRows: num(process.env.EXPO_PUBLIC_FS_SENSOR_TABLE_ROWS, 25),
+
   /** A driver's compliance opens over this many days: the stretch one driver card download is due
    *  to cover. A person asks for the shorter and longer periods offered around it. */
   tachoComplianceDays: num(process.env.EXPO_PUBLIC_FS_TACHO_COMPLIANCE_DAYS, 28),

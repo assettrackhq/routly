@@ -9,7 +9,6 @@ import { useSession } from '@/api/session';
 import { CAMERA_STATUS, cameraLine } from '@/domain/camera';
 import { usableChannels } from '@/domain/channels';
 import { SD_STATUS, UNIT_STATUS } from '@/domain/meta';
-import { SENSOR_SYMBOL, SENSOR_TONE, sensorText } from '@/domain/sensors';
 import { go } from '@/flows/go';
 import { bytes, dayStamp, distance, duration, since, speed } from '@/lib/format';
 import { dateTime } from '@/lib/readerTime';
@@ -18,6 +17,7 @@ import { LiveView } from '@/media';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { goLive, goRecordings, goTrack, to } from '@/navigation/routes';
 import { UnitSensorSources } from '@/provenance/UnitSensorSources';
+import { SensorReadingRow } from '@/sensors/SensorReadingRow';
 import { SPACE } from '@/theme';
 import type { SFSymbol } from '@/ui';
 import {
@@ -275,18 +275,21 @@ export default function UnitScreen() {
             {!sensors.pending && !sensors.error && (sensors.data?.sensors.length ?? 0) > 0 ? (
               <Group title="Sensors">
                 {(sensors.data?.sensors ?? []).map((sensor) => (
-                  <ListRow
-                    key={sensor.key}
-                    title={sensor.label}
-                    icon={SENSOR_SYMBOL[sensor.icon]}
-                    iconTone={SENSOR_TONE[sensor.tone ?? 'neutral']}
-                    value={sensorText(sensor, units)}
-                    chevron={false}
-                  />
+                  <SensorReadingRow key={sensor.key} sensor={sensor} units={units} />
                 ))}
               </Group>
             ) : null}
             <UnitSensorSources unitId={id} />
+            <Group
+              title="Sensor history"
+              note="Charts over a period and calibration points of this unit's own sensors."
+            >
+              <ListRow
+                title="History and calibration"
+                icon="waveform.path.ecg"
+                onPress={go(to('sensors', { id }))}
+              />
+            </Group>
             <Group title="Camera">
               <ListRow
                 title={camera.label}
