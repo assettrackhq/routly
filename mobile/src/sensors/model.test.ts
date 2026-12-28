@@ -73,12 +73,39 @@ describe('sensor history calculations', () => {
       highest: 20,
       average: 15,
     });
-    const extreme = seriesSummary([
-      { at: 'a', value: Number.MAX_VALUE },
-      { at: 'b', value: Number.MAX_VALUE },
-    ]);
+    const extreme = seriesSummary(
+      Array.from({ length: 3 }, (_, at) => ({
+        at: String(at),
+        value: Number.MAX_VALUE,
+      })),
+    );
     expect(Number.isFinite(extreme.average)).toBe(true);
     expect(extreme.average).toBe(Number.MAX_VALUE);
+    const negativeExtreme = seriesSummary(
+      Array.from({ length: 3 }, (_, at) => ({
+        at: String(at),
+        value: -Number.MAX_VALUE,
+      })),
+    );
+    expect(Number.isFinite(negativeExtreme.average)).toBe(true);
+    expect(negativeExtreme.average).toBe(-Number.MAX_VALUE);
+    const mixed = seriesSummary(
+      [Number.MAX_VALUE, -Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE].map(
+        (value, at) => ({ at: String(at), value }),
+      ),
+    );
+    expect(mixed.average).toBe(0);
+    const uneven = seriesSummary(
+      [Number.MAX_VALUE, Number.MAX_VALUE, -Number.MAX_VALUE].map((value, at) => ({
+        at: String(at),
+        value,
+      })),
+    );
+    expect(Number.isFinite(uneven.average)).toBe(true);
+    const expected = Number.MAX_VALUE / 3;
+    expect(Math.abs((uneven.average as number) - expected)).toBeLessThanOrEqual(
+      expected * Number.EPSILON,
+    );
     expect(formatNumber(extreme.average as number)).not.toContain('Infinity');
     expect(seriesSummary([{ at: 'a', value: null }])).toEqual({
       count: 0,

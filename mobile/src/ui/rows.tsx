@@ -146,7 +146,7 @@ export function ListRow({
         )}
       </View>
       {value ? (
-        <Txt face="subhead" tone="muted" tabular numberOfLines={1}>
+        <Txt face="subhead" tone="muted" tabular numberOfLines={untruncated ? undefined : 1}>
           {value}
         </Txt>
       ) : null}

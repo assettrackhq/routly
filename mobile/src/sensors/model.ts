@@ -85,8 +85,23 @@ export function seriesSummary(samples: readonly SeriesSample[]): SeriesSummary {
     if (value < lowest) lowest = value;
     if (value > highest) highest = value;
   }
-  // Dividing before adding keeps a finite average even when every value is near Number.MAX_VALUE.
-  const average = values.reduce((total, value) => total + value / values.length, 0);
+  // Scaling each contribution before adding cannot overflow as it stays within one input's weight.
+  let positive = 0;
+  let positiveCount = 0;
+  let negative = 0;
+  let negativeCount = 0;
+  for (const value of values) {
+    if (value < 0) {
+      negativeCount += 1;
+      negative = negative * ((negativeCount - 1) / negativeCount) + value / negativeCount;
+    } else {
+      positiveCount += 1;
+      positive = positive * ((positiveCount - 1) / positiveCount) + value / positiveCount;
+    }
+  }
+  const average = values.every((value) => value === values[0])
+    ? lowest
+    : positive * (positiveCount / values.length) + negative * (negativeCount / values.length);
   return {
     count: values.length,
     missing: samples.length - values.length,

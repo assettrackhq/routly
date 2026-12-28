@@ -1,12 +1,18 @@
 // The route file and real API hooks run against a scripted install. Only native controls are light.
 import type { ComponentProps, ReactNode } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SensorDef, SensorSeries, SensorTemplate } from '@/api/schema';
+import { LIMITS } from '@/config/limits';
+import { dateTime, timeSeconds } from '@/lib/readerTime';
 import SensorsScreen from '../../app/(app)/(fleet)/unit/[id]/sensors';
 
 const probe = vi.hoisted(() => ({
+  unitId: 'unit-1',
+  readerTimezone: null as string | null,
+  accessDenied: false,
+  accessFailure: false,
   rows: [] as Array<ComponentProps<typeof import('@/ui')['ListRow']>>,
   fields: [] as Array<ComponentProps<typeof import('@/ui')['RowField']>>,
   buttons: [] as Array<ComponentProps<typeof import('@/ui')['Button']>>,
@@ -14,9 +20,12 @@ const probe = vi.hoisted(() => ({
   refusals: [] as ReactNode[],
   requests: [] as { method: string; path: string; query: Record<string, string>; body?: unknown }[],
   canWrite: true,
+  failures: new Map<string, { after: number; status: number }>(),
   sensors: [] as SensorDef[],
   series: null as SensorSeries | null,
   seriesFor: null as ((url: URL, init?: RequestInit) => Response | Promise<Response>) | null,
+  configFor: null as ((init?: RequestInit) => Response | Promise<Response>) | null,
+  saveFor: null as ((url: URL, init?: RequestInit) => Response | Promise<Response>) | null,
   saveFailure: null as Response | Error | null,
   saveAnswer: null as SensorDef | null,
   refused: vi.fn(),
@@ -25,15 +34,40 @@ const probe = vi.hoisted(() => ({
 }));
 
 type Children = { children?: ReactNode };
+vi.mock('@/api/access', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/api/access')>();
+  return {
+    accessDecision: actual.accessDecision,
+    useAccess: () => {
+      const [, refresh] = useState(0);
+      return {
+        answer: null,
+        loading: false,
+        can: (_action: string) => !probe.accessDenied && probe.canWrite && !probe.accessFailure,
+        error: probe.accessFailure ? 'Offline' : null,
+        cause: probe.accessFailure ? new Error('Offline') : null,
+        reload: () => {
+          probe.accessFailure = false;
+          refresh((at) => at + 1);
+        },
+      };
+    },
+  };
+});
 vi.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({ id: 'unit-1' }),
+  useLocalSearchParams: () => ({ id: probe.unitId }),
   useFocusEffect: (effect: () => undefined | (() => void)) => {
     useEffect(() => effect(), [effect]);
   },
   Stack: { Screen: () => null },
 }));
 vi.mock('@/api/session', () => ({
-  useSession: () => ({ base: 'https://fleet.test', lost: probe.lost, measurement: undefined }),
+  useSession: () => ({
+    base: 'https://fleet.test',
+    lost: probe.lost,
+    measurement: undefined,
+    readerTimezone: probe.readerTimezone,
+  }),
 }));
 vi.mock('@/lib/feel', () => ({
   feel: { done: probe.done, refused: probe.refused, select: vi.fn(), tap: vi.fn() },
@@ -45,6 +79,7 @@ vi.mock('@/theme', () => ({
   useTheme: () => ({ c: {} }),
 }));
 vi.mock('react-native', () => ({
+  Platform: { select: (choices: { ios: unknown }) => choices.ios },
   AppState: {
     currentState: 'active',
     addEventListener: () => ({ remove: vi.fn() }),
@@ -208,6 +243,10 @@ async function type(label: string, value: string) {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  probe.unitId = 'unit-1';
+  probe.readerTimezone = null;
+  probe.accessDenied = false;
+  probe.accessFailure = false;
   probe.rows.length = 0;
   probe.fields.length = 0;
   probe.buttons.length = 0;
@@ -215,13 +254,17 @@ beforeEach(() => {
   probe.refusals.length = 0;
   probe.requests.length = 0;
   probe.canWrite = true;
+  probe.failures.clear();
   probe.sensors = [sensor()];
   probe.series = history;
   probe.seriesFor = null;
+  probe.configFor = null;
+  probe.saveFor = null;
   probe.saveFailure = null;
   probe.saveAnswer = null;
   probe.done.mockClear();
   probe.refused.mockClear();
+  probe.lost.mockClear();
   vi.stubGlobal('fetch', fetched);
   fetched.mockImplementation(async (input, init) => {
     const url = new URL(String(input));
@@ -233,6 +276,18 @@ beforeEach(() => {
       query: Object.fromEntries(url.searchParams),
       body,
     });
+    const failure = method === 'GET' ? probe.failures.get(url.pathname) : undefined;
+    if (failure) {
+      failure.after -= 1;
+      if (failure.after <= 0 || failure.after === Number.POSITIVE_INFINITY) {
+        return Response.json(
+          { error: `Protected read refused: ${failure.status}` },
+          {
+            status: failure.status,
+          },
+        );
+      }
+    }
     if (url.pathname === '/v1/users/allowed') {
       const allowed = probe.canWrite ? ['sensors.write'] : [];
       return Response.json({
@@ -241,20 +296,33 @@ beforeEach(() => {
         allowed,
       });
     }
-    if (url.pathname === '/v1/vehicles/unit-1')
-      return Response.json({ id: 'unit-1', name: 'Truck' });
-    if (url.pathname === '/v1/vehicles/unit-1/sensors/config') {
-      return Response.json({ sensors: probe.sensors, template: null, parameters: [] });
+    if (url.pathname === `/v1/vehicles/${probe.unitId}`)
+      return Response.json({
+        id: probe.unitId,
+        name: probe.unitId === 'unit-1' ? 'Truck' : 'Trailer',
+      });
+    if (url.pathname === `/v1/vehicles/${probe.unitId}/sensors/config`) {
+      return (
+        probe.configFor?.(init) ??
+        Response.json({ sensors: probe.sensors, template: null, parameters: [] })
+      );
     }
     if (url.pathname === '/v1/sensor-templates') return Response.json({ templates: [template] });
-    if (url.pathname === '/v1/vehicles/unit-1/sensors/series') {
+    if (url.pathname === `/v1/vehicles/${probe.unitId}/sensors/series`) {
       return probe.seriesFor?.(url, init) ?? Response.json(probe.series);
     }
-    if (method === 'PATCH' && url.pathname === '/v1/vehicles/unit-1/sensors/config/fuel-1') {
+    if (method === 'PATCH' && probe.saveFor) return probe.saveFor(url, init);
+    if (
+      method === 'PATCH' &&
+      url.pathname === `/v1/vehicles/${probe.unitId}/sensors/config/fuel-1`
+    ) {
       if (probe.saveFailure instanceof Error) throw probe.saveFailure;
       if (probe.saveFailure) return probe.saveFailure;
       const original = probe.sensors.find((one) => one.id === 'fuel-1') as SensorDef;
       probe.saveAnswer = { ...original, calibration: structuredClone(body.calibration) };
+      probe.sensors = probe.sensors.map((one) =>
+        one.id === 'fuel-1' ? (probe.saveAnswer as SensorDef) : one,
+      );
       return Response.json(probe.saveAnswer);
     }
     return Response.json({ error: `Unexpected ${method} ${url.pathname}` }, { status: 500 });
@@ -285,6 +353,47 @@ describe('sensor history and definitions', () => {
     });
     expect(JSON.stringify(widget.toJSON())).toContain('Ignition');
     await act(async () => widget.unmount());
+  });
+
+  it('keeps exact returned values and distinguishes days and seconds in the reader timezone', async () => {
+    probe.readerTimezone = 'Pacific/Auckland';
+    probe.series = {
+      ...history,
+      sensors: [{ ...history.sensors[0]!, unit: 'gal' }],
+      points: [
+        { ...history.points[0]!, at: '2026-01-01T10:00:30.000Z', values: { 'fuel-1': 0.001 } },
+        { ...history.points[1]!, at: '2026-01-01T11:00:15.000Z', values: { 'fuel-1': 12.345 } },
+      ],
+    };
+    const widget = await mount();
+    expect(
+      row(`${dateTime('2026-01-01T10:00:30.000Z', probe.readerTimezone)} · 23:00:30`)?.value,
+    ).toBe('0.001 gal');
+    expect(
+      row(`${dateTime('2026-01-01T11:00:15.000Z', probe.readerTimezone)} · 00:00:15`)?.value,
+    ).toBe('12.345 gal');
+    const read = probe.requests.find(({ path }) => path.endsWith('/sensors/series'));
+    expect(JSON.stringify(widget.toJSON())).toContain(
+      dateTime(read?.query.from ?? '', probe.readerTimezone),
+    );
+    expect(JSON.stringify(widget.toJSON())).toContain(
+      timeSeconds(read?.query.to ?? '', probe.readerTimezone),
+    );
+    await act(async () => widget.unmount());
+  });
+
+  it('derives the initial label and window from the only distinct configured period', async () => {
+    for (const key of ['sensorShortDays', 'sensorDays', 'sensorLongDays'] as const)
+      vi.spyOn(LIMITS, key, 'get').mockReturnValue(1);
+    const now = Date.parse('2026-01-08T00:00:00.000Z');
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    const widget = await mount();
+    expect(chips('History period')?.choices).toEqual([{ label: '24 hours', value: '1' }]);
+    const read = probe.requests.find(({ path }) => path.endsWith('/sensors/series'));
+    expect(read?.query.to).toBe(new Date(now).toISOString());
+    expect(read?.query.from).toBe(new Date(now - 86_400_000).toISOString());
+    await act(async () => widget.unmount());
+    vi.restoreAllMocks();
   });
 
   it('names template provenance and gives a unit with no sensors its own state', async () => {
@@ -334,6 +443,55 @@ describe('sensor history and definitions', () => {
   });
 });
 
+const protectedReads = [
+  { resource: 'unit', path: '/v1/vehicles/unit-1', secret: 'Truck' },
+  { resource: 'config', path: '/v1/vehicles/unit-1/sensors/config', secret: 'adc * 2' },
+  { resource: 'templates', path: '/v1/sensor-templates', secret: 'Template Cold chain' },
+  { resource: 'series', path: '/v1/vehicles/unit-1/sensors/series', secret: '10 L' },
+];
+
+describe('protected sensor reads', () => {
+  it.each(protectedReads)(
+    'withdraws only the $resource answer on 403 but keeps it on 400',
+    async (fixture) => {
+      if (fixture.resource === 'templates')
+        probe.sensors = [sensor({ template: { id: template.id, name: 'Config-provided name' } })];
+      const widget = await mount();
+      const visible = () => JSON.stringify(widget.toJSON());
+      expect(visible()).toContain(fixture.secret);
+      probe.failures.set(fixture.path, { after: Number.POSITIVE_INFINITY, status: 403 });
+      await press('Refresh sensors');
+      await vi.waitFor(() => expect(visible()).toContain('Your role does not allow this record.'));
+      expect(visible()).not.toContain(fixture.secret);
+      if (fixture.resource === 'templates') expect(visible()).toContain('Config-provided name');
+      probe.failures.delete(fixture.path);
+      await press('Refresh sensors');
+      await vi.waitFor(() => expect(visible()).toContain(fixture.secret));
+      probe.accessFailure = false;
+      probe.failures.delete(fixture.path);
+      probe.failures.set(fixture.path, { after: 0, status: 400 });
+      const warningCount = probe.refusals.length;
+      await press('Refresh sensors');
+      await vi.waitFor(() => {
+        const visibleRows =
+          fixture.resource === 'templates' ? 'Config-provided name' : fixture.secret;
+        if (fixture.resource === 'templates' || fixture.resource === 'unit')
+          expect(visible()).toContain(visibleRows);
+        else expect(probe.rows.some((props) => props.value === visibleRows)).toBe(true);
+        expect(probe.refusals.length).toBeGreaterThan(warningCount);
+      });
+      await act(async () => widget.unmount());
+    },
+  );
+
+  it('routes a protected 401 through the session and keeps no local role decision', async () => {
+    probe.failures.set('/v1/vehicles/unit-1', { after: 0, status: 401 });
+    const widget = await mount();
+    expect(probe.lost).toHaveBeenCalledTimes(1);
+    await act(async () => widget.unmount());
+  });
+});
+
 describe('calibration access and narrow writes', () => {
   it.each([
     ['system', sensor({ type: 'system', name: 'System voltage' }), 'System sensors are fixed'],
@@ -353,12 +511,181 @@ describe('calibration access and narrow writes', () => {
     expect(probe.requests.every(({ method }) => method === 'GET')).toBe(true);
   });
 
+  it('keeps an offline draft, but drops it on permission or unit withdrawal without a late resurrection', async () => {
+    const widget = await mount();
+    await press('Edit calibration of Tank');
+    await type('Point 1 x', '-15');
+    expect(field('Point 1 x')?.keyboard).toBe('numbers-and-punctuation');
+    probe.failures.set('/v1/vehicles/unit-1/sensors/config', { after: 0, status: 400 });
+    await press('Refresh sensors');
+    expect(field('Point 1 x')?.value).toBe('-15');
+    probe.accessFailure = true;
+    await act(async () => widget.update(<SensorsScreen />));
+    expect(JSON.stringify(widget.toJSON())).toContain('Offline');
+    expect(field('Point 1 x')?.value).toBe('-15');
+    probe.accessFailure = false;
+    probe.accessDenied = true;
+    await act(async () => widget.update(<SensorsScreen />));
+    expect(JSON.stringify(widget.toJSON())).not.toContain('-15');
+    probe.accessDenied = false;
+    probe.accessFailure = false;
+    probe.unitId = 'unit-2';
+    probe.sensors = [sensor({ id: 'fuel-2', name: 'Reserve' })];
+    await act(async () => widget.update(<SensorsScreen />));
+    await settle();
+    await settle();
+    expect(JSON.stringify(widget.toJSON())).not.toContain('-15');
+    expect(JSON.stringify(widget.toJSON())).toContain('Reserve');
+    probe.fields.length = 0;
+    probe.unitId = 'unit-1';
+    probe.sensors = [sensor()];
+    await act(async () => widget.update(<SensorsScreen />));
+    await settle();
+    await settle();
+    expect(field('Point 1 x')).toBeUndefined();
+    await act(async () => widget.unmount());
+  });
+
+  it('resumes an offline draft after access recovery and sends its signed finite points', async () => {
+    await mount();
+    await press('Edit calibration of Tank');
+    await type('Point 1 x', '-15');
+    probe.failures.set('/v1/vehicles/unit-1/sensors/config', { after: 0, status: 400 });
+    await press('Refresh sensors');
+    probe.accessFailure = true;
+    await press('Retry permission');
+    expect(field('Point 1 x')?.value).toBe('-15');
+    probe.failures.delete('/v1/vehicles/unit-1/sensors/config');
+    await press('Refresh sensors');
+    await press('Save calibration');
+    expect(probe.requests.find(({ method }) => method === 'PATCH')?.body).toEqual({
+      calibration: [
+        { x: -15, y: 1 },
+        { x: 10, y: 21 },
+      ],
+    });
+  });
+
+  it('never lets a late A save close the newer B editor', async () => {
+    const answer = Promise.withResolvers<Response>();
+    probe.saveFor = () => answer.promise;
+    probe.sensors = [sensor(), sensor({ id: 'fuel-2', name: 'Reserve' })];
+    const widget = await mount();
+    await press('Edit calibration of Tank');
+    await type('Point 1 x', '2.5');
+    await press('Save calibration');
+    await press('Edit calibration of Reserve');
+    await type('Point 1 x', '-3');
+    answer.resolve(
+      Response.json(
+        sensor({
+          calibration: [
+            { x: 2.5, y: 1 },
+            { x: 10, y: 21 },
+          ],
+        }),
+      ),
+    );
+    await settle();
+    await settle();
+    expect(field('Point 1 x')?.value).toBe('-3');
+    expect(row('New calibration')?.value).toBe('(-3, 1), (10, 21)');
+    await act(async () => widget.unmount());
+  });
+
+  it('retires a save after its authoritative read without accepting an older response', async () => {
+    const older = Promise.withResolvers<Response>();
+    const newer = Promise.withResolvers<Response>();
+    let reads = 0;
+    probe.configFor = () => {
+      reads += 1;
+      return reads === 1
+        ? Response.json({ sensors: [sensor()], template: null, parameters: [] })
+        : reads === 2
+          ? older.promise
+          : newer.promise;
+    };
+    const widget = await mount();
+    await press('Edit calibration of Tank');
+    await type('Point 1 x', '6');
+    await press('Refresh sensors');
+    await press('Save calibration');
+    expect(row('Calibration')?.value).toBe('(6, 1), (10, 21)');
+    older.resolve(
+      Response.json({
+        sensors: [sensor({ calibration: [{ x: 60, y: 60 }] })],
+        template: null,
+        parameters: [],
+      }),
+    );
+    await settle();
+    expect(row('Calibration')?.value).toBe('(6, 1), (10, 21)');
+    newer.resolve(
+      Response.json({
+        sensors: [sensor({ calibration: [{ x: 70, y: 70 }] })],
+        template: null,
+        parameters: [],
+      }),
+    );
+    await settle();
+    await settle();
+    expect(row('Calibration')?.value).toBe('(70, 70)');
+    probe.configFor = null;
+    probe.sensors = [
+      sensor({
+        calibration: [
+          { x: 8, y: 9 },
+          { x: 10, y: 11 },
+        ],
+      }),
+    ];
+    await press('Refresh sensors');
+    expect(row('Calibration')?.value).toBe('(8, 9), (10, 11)');
+    await act(async () => widget.unmount());
+  });
+
+  it('refreshes series after save and cannot resurrect locally saved calibration after a later 403', async () => {
+    let histories = 0;
+    probe.seriesFor = () => {
+      histories += 1;
+      return Response.json({
+        ...history,
+        sensors: [{ ...history.sensors[0]!, unit: 'gal' }],
+        points: [{ ...history.points[0]!, values: { 'fuel-1': histories === 1 ? 20 : 22.25 } }],
+      });
+    };
+    const widget = await mount();
+    await press('Edit calibration of Tank');
+    await type('Point 1 x', '2.5');
+    await press('Save calibration');
+    expect(histories).toBeGreaterThanOrEqual(2);
+    await settle();
+    await settle();
+    expect(JSON.stringify(widget.toJSON())).toContain('22.25 gal');
+    expect(row('Calibration')?.value).toBe('(2.5, 1), (10, 21)');
+    probe.failures.set('/v1/vehicles/unit-1/sensors/config', {
+      after: Number.POSITIVE_INFINITY,
+      status: 403,
+    });
+    await press('Refresh sensors');
+    await vi.waitFor(() =>
+      expect(JSON.stringify(widget.toJSON())).toContain('Your role does not allow this record.'),
+    );
+    expect(JSON.stringify(widget.toJSON())).not.toContain('adc * 2');
+    expect(JSON.stringify(widget.toJSON())).not.toContain('(2.5, 1), (10, 21)');
+    probe.failures.delete('/v1/vehicles/unit-1/sensors/config');
+    probe.sensors = [sensor()];
+    await press('Refresh sensors');
+    expect(row('Calibration')?.value).toBe('(0, 1), (10, 21)');
+    await act(async () => widget.unmount());
+  });
+
   it('sends exactly calibration points and retains every other returned sensor field', async () => {
     const widget = await mount();
     await press('Edit calibration of Tank');
     expect(row('Current calibration')?.value).toBe('(0, 1), (10, 21)');
     await type('Point 1 x', '2.5');
-    expect(field('Point 1 x')?.keyboard).toBe('decimal-pad');
+    expect(field('Point 1 x')?.keyboard).toBe('numbers-and-punctuation');
     expect(row('New calibration')?.value).toBe('(2.5, 1), (10, 21)');
     await press('Save calibration');
     const writes = probe.requests.filter(({ method }) => method !== 'GET');

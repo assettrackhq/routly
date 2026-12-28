@@ -1,0 +1,88 @@
+import type { ReactNode } from 'react';
+import { act, create } from 'react-test-renderer';
+import { expect, it, vi } from 'vitest';
+import { dateTime, timeSeconds } from '@/lib/readerTime';
+import { chartColumns } from './projection';
+import { SensorChart } from './SensorChart';
+
+vi.mock('react-native', () => ({ View: (props: Record<string, unknown>) => <div {...props} /> }));
+vi.mock('@/theme', () => ({
+  RADIUS: { sm: 8 },
+  toneColor: () => '#0000ff',
+  useTheme: () => ({ c: {} }),
+}));
+vi.mock('@/ui', () => ({
+  Row: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  Txt: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
+}));
+
+const window = { from: '2026-01-01T00:00:00.000Z', to: '2026-01-01T00:01:00.000Z' };
+const extreme = [
+  { at: window.from, value: -Number.MAX_VALUE },
+  { at: '2026-01-01T00:00:15.000Z', value: Number.MAX_VALUE },
+  { at: window.to, value: 0 },
+];
+
+it('uses finite heights for extreme finite values and timestamps rather than sample indexes', () => {
+  const columns = chartColumns(extreme, 120, window);
+  expect(columns.map((column) => column.left)).toEqual([0, 0.25, 1 - 1 / 3]);
+  expect(columns.every((column) => Number.isFinite(column.height))).toBe(true);
+  expect(columns.every((column) => column.height !== null && column.height <= 120)).toBe(true);
+  const zeroWidth = chartColumns(
+    [
+      { at: window.to, value: -1 },
+      { at: window.to, value: null },
+      { at: window.to, value: Number.MAX_VALUE },
+    ],
+    120,
+    { from: window.to, to: window.to },
+  );
+  expect(zeroWidth.every((column) => Number.isFinite(column.left) && column.width > 0)).toBe(true);
+  expect(zeroWidth[1]?.height).toBeNull();
+});
+
+it('bounds every dense column without discarding its sample', () => {
+  const samples = Array.from({ length: 1000 }, (_, index) => ({
+    at: new Date(Date.parse(window.from) + index * 1000).toISOString(),
+    value: index % 3 === 0 ? null : index,
+  }));
+  const columns = chartColumns(samples, 120, { from: samples[0]!.at, to: samples.at(-1)!.at });
+  expect(columns).toHaveLength(1000);
+  expect(columns.every((column) => column.width > 0 && column.width <= 0.001)).toBe(true);
+  expect(columns.every((column) => column.left >= 0 && column.left + column.width <= 1)).toBe(true);
+});
+
+it('passes finite, time-positioned styles and reader-zone bounds to the actual component', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  let chart: ReturnType<typeof create> | undefined;
+  await act(async () => {
+    chart = create(
+      <SensorChart
+        label="Fuel"
+        unit="L"
+        samples={extreme}
+        window={window}
+        readerTimezone="Pacific/Auckland"
+      />,
+    );
+  });
+  if (!chart) throw new Error('Chart did not mount');
+  const columns = chart.root.findAll(
+    (node) =>
+      typeof node.type === 'string' &&
+      typeof node.props.style?.left === 'string' &&
+      typeof node.props.style?.width === 'string',
+  );
+  expect(columns).toHaveLength(3);
+  expect(columns[0]?.props.style.left).toBe('0%');
+  const heights = chart.root
+    .findAll((node) => typeof node.props.style?.backgroundColor === 'string')
+    .map((node) => node.props.style.height);
+  expect(heights).not.toHaveLength(0);
+  expect(heights.every(Number.isFinite)).toBe(true);
+  const labels = JSON.stringify(chart.toJSON());
+  expect(labels).toContain(
+    `${dateTime(window.from, 'Pacific/Auckland')} ${timeSeconds(window.from, 'Pacific/Auckland')}`,
+  );
+  await act(async () => chart?.unmount());
+});

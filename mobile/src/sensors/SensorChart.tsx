@@ -1,53 +1,57 @@
-// One sensor's returned values over the window, drawn with plain views. A missing value is a gap
-// column with no mark, never a bar at zero. Height is relative to the lowest and highest returned
-// values; a single value sits at half height so it cannot look empty.
+// A returned sample at its instant in the requested window, not an evenly spaced index. A missing
+// value is a gap, never a bar at zero. Screen density affects only columns; the table has every point.
 import { View } from 'react-native';
-import { RADIUS, SPACE, toneColor, useTheme } from '@/theme';
+import { dateTime, timeSeconds } from '@/lib/readerTime';
+import { RADIUS, toneColor, useTheme } from '@/theme';
 import { Row, Txt } from '@/ui';
 import type { SeriesSample } from './model';
+import { chartColumns } from './projection';
 
 export function SensorChart({
   label,
   unit,
   samples,
+  window,
+  readerTimezone,
   height = 120,
-  ends,
   digital = false,
 }: {
   label: string;
   unit: string;
   samples: readonly SeriesSample[];
+  window: { from: string; to: string };
+  readerTimezone?: string | null;
   height?: number;
-  ends?: [string, string];
   digital?: boolean;
 }) {
   const { c } = useTheme();
-  const values = samples
-    .map((sample) => sample.value)
-    .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
-  const lowest = values.length ? Math.min(...values) : 0;
-  const highest = values.length ? Math.max(...values) : 0;
-  const span = highest - lowest;
-  const gaps = samples.length - values.length;
+  const columns = chartColumns(samples, height, window);
+  const values = columns.filter((column) => column.height !== null).length;
+  const gaps = samples.length - values;
   return (
-    <View style={{ gap: SPACE.xs }}>
+    <View>
       <View
         testID="sensor-chart"
         accessible
         accessibilityRole="image"
-        accessibilityLabel={`${label} ${digital ? 'digital ' : ''}chart with ${values.length} values${unit ? ` in ${unit}` : ''} and ${gaps} missing ${gaps === 1 ? 'gap' : 'gaps'}`}
-        style={{ height, flexDirection: 'row', alignItems: 'flex-end', gap: 1 }}
+        accessibilityLabel={`${label} ${digital ? 'digital ' : ''}chart with ${values} values${unit ? ` in ${unit}` : ''} and ${gaps} missing ${gaps === 1 ? 'gap' : 'gaps'}`}
+        style={{ height, width: '100%', alignItems: 'flex-end' }}
       >
-        {samples.map((sample, at) => (
-          // biome-ignore lint/suspicious/noArrayIndexKey: a column is its position in the series
-          <View key={at} style={{ flex: 1, height, justifyContent: 'flex-end' }}>
-            {sample.value === null || !Number.isFinite(sample.value) ? null : (
+        {columns.map((column) => (
+          <View
+            key={column.id}
+            style={{
+              position: 'absolute',
+              left: `${column.left * 100}%`,
+              width: `${column.width * 100}%`,
+              height: '100%',
+              justifyContent: 'flex-end',
+            }}
+          >
+            {column.height === null ? null : (
               <View
                 style={{
-                  height:
-                    span === 0
-                      ? height / 2
-                      : Math.max(2, ((sample.value - lowest) / span) * height),
+                  height: column.height,
                   borderRadius: RADIUS.sm / 4,
                   backgroundColor: `${toneColor(c, 'info')}88`,
                 }}
@@ -56,16 +60,14 @@ export function SensorChart({
           </View>
         ))}
       </View>
-      {ends ? (
-        <Row between>
-          <Txt face="caption" tone="muted" tabular>
-            {ends[0]}
-          </Txt>
-          <Txt face="caption" tone="muted" tabular>
-            {ends[1]}
-          </Txt>
-        </Row>
-      ) : null}
+      <Row between>
+        <Txt face="caption" tone="muted" tabular>
+          {`${dateTime(window.from, readerTimezone ?? undefined)} ${timeSeconds(window.from, readerTimezone ?? undefined)}`}
+        </Txt>
+        <Txt face="caption" tone="muted" tabular>
+          {`${dateTime(window.to, readerTimezone ?? undefined)} ${timeSeconds(window.to, readerTimezone ?? undefined)}`}
+        </Txt>
+      </Row>
     </View>
   );
 }

@@ -3,13 +3,13 @@
 // route and template sensors take their names through the shared provenance reader. Only
 // calibration is written here, and only for a unit-owned sensor under sensors.write.
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { accessDecision, useAccess } from '@/api/access';
 import { readFailure } from '@/api/failure';
 import { useLoad } from '@/api/hooks';
-import type { SensorDef } from '@/api/schema';
 import { useSession } from '@/api/session';
-import { time } from '@/lib/readerTime';
+import { dateTime, timeSeconds } from '@/lib/readerTime';
+import { type CalibrationSave, useSensorEdits } from '@/sensors/editState';
 import {
   formatValue,
   pageOf,
@@ -25,29 +25,48 @@ import { Busy, Button, Chips, Empty, Group, Inset, ListRow, Page, Refusal, Txt }
 
 export default function SensorsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { measurement } = useSession();
+  const { measurement, readerTimezone } = useSession();
   const access = useAccess();
   const decision = accessDecision(access, 'sensors.write');
-  const canWrite = decision.state === 'ready';
   const choices = useMemo(() => sensorPeriods(), []);
-  const [period, setPeriod] = useState(choices[1]?.value ?? choices[0]?.value ?? '7');
-  const [window, setWindow] = useState(() => periodWindow(Number(choices[1]?.days ?? 7)));
+  const initial = useMemo(() => choices[1] ?? choices[0], [choices]);
+  const readUnit = useRef(id);
+  const [period, setPeriod] = useState(initial?.value ?? '7');
+  const [window, setWindow] = useState(() => periodWindow(initial?.days ?? 7));
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [updated, setUpdated] = useState<Record<string, SensorDef>>({});
 
-  const unit = useLoad('/v1/vehicles/{id}', { params: { id }, resetOnKeyChange: true });
+  const unit = useLoad('/v1/vehicles/{id}', {
+    params: { id },
+    resetOnKeyChange: true,
+    dropOnRefusal: true,
+  });
   const config = useLoad('/v1/vehicles/{id}/sensors/config', {
     params: { id },
     resetOnKeyChange: true,
+    dropOnRefusal: true,
+    trackLifecycle: true,
   });
-  const templates = useLoad('/v1/sensor-templates');
+  const templates = useLoad('/v1/sensor-templates', { dropOnRefusal: true });
   const series = useLoad('/v1/vehicles/{id}/sensors/series', {
     params: { id },
     query: window,
     resetOnKeyChange: true,
+    dropOnRefusal: true,
   });
+
+  const drafts = useSensorEdits(
+    id,
+    config.revision,
+    config.withdrawn > 0 || unit.withdrawn > 0 || decision.state === 'denied',
+  );
+  const { editing } = drafts;
+  const canWrite =
+    unit.withdrawn === 0 &&
+    (decision.state === 'ready' || (decision.state === 'unavailable' && editing !== null));
+  useEffect(() => {
+    readUnit.current = id;
+  }, [id]);
 
   const choosePeriod = (value: string | null) => {
     if (!value) return;
@@ -58,19 +77,20 @@ export default function SensorsScreen() {
     setPage(1);
   };
 
-  const sensors = (config.data?.sensors ?? []).map((sensor) => updated[sensor.id] ?? sensor);
+  const sensors = readUnit.current === id ? drafts.sensors(config.data?.sensors ?? [], id) : [];
   const knownTemplates =
     templates.loading || templates.pending || templates.error
       ? null
       : (templates.data?.templates ?? null);
-  const chartSensors = series.data?.sensors ?? [];
+  const history = series.data;
+  const readerZone = readerTimezone ?? undefined;
+  const chartSensors = history?.sensors ?? [];
   const selected =
     chartSensors.find((sensor) => sensor.key === selectedKey) ?? chartSensors[0] ?? null;
-  const chart =
-    series.data && selected ? seriesSamples(series.data, selected.key, measurement) : null;
+  const chart = history && selected ? seriesSamples(history, selected.key, measurement) : null;
   const summary = chart ? seriesSummary(chart.samples) : null;
   const table = chart ? pageOf(chart.samples, page) : null;
-  const notice = series.data ? thinningNotice() : null;
+  const notice = history ? thinningNotice() : null;
 
   const readOnlyNote =
     decision.state === 'denied'
@@ -89,12 +109,22 @@ export default function SensorsScreen() {
         <Txt face="footnote" tone="muted">
           Sensor history, definitions and this unit&apos;s own calibration points.
         </Txt>
+        <Button
+          label="Refresh sensors"
+          kind="plain"
+          onPress={() => {
+            unit.reload();
+            config.reload();
+            templates.reload();
+            series.reload();
+          }}
+        />
       </Inset>
       {readOnlyNote ? (
         <Inset>
           <Refusal inset>{readOnlyNote}</Refusal>
           {decision.state === 'unavailable' ? (
-            <Button label="Try again" kind="plain" onPress={access.reload} />
+            <Button label="Retry permission" kind="plain" onPress={access.reload} />
           ) : null}
         </Inset>
       ) : null}
@@ -113,11 +143,17 @@ export default function SensorsScreen() {
             onChoose={choosePeriod}
           />
         </Inset>
-        {series.loading || series.pending ? (
+        {series.error && history ? (
+          <Inset>
+            <Refusal inset>{readFailure(series.error, series.cause)}</Refusal>
+            <Button label="Try again" kind="plain" onPress={series.reload} />
+          </Inset>
+        ) : null}
+        {series.loading && !history ? (
           <Inset>
             <Busy label="Reading sensor history…" />
           </Inset>
-        ) : series.error || !series.data ? (
+        ) : !history ? (
           <Inset>
             <Refusal inset>{readFailure(series.error, series.cause)}</Refusal>
             <Button label="Try again" kind="plain" onPress={series.reload} />
@@ -159,7 +195,8 @@ export default function SensorsScreen() {
                     unit={chart.unit}
                     samples={chart.samples}
                     digital={selected.digital}
-                    ends={[time(window.from), time(window.to)]}
+                    window={window}
+                    readerTimezone={readerTimezone}
                   />
                 </Inset>
                 {summary.lowest === null || summary.highest === null || summary.average === null ? (
@@ -196,9 +233,11 @@ export default function SensorsScreen() {
                       // Points can share a timestamp; the index keeps duplicate moments distinct.
                       // biome-ignore lint/suspicious/noArrayIndexKey: a table row is its returned position
                       key={`${sample.at}-${at}`}
-                      title={time(sample.at)}
+                      title={`${dateTime(sample.at, readerZone)} · ${timeSeconds(sample.at, readerZone)}`}
                       value={
-                        sample.value === null ? 'Missing' : formatValue(sample.value, chart.unit)
+                        sample.value === null
+                          ? 'Missing'
+                          : `${sample.value}${chart.unit ? ` ${chart.unit}` : ''}`
                       }
                       chevron={false}
                     />
@@ -237,14 +276,15 @@ export default function SensorsScreen() {
           Formulas, limits, new sensors and templates stay in the Routly console.
         </Txt>
       </Inset>
-      {config.loading || config.pending ? (
-        <Busy label="Reading sensor definitions…" />
-      ) : config.error || !config.data ? (
+      {config.error ? (
         <Inset>
           <Refusal inset>{readFailure(config.error, config.cause)}</Refusal>
           <Button label="Try again" kind="plain" onPress={config.reload} />
         </Inset>
-      ) : sensors.length === 0 ? (
+      ) : null}
+      {config.loading || (readUnit.current !== id && config.pending) ? (
+        <Busy label="Reading sensor definitions…" />
+      ) : !config.data ? null : sensors.length === 0 ? (
         <Empty>
           This unit has no sensors. Sensors and templates are added in the Routly console.
         </Empty>
@@ -264,13 +304,25 @@ export default function SensorsScreen() {
               sensor={sensor}
               templates={knownTemplates}
               canWrite={canWrite}
-              editing={editing === sensor.id}
-              onEdit={() => setEditing(sensor.id)}
-              onCancel={() => setEditing(null)}
-              onSaved={(answer) => {
-                setUpdated((held) => ({ ...held, [answer.id]: answer }));
-                setEditing(null);
+              editing={editing?.sensorId === sensor.id}
+              onEdit={() => drafts.edit(sensor.id)}
+              onSaving={drafts.onSaving}
+              onCancel={drafts.cancel}
+              onSaved={(answer, write) => {
+                const claimed = editing;
+                const save: CalibrationSave | null =
+                  claimed?.sensorId === sensor.id
+                    ? {
+                        ...claimed,
+                        unitId: id,
+                        sensorId: sensor.id,
+                        write,
+                        read: config.generation(),
+                      }
+                    : null;
+                if (save) drafts.onSaved(save, answer);
                 config.reload();
+                series.reload();
               }}
             />
           ))}

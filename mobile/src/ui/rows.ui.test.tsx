@@ -59,6 +59,19 @@ it('exposes a selected row to accessibility services', async () => {
   await act(async () => widget?.unmount());
 });
 
+it('wraps the complete value of an untruncated row', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  let widget: ReactTestRenderer | undefined;
+  await act(async () => {
+    widget = create(<ListRow title="Formula" value="adc * 10000" untruncated chevron={false} />);
+  });
+  expect(widget?.root.findAllByType('span').map((span) => span.props['data-lines'])).toEqual([
+    'none',
+    'none',
+  ]);
+  await act(async () => widget?.unmount());
+});
+
 it('wraps both the title and subtitle of an untruncated row', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   let widget: ReactTestRenderer | undefined;

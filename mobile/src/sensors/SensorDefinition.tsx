@@ -33,6 +33,7 @@ export function SensorDefinition({
   editing,
   onEdit,
   onSaved,
+  onSaving,
   onCancel,
 }: {
   unitId: string;
@@ -41,7 +42,8 @@ export function SensorDefinition({
   canWrite: boolean;
   editing: boolean;
   onEdit: () => void;
-  onSaved: (answer: SensorDef) => void;
+  onSaved: (answer: SensorDef, write: number) => void;
+  onSaving: () => number;
   onCancel: () => void;
 }) {
   const source = sensorSource(sensor, templates);
@@ -55,7 +57,13 @@ export function SensorDefinition({
           value={sensor.type === 'system' ? 'System' : sensorTypeText(sensor.type)}
           chevron={false}
         />
-        <ListRow title="Formula" value={sensor.formula || 'None'} chevron={false} lines={2} />
+        <ListRow
+          title="Formula"
+          value={sensor.formula || 'None'}
+          chevron={false}
+          lines={2}
+          untruncated
+        />
         <ListRow title="Unit" value={sensor.unit || 'None'} chevron={false} />
         <ListRow title="Limits" value={limitsText(sensor)} chevron={false} />
         <ListRow
@@ -68,6 +76,7 @@ export function SensorDefinition({
           }
           chevron={false}
           lines={4}
+          untruncated
         />
         {editable ? (
           <Inset>
@@ -80,11 +89,18 @@ export function SensorDefinition({
             subtitle={reason}
             chevron={false}
             lines={3}
+            untruncated
           />
         )}
       </Group>
       {editable && editing ? (
-        <CalibrationEditor unitId={unitId} sensor={sensor} onSaved={onSaved} onCancel={onCancel} />
+        <CalibrationEditor
+          unitId={unitId}
+          sensor={sensor}
+          onSaved={onSaved}
+          onSaving={onSaving}
+          onCancel={onCancel}
+        />
       ) : null}
     </>
   );

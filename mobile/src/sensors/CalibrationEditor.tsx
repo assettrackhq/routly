@@ -1,7 +1,9 @@
 // Calibration points for one unit-owned sensor. Only `{ calibration }` is ever sent; refused or
 // offline saves leave the typed points in place, and the old and new tables are both shown before
 // saving. Fewer than two points apply no calibration.
+
 import { Fragment, useState } from 'react';
+import { Platform } from 'react-native';
 import { useSend } from '@/api/hooks';
 import type { CalibrationPoint, SensorDef } from '@/api/schema';
 import { feel } from '@/lib/feel';
@@ -20,11 +22,13 @@ export function CalibrationEditor({
   unitId,
   sensor,
   onSaved,
+  onSaving,
   onCancel,
 }: {
   unitId: string;
   sensor: SensorDef;
-  onSaved: (answer: SensorDef) => void;
+  onSaved: (answer: SensorDef, write: number) => void;
+  onSaving: () => number;
   onCancel?: () => void;
 }) {
   const save = useSend('patch', '/v1/vehicles/{id}/sensors/config/{sensorId}');
@@ -42,6 +46,7 @@ export function CalibrationEditor({
 
   const submit = async () => {
     if (invalid || !dirty || save.busy) return;
+    const write = onSaving();
     const answer = await save.send({
       params: { id: unitId, sensorId: sensor.id },
       body: { calibration: parsed.points },
@@ -53,7 +58,7 @@ export function CalibrationEditor({
     setSaved(answer.calibration);
     setRows(calibrationDraft(answer.calibration));
     feel.done();
-    onSaved(answer);
+    onSaved(answer, write);
   };
 
   return (
@@ -64,6 +69,7 @@ export function CalibrationEditor({
         subtitle={calibrationEffectText(saved.length)}
         chevron={false}
         lines={3}
+        untruncated
       />
       <ListRow
         title="New calibration"
@@ -72,6 +78,7 @@ export function CalibrationEditor({
         tone={invalid ? 'danger' : undefined}
         chevron={false}
         lines={3}
+        untruncated
       />
       {rows.map((row, at) => (
         // Rows are edited in place; removing one closes the gap by position.
@@ -81,14 +88,20 @@ export function CalibrationEditor({
             label={`Point ${at + 1} x`}
             value={row.x}
             onChangeText={(value) => edit(at, 'x', value)}
-            keyboard="decimal-pad"
+            keyboard={Platform.select({
+              ios: 'numbers-and-punctuation',
+              default: 'decimal-pad',
+            })}
             disabled={save.busy}
           />
           <RowField
             label={`Point ${at + 1} y`}
             value={row.y}
             onChangeText={(value) => edit(at, 'y', value)}
-            keyboard="decimal-pad"
+            keyboard={Platform.select({
+              ios: 'numbers-and-punctuation',
+              default: 'decimal-pad',
+            })}
             disabled={save.busy}
           />
           <Button
