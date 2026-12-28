@@ -15,7 +15,7 @@ import { dateTime } from '@/lib/readerTime';
 import { FleetMap } from '@/map';
 import { LiveView } from '@/media';
 import { RecordMissing } from '@/navigation/RecordMissing';
-import { goLive, goRecordings, goTrack, to } from '@/navigation/routes';
+import { goLive, goMessages, goRecordings, goTrack, to } from '@/navigation/routes';
 import { UnitSensorSources } from '@/provenance/UnitSensorSources';
 import { SensorReadingRow } from '@/sensors/SensorReadingRow';
 import { SPACE } from '@/theme';
@@ -89,6 +89,7 @@ export default function UnitScreen() {
   });
   const router = useRouter();
   const sensors = usePoll('/v1/vehicles/{id}/sensors', { params: { id } });
+  const messages = goMessages(id, dayStamp(0, zone));
   // A changed route keeps the previous answer until its own read lands; it must not drive reach
   // or the page. A same-unit failed poll keeps the last answer with an inline refusal, but not a
   // live connection or reach probe that would pass it off as current.
@@ -289,6 +290,9 @@ export default function UnitScreen() {
                 icon="waveform.path.ecg"
                 onPress={go(to('sensors', { id }))}
               />
+            </Group>
+            <Group title="Raw telemetry" note="Messages as sent, with replay and export.">
+              <ListRow title="Messages" icon="list.bullet.rectangle" onPress={go(messages)} />
             </Group>
             <Group title="Camera">
               <ListRow

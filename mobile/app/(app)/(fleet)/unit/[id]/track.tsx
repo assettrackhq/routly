@@ -26,7 +26,7 @@ import { GUTTER, SPACE } from '@/theme';
 import { ReplayCompare } from '@/trips/ReplayCompare';
 import { ReplayControls } from '@/trips/ReplayControls';
 import { ReplayPoints } from '@/trips/ReplayPoints';
-import { type ReplayWindow, windowOfDay } from '@/trips/replay';
+import { type ReplayWindow, savedAtMoment, windowOfDay } from '@/trips/replay';
 import { recallReplay, rememberReplay, replayKey } from '@/trips/replayMemory';
 import { useReplay } from '@/trips/useReplay';
 import { Busy, Chips, Empty, Group, ListRow, Refusal, TownsCredit, Txt } from '@/ui';
@@ -72,7 +72,17 @@ const TripRow = memo(function TripRow({
 });
 
 export default function Track() {
-  const { id, day: linkedDay } = useLocalSearchParams<{ id: string; day?: string | string[] }>();
+  const {
+    id,
+    day: linkedDay,
+    at: linkedAt,
+  } = useLocalSearchParams<{
+    id: string;
+    day?: string | string[];
+    at?: string | string[];
+  }>();
+  // A message handoff names its exact moment once, so a later day change keeps its own memory.
+  const [linkedMoment] = useState(() => (typeof linkedAt === 'string' ? linkedAt : undefined));
   const { measurement: units, readerTimezone, base, me } = useSession();
   const zone = readerTimezone ?? undefined;
   const today = dayStamp(0, zone);
@@ -125,7 +135,7 @@ export default function Track() {
   const window = useMemo<ReplayWindow>(() => windowOfDay(day, zone), [day, zone]);
   const dayKey = replayKey(base ?? '', me?.id, id, `day:${day}`);
   const saved = recallReplay(dayKey);
-  const replay = useReplay(points, window, saved);
+  const replay = useReplay(points, window, savedAtMoment(day, saved, linkedMoment));
   const reducedMotion = useReducedMotion();
   const windowKey = `${window.from}:${window.to}`;
 

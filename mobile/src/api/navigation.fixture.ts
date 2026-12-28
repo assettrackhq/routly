@@ -20,6 +20,7 @@ import { SETTINGS_FIXTURE } from './settings.fixture';
 import { newTachoFixtureStage, tachoDueRead, tachoReads } from './tacho.fixture';
 import { tachoComplianceRead, tachoComplianceReads } from './tachoCompliance.fixture';
 import { tachoSyncReads } from './tachoSync.fixture';
+import { telemetryReads } from './telemetry.fixture';
 import { fixtureUnit } from './unit.fixture';
 import { UNIT_GROUPS, VISITS, ZONE_GROUPS, ZONES } from './zone.fixture';
 
@@ -179,6 +180,7 @@ export const screenReads: readonly FixtureRead[] = [
   // Tachograph compliance and TachoSync status are read-only screens outside the hosted flow.
   ...tachoComplianceReads,
   ...tachoSyncReads,
+  ...telemetryReads,
 ];
 
 const allReads: readonly FixtureRead[] = [...navigationReads, ...screenReads];

@@ -269,6 +269,27 @@ export function restoreClock(
   return { at, playing: false, speed };
 }
 
+/**
+ * A message link overrides the remembered replay with its exact device-clock moment; an absent or
+ * malformed link keeps the remembered state. Two messages in one second stay distinct to the
+ * millisecond, and a message stored late sits at when the device took it, not when it arrived.
+ */
+export function savedAtMoment(
+  day: string,
+  saved: SavedReplay | null,
+  at: string | string[] | undefined,
+): SavedReplay | null {
+  const value = typeof at === 'string' ? at : Array.isArray(at) ? (at[0] ?? null) : null;
+  const moment = value === null ? Number.NaN : Date.parse(value);
+  if (!Number.isFinite(moment)) return saved;
+  return {
+    day,
+    at: moment,
+    speed: saved?.speed ?? 1,
+    follow: saved?.follow ?? false,
+  };
+}
+
 /** One unit on a shared replay clock: its returned points, or why it could not be read. */
 export interface ReplayUnit {
   id: string;

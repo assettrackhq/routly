@@ -53,6 +53,9 @@ export const LIMITS = {
   /** How far back the day picker on the track screen offers to go. */
   historyDays: num(process.env.EXPO_PUBLIC_FS_HISTORY_DAYS, 14),
 
+  /** Days the raw-message day strip asks for, ending today. A fortnight matches the track picker. */
+  telemetryDays: num(process.env.EXPO_PUBLIC_FS_TELEMETRY_DAYS, 14),
+
   /** Periods offered for one unit's sensor history, in days, within the install's longest window. */
   sensorShortDays: num(process.env.EXPO_PUBLIC_FS_SENSOR_SHORT_DAYS, 1),
   sensorDays: num(process.env.EXPO_PUBLIC_FS_SENSOR_DAYS, 7),
