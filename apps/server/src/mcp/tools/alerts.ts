@@ -78,14 +78,15 @@ export const ALERT_READS: Record<string, ToolShape> = {
           'give alertId or alert, not both or neither',
           'Send alertId for a saved alert, from `list_alerts`, or alert for one not saved.',
         );
-      if (isAgent(caller)) {
+      const agent = isAgent(caller);
+      const held = agent && id ? await getAlert(id) : undefined;
+      if (agent) {
         if (requireDriverPermission(input.alert))
           return fail(
             'not_allowed',
             driverScopeError,
             'Driver selection needs drivers.read; API keys cannot hold it.',
           );
-        const held = id ? await getAlert(id) : undefined;
         if (held && hasAlertDriverScope(held.units))
           return fail(
             'not_allowed',
@@ -95,7 +96,7 @@ export const ALERT_READS: Record<string, ToolShape> = {
         if (id && !held) return noAlert(id);
       }
       const days = input.days as number;
-      const found = await testAlert(id || input.alert, String(input.unitId), days);
+      const found = await testAlert(id || input.alert, String(input.unitId), days, undefined, held);
       if (!found) {
         if (id && !(await getAlert(id))) return noAlert(id);
         return fail('not_found', 'no such unit', 'Units come from list_units.');

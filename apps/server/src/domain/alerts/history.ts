@@ -1,6 +1,6 @@
 // One alert, saved or a draft, run over one unit's stored history with its actions off: what would
 // have fired. Everything is read and kept in memory; no firing, action, interval or state is written.
-import type { AlertTest } from '@routly/contract';
+import type { Alert, AlertTest } from '@routly/contract';
 import { and, asc, eq, gte, inArray, lt } from 'drizzle-orm';
 import { rowsToMessages } from 'fleet-telematics-engine';
 import {
@@ -250,12 +250,15 @@ async function fromSilences(unit: Unit, from: Date, to: Date): Promise<Candidate
  * What the alert would have done on one unit over its last `days`, actions off. `alert` is a body
  * as a save takes it, or a saved alert's id, tested as it is stored. The window ends at `now` and
  * reaches back no further than the install keeps. Null when there is no such unit or alert.
+ * `authorized` binds a saved alert to the snapshot whose driver scope the caller already checked;
+ * simulation must not substitute a later version whose selection has not been authorized.
  */
 export async function testAlert(
   alert: unknown,
   unitId: string,
   days: number,
   now = new Date(),
+  authorized?: Alert,
 ): Promise<AlertTest | Refusal | null> {
   const { testDays, testMost } = limits.firings;
   if (!Number.isInteger(days) || days < 1 || days > testDays)
@@ -264,7 +267,7 @@ export async function testAlert(
     .select({ id: vehicle.id, ident: vehicle.ident, trip: vehicle.trip })
     .from(vehicle)
     .where(eq(vehicle.id, unitId));
-  const body = typeof alert === 'string' ? await getAlert(alert) : alert;
+  const body = typeof alert === 'string' ? (authorized ?? (await getAlert(alert))) : alert;
   if (!unit?.ident || !body) return null;
   /// A test runs no action, so the body is checked with a task that reaches nobody in place of
   /// its own: a webhook needs no secret and footage no right to pull it.

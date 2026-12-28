@@ -3,7 +3,11 @@ import { num } from './env.js';
 import { SECOND_MS } from './time.js';
 export const assistantLimits = {
   assistant: {
-    timeout: num('FS_ASSISTANT_TIMEOUT_SECONDS', 90) * SECOND_MS,
+    // A disabled, unconnected assistant has no provider request to time out. Its optional
+    // environment value must not stop the whole install importing these shared limits.
+    get timeout() {
+      return num('FS_ASSISTANT_TIMEOUT_SECONDS', 90) * SECOND_MS;
+    },
     model: process.env.FS_CHATGPT_MODEL || 'gpt-4.1',
     ...assistantProtocol,
     callsMost: 8,

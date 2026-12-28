@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, expect, it, vi } from 'vitest';
 import { db } from '../db/client.js';
-import { audit, dashboard, driver, ORG, savedReport, user } from '../db/schema.js';
+import { alert, audit, dashboard, driver, ORG, savedReport, user } from '../db/schema.js';
 import { saveAlert } from '../domain/alerts/index.js';
 import { openAssistantReads } from './assistant.js';
 import { NOT_FOR_PROVIDER } from './caller.js';
@@ -10,7 +10,10 @@ import { READS } from './tools/index.js';
 const ACTOR = { id: 'assistant-person', name: 'Ana Example' };
 const sessions: Session[] = [];
 type Session = Awaited<ReturnType<typeof openAssistantReads>>;
-afterEach(() => Promise.all(sessions.splice(0).map((session) => session.close())));
+afterEach(() => {
+  vi.restoreAllMocks();
+  return Promise.all(sessions.splice(0).map((session) => session.close()));
+});
 const demote = (role: 'viewer') => db.update(user).set({ role }).where(eq(user.id, ACTOR.id));
 async function start(role: 'owner' | 'operator' | 'viewer' = 'viewer', signal?: AbortSignal) {
   await db
@@ -108,6 +111,50 @@ it('removes driver scopes and alert destinations after a live demotion', async (
   expect(asViewer).not.toContain('privacy-destination@example.com');
   expect(asViewer).not.toContain('assistant-alert-driver');
 });
+it('simulates the checked saved alert, not a later private revision', async () => {
+  const saved = await saveAlert(
+    {
+      name: 'Assistant saved preview',
+      level: 'high',
+      trigger: { kind: 'speed', test: 'above', above: 1 },
+      actions: [{ kind: 'task', assignee: null, note: '' }],
+    },
+    ACTOR,
+    undefined,
+    'owner',
+  );
+  if (!saved || 'error' in saved) throw new Error(saved?.error ?? 'missing saved alert');
+  const alerts = await import('../domain/alerts/index.js');
+  let entered!: () => void;
+  const authorized = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  let release!: () => void;
+  const edited = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const simulation = vi.spyOn(alerts, 'testAlert').mockImplementationOnce(async () => {
+    entered();
+    await edited;
+    return { from: '', to: '', firings: [], total: 0, more: false };
+  });
+  const session = await start('owner');
+  const reading = session.call('test_alert', { alertId: saved.id, unitId: 'unused', days: 1 });
+  await authorized;
+  await db
+    .update(alert)
+    .set({ units: { unitIds: [], groupIds: [], driverIds: ['private-after-check'] } })
+    .where(eq(alert.id, saved.id));
+  release();
+  const answer = await reading;
+  const held = simulation.mock.calls[0]?.[4];
+  expect(held).toMatchObject({ id: saved.id, name: 'Assistant saved preview' });
+  expect(held?.units).toEqual({ unitIds: [], groupIds: [] });
+  expect(JSON.stringify(answer)).not.toContain('private-after-check');
+  await denied(session, 'test_alert', { alertId: saved.id, unitId: 'unused', days: 1 });
+  expect(simulation).toHaveBeenCalledTimes(1);
+});
+
 it('persists only the person, tool and refusal, never tool-argument values', async () => {
   const session = await start();
   const answer = (await session.call('list_events', {
