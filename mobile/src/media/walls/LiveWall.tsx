@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, useWindowDimensions, View } from 'react-native';
 import { usePoll, useSend } from '@/api/hooks';
 import { useSession } from '@/api/session';
@@ -9,7 +9,7 @@ import { feel } from '@/lib/feel';
 import { goLive, to } from '@/navigation/routes';
 import { FIXED, GUTTER, SPACE } from '@/theme';
 import { ask, Busy, Button, Empty, Group, Refusal, Txt } from '@/ui';
-import { admit, initiallyPlaying } from './model';
+import { admit, initiallyPlaying, tileKeys } from './model';
 import { WallTile } from './WallTile';
 
 const TABLET_WIDTH = 700;
@@ -22,15 +22,32 @@ export function LiveWall({ id }: { id: string }) {
   const [playing, setPlaying] = useState<string[]>([]);
   const [stopped, setStopped] = useState<ReadonlySet<string>>(new Set());
   const wall = walls.data?.layouts.find((held) => held.id === id);
-  const cap = Math.min(LIMITS.gridLive, me?.limits.liveTilesMost ?? 0);
+  const identities = tileKeys(wall?.tiles ?? []);
+  const identityKey = identities.join('|');
+  const wallId = wall?.id;
+  const latestWall = useRef(wall);
+  const selectedWall = useRef<string | undefined>(undefined);
+  latestWall.current = wall;
+  const cap = Math.max(0, Math.floor(Math.min(LIMITS.gridLive, me?.limits.liveTilesMost ?? 0)));
   const { width: windowWidth } = useWindowDimensions();
   const columns = windowWidth >= TABLET_WIDTH ? 4 : 2;
   const available = Math.min(windowWidth, 1024) - GUTTER * 2 - SPACE.sm * (columns - 1);
   const column = Math.max(0, available / columns);
   useEffect(() => {
-    setPlaying(initiallyPlaying(wall?.tiles ?? [], cap));
-    setStopped(new Set());
-  }, [wall?.tiles, cap]);
+    const nextTiles = latestWall.current?.tiles ?? [];
+    const keys = tileKeys(nextTiles);
+    if (identityKey !== keys.join('|')) return;
+    const fresh = selectedWall.current !== wallId;
+    selectedWall.current = wallId;
+    setPlaying((held) => {
+      if (fresh) return initiallyPlaying(nextTiles, cap);
+      const kept = held.filter((heldId) => keys.includes(heldId));
+      return kept.slice(Math.max(0, kept.length - cap));
+    });
+    setStopped((held) =>
+      fresh ? new Set() : new Set([...held].filter((heldId) => keys.includes(heldId))),
+    );
+  }, [wallId, cap, identityKey]);
   if (walls.loading || me === null) return <Busy />;
   if (!wall)
     return (
@@ -53,7 +70,7 @@ export function LiveWall({ id }: { id: string }) {
   };
   const stopAll = () => {
     setPlaying([]);
-    setStopped(new Set(wall.tiles.map((tile) => tile.id)));
+    setStopped(new Set(identities));
   };
   const forget = () =>
     ask(
@@ -106,20 +123,23 @@ export function LiveWall({ id }: { id: string }) {
             alignSelf: 'center',
           }}
         >
-          {wall.tiles.map((tile) => (
-            <WallTile
-              key={tile.id}
-              tile={tile}
-              unit={unitById.get(tile.vehicleId)}
-              on={playing.includes(tile.id)}
-              stopped={stopped.has(tile.id)}
-              canStart={cap > 0}
-              width={column * tile.span + SPACE.sm * (tile.span - 1)}
-              onStart={() => start(tile.id)}
-              onStop={() => stop(tile.id)}
-              onOpen={go(goLive(tile.vehicleId, tile.channel))}
-            />
-          ))}
+          {wall.tiles.map((tile, at) => {
+            const identity = identities[at]!;
+            return (
+              <WallTile
+                key={identity}
+                tile={tile}
+                unit={unitById.get(tile.vehicleId)}
+                on={playing.includes(identity)}
+                stopped={stopped.has(identity)}
+                canStart={cap > 0}
+                width={column * tile.span + SPACE.sm * (tile.span - 1)}
+                onStart={() => start(identity)}
+                onStop={() => stop(identity)}
+                onOpen={go(goLive(tile.vehicleId, tile.channel))}
+              />
+            );
+          })}
         </View>
       ) : null}
     </ScrollView>

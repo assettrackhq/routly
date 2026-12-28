@@ -7,7 +7,15 @@ import { feel } from '@/lib/feel';
 import { to } from '@/navigation/routes';
 import { GUTTER, SPACE } from '@/theme';
 import { Busy, Button, Empty, Field, Group, Inset, ListRow, Page, Refusal } from '@/ui';
-import { copyForEditing, type DraftTile, moveTile, sameCamera, tileName } from './model';
+
+import {
+  copyForEditing,
+  type DraftTile,
+  moveTile,
+  sameCamera,
+  tileName,
+  uniqueWallName,
+} from './model';
 
 export function WallEditor({ from }: { from?: string }) {
   const walls = useLoad('/v1/live/layouts');
@@ -17,12 +25,22 @@ export function WallEditor({ from }: { from?: string }) {
   const [name, setName] = useState('');
   const [tiles, setTiles] = useState<DraftTile[]>([]);
   const saving = useRef(false);
+  const active = useRef(true);
+  const initialized = useRef<string | undefined>(undefined);
+  const [formError, setFormError] = useState<string | null>(null);
+  useEffect(
+    () => () => {
+      active.current = false;
+    },
+    [],
+  );
   useEffect(() => {
-    if (!original) return;
+    if (!original || initialized.current === from) return;
+    initialized.current = from;
     const copy = copyForEditing(original);
-    setName(copy.name);
+    setName(uniqueWallName(copy.name, walls.data?.layouts ?? []));
     setTiles(copy.tiles);
-  }, [original]);
+  }, [from, original, walls.data?.layouts]);
   const patch = (at: number, change: Partial<DraftTile>) =>
     setTiles((held) => held.map((tile, index) => (index === at ? { ...tile, ...change } : tile)));
   const add = (tile: DraftTile) => {
@@ -30,22 +48,43 @@ export function WallEditor({ from }: { from?: string }) {
   };
   const submit = async () => {
     if (saving.current) return;
+    const typed = name.trim();
+    const chosen = typed || uniqueWallName('', walls.data?.layouts ?? []);
+    if (walls.data?.layouts.some((wall) => wall.name === chosen)) {
+      setFormError(
+        `A wall named “${chosen}” already exists. Choose another name; saving never replaces an existing wall.`,
+      );
+      feel.refused();
+      return;
+    }
     saving.current = true;
+    setFormError(null);
     try {
-      const saved = await save.send({ body: { name: name.trim() || undefined, tiles } });
-      if (!saved) return feel.refused();
+      const saved = await save.send({ body: { name: chosen, tiles } });
+      if (!saved) {
+        if (active.current) feel.refused();
+        return;
+      }
+      if (!active.current) return;
       feel.done();
       router.replace(to('wall', { id: saved.id }));
     } finally {
       saving.current = false;
     }
   };
-  if (from && !walls.loading && !original)
+  const ready = from === undefined || initialized.current === from;
+  if (!walls.data)
+    return <Page>{walls.error ? <Refusal inset>{walls.error}</Refusal> : <Busy />}</Page>;
+  if (from && !original)
     return (
       <Page>
-        <Refusal inset>
-          {walls.error ?? 'The wall to copy is no longer saved on the install.'}
-        </Refusal>
+        <Refusal inset>The wall to copy is no longer saved on the install.</Refusal>
+      </Page>
+    );
+  if (!ready)
+    return (
+      <Page>
+        <Busy label="Reading the wall to copy…" />
       </Page>
     );
   return (
@@ -54,7 +93,10 @@ export function WallEditor({ from }: { from?: string }) {
         <Field
           label="Wall name"
           value={name}
-          onChangeText={setName}
+          onChangeText={(text) => {
+            setName(text);
+            setFormError(null);
+          }}
           placeholder={original ? `${original.name} copy` : 'Live wall'}
           autoCapitalize="sentences"
         />
@@ -64,7 +106,7 @@ export function WallEditor({ from }: { from?: string }) {
           <ListRow title="This is a new save" icon="doc.on.doc" chevron={false} />
         </Group>
       ) : null}
-      <Refusal inset>{units.error ?? save.error}</Refusal>
+      <Refusal inset>{formError ?? units.error ?? save.error}</Refusal>
       <Group
         title="Arrangement"
         note="Move cameras into playback priority order and choose one or two columns for each tile."

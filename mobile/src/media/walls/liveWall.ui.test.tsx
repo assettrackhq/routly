@@ -32,6 +32,7 @@ const wall = {
     { id: 'missing', vehicleId: 'deleted-unit', channel: 1, span: 1 as const },
   ],
 };
+let layouts = [wall];
 const native = vi.hoisted(() => ({
   base: 'https://one.example.com',
   phase: 'in',
@@ -56,7 +57,7 @@ vi.mock('expo-video', () => ({
 vi.mock('@/api/hooks', () => ({
   useWatching: () => native.watching,
   usePoll: (path: string) => ({
-    data: path === '/v1/live/layouts' ? { layouts: [wall] } : { vehicles: [one, two] },
+    data: path === '/v1/live/layouts' ? { layouts } : { vehicles: [one, two] },
     loading: false,
     error: null,
     reload: vi.fn(),
@@ -160,6 +161,7 @@ beforeEach(() => {
   native.watching = true;
   native.headers = { Cookie: 'fs_session=secret' };
   native.opened = [];
+  layouts = [wall];
   native.live.clear();
   native.send.mockImplementation(async (base, _method, _path, options) => {
     native.live.delete(key(base, options));
@@ -209,6 +211,21 @@ describe('live wall stream ownership', () => {
     await advanceStop();
     expect(native.live.size).toBe(0);
     expect(stops()).toHaveLength(3);
+  });
+
+  it('does not restart healthy tiles or undo stop-all when poll ids change', async () => {
+    const screen = await mount();
+    layouts = [{ ...wall, tiles: wall.tiles.map((tile, at) => ({ ...tile, id: `poll-a-${at}` })) }];
+    await act(async () => screen.update(<LiveWall id="wall-1" />));
+    expect(opens()).toHaveLength(2);
+    expect(native.live.size).toBe(2);
+    await press(screen, 'Stop all');
+    await advanceStop();
+    expect(native.live.size).toBe(0);
+    layouts = [{ ...wall, tiles: wall.tiles.map((tile, at) => ({ ...tile, id: `poll-b-${at}` })) }];
+    await act(async () => screen.update(<LiveWall id="wall-1" />));
+    expect(opens()).toHaveLength(2);
+    expect(native.live.size).toBe(0);
   });
 
   it('keeps the other cameras playing when one camera is busy', async () => {

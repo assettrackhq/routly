@@ -26,6 +26,7 @@ const probe = vi.hoisted(() => ({
   posts: [] as unknown[],
   deletes: [] as unknown[],
   confirmations: [] as Array<(at: number | null) => void | Promise<void>>,
+  holdSave: null as Promise<unknown> | null,
   replace: vi.fn(),
   back: vi.fn(),
 }));
@@ -34,7 +35,7 @@ vi.mock('expo-router', () => ({ router: { replace: probe.replace, back: probe.ba
 vi.mock('@/lib/feel', () => ({ feel: { done: vi.fn(), refused: vi.fn(), select: vi.fn() } }));
 vi.mock('@/api/hooks', () => ({
   useLoad: () => ({
-    data: { layouts: probe.walls },
+    data: { layouts: [...probe.walls] },
     loading: false,
     error: null,
     reload: vi.fn(),
@@ -54,6 +55,7 @@ vi.mock('@/api/hooks', () => ({
         return { ok: true };
       }
       probe.posts.push({ path, ...options });
+      if (probe.holdSave) return await probe.holdSave;
       return { ...wall, id: 'wall-new' };
     },
   }),
@@ -112,6 +114,7 @@ beforeEach(() => {
   probe.posts = [];
   probe.deletes = [];
   probe.confirmations = [];
+  probe.holdSave = null;
 });
 afterEach(async () => {
   while (screens.length) {
@@ -172,7 +175,7 @@ describe('saved wall reads and writes', () => {
       {
         path: '/v1/live/layouts',
         body: {
-          name: undefined,
+          name: 'Layout',
           tiles: [{ vehicleId: 'unit-1', channel: 2, span: 2 }],
         },
       },
@@ -193,5 +196,57 @@ describe('saved wall reads and writes', () => {
       body: { name: 'Yard watch copy', tiles: [{ vehicleId: 'unit-1', channel: 1, span: 2 }] },
     });
     expect(JSON.stringify(probe.posts[0])).not.toContain('tile-1');
+  });
+
+  it('chooses an unused repeated-copy name', async () => {
+    probe.walls = [wall, { ...wall, id: 'copy-1', name: 'Yard watch copy' }];
+    const screen = await mount(<WallEditor from="wall-1" />);
+    expect(screen.root.findByType('input').props.value).toBe('Yard watch copy 2');
+    await press(screen, 'Save as a new wall');
+    expect(probe.posts[0]).toMatchObject({ body: { name: 'Yard watch copy 2' } });
+  });
+
+  it('rejects a name already owned rather than silently replacing that wall', async () => {
+    probe.walls = [wall];
+    const screen = await mount(<WallEditor />);
+    const row = screen.root
+      .findAll((one) => String(one.type) === 'row')
+      .find((one) => one.props.title === 'Van One, channel 1, Road');
+    await act(async () => row?.props.onPress());
+    await act(async () => screen.root.findByType('input').props.onChangeText('Yard watch'));
+    await press(screen, 'Save live wall');
+    expect(probe.posts).toEqual([]);
+    expect(JSON.stringify(screen.toJSON())).toContain('already exists');
+  });
+
+  it('keeps unsaved edits when a fresh response object arrives for the same source', async () => {
+    probe.walls = [wall];
+    const screen = await mount(<WallEditor from="wall-1" />);
+    await act(async () => screen.root.findByType('input').props.onChangeText('Unsaved name'));
+    await act(async () => screen.update(<WallEditor from="wall-1" />));
+    expect(screen.root.findByType('input').props.value).toBe('Unsaved name');
+  });
+
+  it('accepts a late save without navigating after the editor has closed', async () => {
+    const saved = Promise.withResolvers<unknown>();
+    probe.holdSave = saved.promise;
+    const screen = await mount(<WallEditor />);
+    const row = screen.root
+      .findAll((one) => String(one.type) === 'row')
+      .find((one) => one.props.title === 'Van One, channel 1, Road');
+    await act(async () => row?.props.onPress());
+    const save = screen.root
+      .findAllByType('button')
+      .find((one) => one.props.label === 'Save live wall');
+    await act(async () => {
+      save?.props.onPress();
+      await Promise.resolve();
+    });
+    expect(probe.posts).toHaveLength(1);
+    screens.splice(screens.indexOf(screen), 1);
+    await act(async () => screen.unmount());
+    saved.resolve({ ...wall, id: 'late-save' });
+    await act(async () => {});
+    expect(probe.replace).not.toHaveBeenCalled();
   });
 });
