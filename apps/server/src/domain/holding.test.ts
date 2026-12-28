@@ -1,10 +1,10 @@
 // A hold is the one thing that outranks retention, so the sweep is asked directly whether it
 // honours one, and the package's digest is recomputed here rather than taken on trust.
 import { createHash } from 'node:crypto';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 const mediaDir = mkdtempSync(join(tmpdir(), 'routly-media-'));
 const ports = await import('../ports/index.js');
@@ -127,4 +127,50 @@ it('answers an incident with its clips hashed and a digest over the manifest', a
   expect(files).toHaveLength(1);
   expect(files[0]?.name.startsWith('files/')).toBe(true);
   expect(await incidentFiles('no-such-event')).toEqual([]);
+});
+
+async function clipOnEvent(eventId: string, ident: string, vehicleId: string) {
+  await db.insert(vehicle).values({ id: vehicleId, ident, name: ident });
+  const at = new Date();
+  await db.insert(event).values({
+    id: eventId,
+    key: `gw-${eventId}`,
+    ident,
+    vehicleId,
+    type: 'harsh_brake',
+    severity: 2,
+    occurredAt: at,
+    receivedAt: at,
+    ingestedAt: at,
+    onBoard: true,
+  });
+  const row = await clip(new Date(Date.now() + DAY), 64);
+  await db.update(media).set({ eventId }).where(eq(media.id, row.id));
+  return row;
+}
+
+it('answers an incident whose clip is missing from disk as unhashed, not as a failure', async () => {
+  const row = await clipOnEvent('e-gone', 'dev-gone', 'v-gone');
+  unlinkSync(join(mediaDir, row.storageKey));
+
+  const pack = await incidentPackage('e-gone', WHO);
+  expect(pack?.manifest.files[0]).toMatchObject({
+    id: row.id,
+    sha256: null,
+    hashSkipped: 'file is not on this disk',
+  });
+  expect(await incidentFiles('e-gone')).toEqual([]);
+});
+
+it.each(['EIO', 'EACCES'])('reports a %s storage failure from incident export', async (code) => {
+  const suffix = code.toLowerCase();
+  await clipOnEvent(`e-${suffix}`, `dev-${suffix}`, `v-${suffix}`);
+  const fault = Object.assign(new Error(`${code}: simulated storage failure`), { code });
+  const size = vi.spyOn(ports.media(), 'size').mockRejectedValue(fault);
+  try {
+    await expect(incidentPackage(`e-${suffix}`, WHO)).rejects.toBe(fault);
+    await expect(incidentFiles(`e-${suffix}`)).rejects.toBe(fault);
+  } finally {
+    size.mockRestore();
+  }
 });

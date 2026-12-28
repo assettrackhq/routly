@@ -14,16 +14,28 @@ export function diskMedia(folder: string): Media {
     return abs !== root && abs.startsWith(root + sep) ? abs : null;
   };
 
+  /// Only ENOENT means the file is absent; every other failure is the store's error and must not
+  /// look like a missing file.
+  const orMissing = async <T>(work: Promise<T>): Promise<T | null> => {
+    try {
+      return await work;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+  };
+
   return {
     holds: (key) => inside(key) !== null,
     async size(key) {
       const abs = inside(key);
-      const info = abs ? await stat(abs).catch(() => null) : null;
+      if (!abs) return null;
+      const info = await orMissing(stat(abs));
       return info?.isFile() ? info.size : null;
     },
     async read(key) {
       const abs = inside(key);
-      return abs ? readFile(abs).catch(() => null) : null;
+      return abs ? orMissing(readFile(abs)) : null;
     },
     open(key, range) {
       const abs = inside(key);
