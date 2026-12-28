@@ -106,6 +106,22 @@ const ENTRIES: {
     action: 'tacho.read',
   },
   {
+    name: 'tachoExport',
+    title: 'Export tachograph evidence',
+    subtitle: 'Originals over a period as one zip, with what is missing',
+    icon: 'doc.zipper',
+    href: to('tachoExport'),
+    action: 'tacho.export',
+  },
+  {
+    name: 'tachoTracking',
+    title: 'Unit tracking',
+    subtitle: 'Start tracking a vehicle unit from a day, or stop',
+    icon: 'calendar.badge.clock',
+    href: to('tachoTracking'),
+    action: 'tacho.upload',
+  },
+  {
     name: 'dashboards',
     title: 'Dashboards',
     subtitle: 'Run shared screens with native parameters',

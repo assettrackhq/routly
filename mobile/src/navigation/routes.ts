@@ -238,6 +238,8 @@ export const ROUTES = {
     file: '(app)/(fleet)/unit/[id]/commands.tsx',
     parameters: ['id'],
   },
+  tachoExport: { pathname: '/more/export', file: '(app)/(more)/more/export.tsx', parameters: [] },
+  tachoTracking: { pathname: '/more/track', file: '(app)/(more)/more/track.tsx', parameters: [] },
 } as const;
 
 export const goTrack = (id: string, day: string) => to('track', { id, day });
@@ -249,7 +251,7 @@ export const goLive = (id: string, channel?: number) =>
   to('live', { id, channel: String(channel ?? 1) });
 
 type None = Record<never, never>;
-export interface RouteParams {
+export interface RouteParams extends Record<'tachoExport' | 'tachoTracking', None> {
   signIn: { base?: string };
   join: { token: string };
   fleet: None;

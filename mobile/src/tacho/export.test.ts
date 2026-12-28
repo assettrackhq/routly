@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/api/client';
+import { createHandoffFile, handoffFile, removeHandoffFile } from '@/media/handoff';
+import { exportTacho, MISSING_NOTE, tachoExportFailure } from './export';
+
+const fake = vi.hoisted(() => ({
+  download: vi.fn(),
+  write: vi.fn(),
+  handoffFile: vi.fn(),
+  removeHandoffFile: vi.fn(),
+  file: { uri: 'file:///cache/routly-shared/routly-1.zip' } as { uri: string; extension?: string },
+}));
+
+vi.mock('@/api/download', () => ({ download: fake.download }));
+vi.mock('@/media/handoff', () => ({
+  HandoffError: class HandoffError extends Error {},
+  createHandoffFile: vi.fn((extension: string) => {
+    fake.file = { ...fake.file, extension };
+    return { ...fake.file, write: fake.write };
+  }),
+  handoffFile: fake.handoffFile,
+  removeHandoffFile: fake.removeHandoffFile,
+}));
+
+const BASE = 'https://fleet.test';
+const QUERY = { from: '2026-12-01', to: '2026-12-28' };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  fake.download.mockImplementation(
+    async (
+      _base: string,
+      _path: string,
+      options: {
+        write: (bytes: Uint8Array) => void | Promise<void>;
+        progress?: (received: number, total: number | null) => void;
+      },
+    ) => {
+      await options.write(new Uint8Array([0x50, 0x4b, 0x03, 0x04]));
+      options.progress?.(4, 8);
+      await options.write(new Uint8Array([1, 2, 3, 4]));
+      options.progress?.(8, 8);
+      return { received: 8, total: 8 };
+    },
+  );
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('tachograph export download and handoff', () => {
+  it('requests the period and optional scope, concatenates the whole zip and hands it over unchanged', async () => {
+    const progress = vi.fn();
+    const result = await exportTacho(
+      BASE,
+      { ...QUERY, vehicleId: 'vehicle-1', driverId: 'driver-1' },
+      { progress },
+    );
+
+    expect(fake.download).toHaveBeenCalledOnce();
+    const [base, path, options] = fake.download.mock.calls[0] as unknown as [
+      string,
+      string,
+      { query: Record<string, string | undefined>; write: unknown; progress: unknown },
+    ];
+    expect(base).toBe(BASE);
+    expect(path).toBe('/v1/tacho/export');
+    expect(options.query).toEqual({
+      from: '2026-12-01',
+      to: '2026-12-28',
+      vehicleId: 'vehicle-1',
+      driverId: 'driver-1',
+    });
+    expect(progress.mock.calls).toEqual([
+      [4, 8],
+      [8, 8],
+    ]);
+
+    expect(result.filename).toBe('tachograph_2026-12-01_2026-12-28.zip');
+    expect(result.received).toBe(8);
+    expect(result.total).toBe(8);
+    expect([...result.bytes]).toEqual([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4]);
+
+    expect(fake.write).toHaveBeenCalledOnce();
+    const written = fake.write.mock.calls[0]?.[0] as Uint8Array;
+    expect([...written]).toEqual([0x50, 0x4b, 0x03, 0x04, 1, 2, 3, 4]);
+    expect(handoffFile).toHaveBeenCalledWith(
+      expect.objectContaining({ uri: 'file:///cache/routly-shared/routly-1.zip' }),
+      'application/zip',
+      'tachograph_2026-12-01_2026-12-28.zip',
+      undefined,
+    );
+    expect(fake.removeHandoffFile).not.toHaveBeenCalled();
+  });
+
+  it('leaves scope out when only the period is chosen', async () => {
+    await exportTacho(BASE, QUERY);
+    const options = fake.download.mock.calls[0]?.[2] as {
+      query: Record<string, string | undefined>;
+    };
+    expect(options.query).toEqual({
+      from: '2026-12-01',
+      to: '2026-12-28',
+      vehicleId: undefined,
+      driverId: undefined,
+    });
+  });
+
+  it('explains MISSING.txt lists uncovered days and originals the server no longer holds', () => {
+    expect(MISSING_NOTE).toContain('MISSING.txt');
+    expect(MISSING_NOTE).toContain('uncovered days');
+    expect(MISSING_NOTE).toContain('originals the server no longer holds');
+  });
+
+  it.each([
+    [400, 'To is on or after from'],
+    [403, 'Forbidden'],
+    [413, 'This export is over 4 GB: ask for a shorter period'],
+    [500, 'The install could not make the archive'],
+  ])('leaves no file and shows the server reason for a %i refusal', async (status, message) => {
+    fake.download.mockRejectedValue(new ApiError(status, message));
+    await expect(exportTacho(BASE, QUERY)).rejects.toMatchObject({ status, message });
+    expect(createHandoffFile).not.toHaveBeenCalled();
+    expect(handoffFile).not.toHaveBeenCalled();
+    expect(fake.removeHandoffFile).not.toHaveBeenCalled();
+    expect(tachoExportFailure(new ApiError(status, message))).toBe(
+      `${message} Nothing was saved or shared.`,
+    );
+  });
+
+  it('leaves no file and says the connection ended when the download is cut short', async () => {
+    const lost = new Error('The connection ended before the whole file arrived.');
+    fake.download.mockRejectedValue(lost);
+    await expect(exportTacho(BASE, QUERY)).rejects.toBe(lost);
+    expect(createHandoffFile).not.toHaveBeenCalled();
+    expect(handoffFile).not.toHaveBeenCalled();
+    expect(tachoExportFailure(lost)).toBe(
+      'The connection ended before the whole file arrived. Nothing was saved or shared.',
+    );
+  });
+
+  it('leaves no file and says why when the download is cancelled', async () => {
+    const owner = new AbortController();
+    owner.abort();
+    const cancelled = new ApiError(0, 'The request was cancelled.', true);
+    fake.download.mockRejectedValue(cancelled);
+    await expect(exportTacho(BASE, QUERY, { signal: owner.signal })).rejects.toBe(cancelled);
+    expect(createHandoffFile).not.toHaveBeenCalled();
+    expect(tachoExportFailure(cancelled)).toBe('Export cancelled. Nothing was saved or shared.');
+  });
+
+  it('removes the handoff file when cancellation lands before the sheet opens', async () => {
+    const owner = new AbortController();
+    fake.write.mockImplementation(async () => owner.abort());
+    await expect(exportTacho(BASE, QUERY, { signal: owner.signal })).rejects.toMatchObject({
+      status: 0,
+      cancelled: true,
+    });
+    expect(handoffFile).not.toHaveBeenCalled();
+    expect(removeHandoffFile).toHaveBeenCalledOnce();
+    expect(fake.removeHandoffFile).toHaveBeenCalledWith(
+      expect.objectContaining({ uri: 'file:///cache/routly-shared/routly-1.zip' }),
+    );
+  });
+
+  it('removes the handoff file and shows the handoff failure when the sheet refuses', async () => {
+    const { HandoffError } = await import('@/media/handoff');
+    const failed = new HandoffError('The system save or share sheet is unavailable.');
+    fake.handoffFile.mockRejectedValue(failed);
+    await expect(exportTacho(BASE, QUERY)).rejects.toBe(failed);
+    expect(removeHandoffFile).toHaveBeenCalledOnce();
+    expect(tachoExportFailure(failed)).toBe(
+      'The system save or share sheet is unavailable. Nothing was saved or shared.',
+    );
+  });
+});
