@@ -91,6 +91,14 @@ const ENTRIES: {
     action: 'tacho.read',
   },
   {
+    name: 'tachoSync',
+    title: 'TachoSync',
+    subtitle: 'Import status; linking stays in the console',
+    icon: 'arrow.down.circle',
+    href: to('tachoSync'),
+    action: 'tacho.read',
+  },
+  {
     name: 'dashboards',
     title: 'Dashboards',
     subtitle: 'Run shared screens with native parameters',

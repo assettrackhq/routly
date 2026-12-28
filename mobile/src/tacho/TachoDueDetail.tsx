@@ -87,6 +87,19 @@ export function Resolved({ due, error }: { due: TachoDue; error: string | null }
           />
         ) : null}
       </Group>
+      {due.subject === 'driver' ? (
+        <Group
+          title="Compliance"
+          note="Indicative, read from the driver's card files; nothing is calculated on the phone."
+        >
+          <ListRow
+            title="Tachograph compliance"
+            subtitle="Infringements, daily totals and gaps over a period"
+            icon="doc.text"
+            onPress={go(to('tachoCompliance', { id: due.id }))}
+          />
+        </Group>
+      ) : null}
       <Group
         title="Lock gaps"
         note="Company locks on the unit by a card this fleet has not downloaded with."

@@ -247,6 +247,8 @@ describe('reports catalogue', () => {
       'Unit groups',
       'Drivers',
       'Tachograph',
+      'Tachograph files',
+      'TachoSync',
       'Dashboards',
       'Reports',
       'Account',

@@ -4,25 +4,46 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACCESS_ERROR } from '@/api/access';
 import { createFixtureTransport, FIXTURE_ORIGIN } from '@/api/navigation.fixture';
-import type { TachoDue, TachoFile } from '@/api/schema';
+import type { TachoDue, TachoFile, TachoSyncState } from '@/api/schema';
+import { TACHO_COMPLIANCE } from '@/api/tachoCompliance.fixture';
 import { TACHO_FILES, tachoFileDetailOf } from '@/api/tachoFiles.fixture';
+import {
+  TACHO_SYNC_FAILING,
+  TACHO_SYNC_LINKED,
+  TACHO_SYNC_UNLINKED,
+} from '@/api/tachoSync.fixture';
 import { LIMITS } from '@/config/limits';
-import { TACHO_COMPLETENESS, TACHO_SIGNATURE } from '@/domain/meta';
+import { TACHO_COMPLETENESS, TACHO_SEVERITY, TACHO_SIGNATURE } from '@/domain/meta';
 import { bytes, dateTime } from '@/lib/format';
 import { ThemeProvider } from '@/theme';
 import FleetTacho from '../../app/(app)/(fleet)/tacho';
 import More from '../../app/(app)/(more)/more/index';
 import TachoListScreen from '../../app/(app)/(more)/more/tacho';
+import TachoComplianceScreen from '../../app/(app)/(more)/more/tacho-compliance/[id]';
 import TachoDueScreen from '../../app/(app)/(more)/more/tacho-due/[subject]/[id]';
 import TachoFileScreen from '../../app/(app)/(more)/more/tacho-file/[id]';
 import TachoFilesScreen from '../../app/(app)/(more)/more/tacho-files';
+import TachoSyncScreen from '../../app/(app)/(more)/more/tacho-sync';
 import {
   COMPLETENESS_NOTE,
+  COMPLIANCE_PERIODS,
   calendarDay,
+  complianceBasisText,
+  complianceGapsText,
+  complianceWindow,
+  DEFAULT_COMPLIANCE_PERIOD,
+  dayTotalsText,
   fileTitle,
+  gapNote,
+  gapText,
+  INDICATIVE_NOTE,
   identityText,
+  importedText,
+  linkedText,
+  measuredText,
   ownerText,
   periodText,
+  RULE_LABEL,
   SIGNATURE_NOTE,
 } from './labels';
 import { Resolved } from './TachoDueDetail';
@@ -41,11 +62,20 @@ type ChipProps = {
   chosen: string | null;
   onChoose: (value: string | null) => void;
 };
+type SegmentProps = {
+  label?: string;
+  choices: Array<{ value: string; label: string }>;
+  chosen: string;
+  onChoose: (value: string) => void;
+};
+type ButtonProps = { label: string; onPress?: () => void };
 
 const probe = vi.hoisted(() => ({
   rows: [] as RowProps[],
   groups: [] as Array<{ title?: string; note?: string }>,
   chips: [] as ChipProps[],
+  segments: [] as SegmentProps[],
+  buttons: [] as ButtonProps[],
   flat: null as { onEndReached?: () => void; key?: string; data?: unknown[] } | null,
   flatMounts: 0,
   allowed: [] as string[],
@@ -224,11 +254,16 @@ vi.mock('@/ui', () => {
         </div>
       );
     },
-    Button: (props: { label: string; onPress?: () => void }) => (
-      <button type="button">{props.label}</button>
-    ),
+    Button: (props: ButtonProps) => {
+      probe.buttons.push(props);
+      return <button type="button">{props.label}</button>;
+    },
     Chips: (props: ChipProps) => {
       probe.chips.push(props);
+      return <div>{props.choices.map((choice) => choice.label).join(' ')}</div>;
+    },
+    Segments: (props: SegmentProps) => {
+      probe.segments.push(props);
       return <div>{props.choices.map((choice) => choice.label).join(' ')}</div>;
     },
     ask: (title: string, picks: unknown, then: unknown) => probe.ask(title, picks, then),
@@ -354,6 +389,8 @@ const resolved = (mode: typeof probe.accessMode, allowed = ['tacho.read', 'drive
 
 beforeEach(() => {
   probe.rows.length = probe.groups.length = probe.chips.length = 0;
+  probe.segments.length = 0;
+  probe.buttons.length = 0;
   probe.flat = null;
   probe.flatMounts = 0;
   probe.allowed = ['tacho.read'];
@@ -524,6 +561,21 @@ describe('Tachograph due detail', () => {
       'Expired',
     ])
       expect(markup).toContain(text);
+  });
+
+  it('opens driver compliance from a driver due item and not from a unit', () => {
+    probe.subject = 'driver';
+    probe.id = 'd1';
+    let markup = show(<TachoDueScreen />);
+    expect(markup).toContain('Tachograph compliance');
+    rowOf('Tachograph compliance')?.onPress?.();
+    expectPush('/more/tacho-compliance/[id]', { id: 'd1' });
+    probe.rows.length = 0;
+    probe.push.mockClear();
+    probe.subject = 'vehicle';
+    probe.id = 'v1';
+    markup = show(<TachoDueScreen />);
+    expect(markup).not.toContain('Tachograph compliance');
   });
 
   it('lists every lock gap of a vehicle unit', () => {
@@ -1101,5 +1153,233 @@ describe('Tachograph files list and detail', () => {
     expect(markup).toContain('The install could not be reached. Try again.');
     expect(markup).toContain('Back');
     expect(markup).not.toContain('Completeness');
+  });
+});
+
+describe('Tachograph compliance', () => {
+  const compliancePoll = () =>
+    probe.poll.mockImplementation(
+      (
+        path: string,
+        options?: {
+          params?: Record<string, string>;
+          query?: Record<string, string>;
+        },
+      ) => {
+        if (path !== '/v1/tacho/drivers/{id}/compliance') return reading();
+        if (options?.params?.id !== TACHO_COMPLIANCE.driverId) {
+          return reading(null, { error: 'Not found' });
+        }
+        return reading({
+          ...TACHO_COMPLIANCE,
+          from: options.query?.from ?? TACHO_COMPLIANCE.from,
+          to: options.query?.to ?? TACHO_COMPLIANCE.to,
+        });
+      },
+    );
+  const complianceQuery = (from: string, to: string) => ({
+    params: { id: TACHO_COMPLIANCE.driverId },
+    query: { from, to },
+    resetOnKeyChange: true,
+  });
+
+  it('hides TachoSync without tacho.read and explains direct compliance and sync links', () => {
+    probe.allowed = ['drivers.read'];
+    let markup = show(<More />);
+    expect(markup).not.toContain('TachoSync');
+    markup = show(<TachoComplianceScreen />);
+    expect(markup).toContain('This screen needs tacho.read');
+    expect(markup).toContain('does not allow');
+    markup = show(<TachoSyncScreen />);
+    expect(markup).toContain('This screen needs tacho.read');
+    expect(probe.poll).not.toHaveBeenCalled();
+    expect(probe.load).not.toHaveBeenCalled();
+    probe.allowed = ['tacho.read'];
+    markup = show(<More />);
+    expect(markup).toContain('TachoSync');
+    rowOf('TachoSync')?.onPress?.();
+    expect(probe.push).toHaveBeenCalledWith({ pathname: '/more/tacho-sync' });
+  });
+
+  it('shows the fixture reading with server figures, gaps never a rest, and asks each period', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-28T12:00:00.000Z'));
+    probe.allowed = ['tacho.read'];
+    probe.organizationTimezone = 'UTC';
+    probe.id = TACHO_COMPLIANCE.driverId;
+    expect(complianceWindow(DEFAULT_COMPLIANCE_PERIOD, 'UTC', '2026-12-28')).toEqual({
+      from: '2026-12-01',
+      to: '2026-12-28',
+    });
+    compliancePoll();
+    await mounted(<TachoComplianceScreen />, async ({ json }) => {
+      expect(probe.poll).toHaveBeenLastCalledWith(
+        '/v1/tacho/drivers/{id}/compliance',
+        complianceQuery('2026-12-01', '2026-12-28'),
+      );
+      expect(probe.segments).toHaveLength(1);
+      expect(probe.segments[0]?.label).toBe('Period');
+      expect(probe.segments[0]?.chosen).toBe(DEFAULT_COMPLIANCE_PERIOD);
+      expect(probe.segments[0]?.choices).toEqual(COMPLIANCE_PERIODS);
+      const zone = TACHO_COMPLIANCE.timeZone;
+      expect(rowOf('Period')?.value).toBe(
+        `${calendarDay(TACHO_COMPLIANCE.from, zone)} – ${calendarDay(TACHO_COMPLIANCE.to, zone)}`,
+      );
+      expect(rowOf('Card files read')?.value).toBe(String(TACHO_COMPLIANCE.files));
+      expect(rowOf('Days counted in')?.value).toBe(zone);
+      expect(rowOf('Basis')?.subtitle).toBe(complianceBasisText(TACHO_COMPLIANCE.files, zone));
+      expect(noteOf('Reading')).toBe(INDICATIVE_NOTE);
+      expect(noteOf('Days without a file')).toBe(complianceGapsText(TACHO_COMPLIANCE.gaps, zone));
+      const text = json();
+      for (const infringement of TACHO_COMPLIANCE.infringements) {
+        const row = rowOf(RULE_LABEL[infringement.rule]);
+        expect(row?.subtitle).toBe(`${measuredText(infringement)} · ${infringement.message}`);
+        expect((row?.trailing as { props?: { label?: string } } | undefined)?.props?.label).toBe(
+          TACHO_SEVERITY[infringement.severity].label,
+        );
+      }
+      expect(text).toContain('4 h 45 min of 4 h 30 min');
+      expect(text).toContain('12 h 15 min of 9 h');
+      expect(text).toContain('9 h of 11 h');
+      for (const day of TACHO_COMPLIANCE.days) {
+        expect(rowOf(calendarDay(day.date, zone))?.subtitle).toBe(dayTotalsText(day));
+      }
+      expect(rowOf(calendarDay('2026-12-10', zone))?.subtitle).toBe(
+        'Driving 7 h 45 min · Work 30 min · Availability 15 min · Rest 9 h · Unknown 6 h 30 min',
+      );
+      for (const gap of TACHO_COMPLIANCE.gaps) {
+        expect(rowOf(gapText(gap, zone))?.subtitle).toBe(gapNote(gap));
+      }
+      expect(rowOf(gapText(TACHO_COMPLIANCE.gaps[0]!, zone))?.subtitle).toBe(
+        'No card file covers this day; it is not counted as rest.',
+      );
+      expect(rowOf(gapText(TACHO_COMPLIANCE.gaps[1]!, zone))?.subtitle).toBe(
+        'No card file covers these days; they are not counted as rest.',
+      );
+      for (const gap of TACHO_COMPLIANCE.gaps) {
+        expect(
+          probe.rows.some(
+            (row) =>
+              row.title === calendarDay(gap.from, zone) && row.subtitle?.startsWith('Driving '),
+          ),
+        ).toBe(false);
+      }
+      await act(async () => probe.segments[0]?.onChoose('7'));
+      expect(probe.poll).toHaveBeenLastCalledWith(
+        '/v1/tacho/drivers/{id}/compliance',
+        complianceQuery('2026-12-22', '2026-12-28'),
+      );
+      expect(rowOf('Period')?.value).toBe(
+        `${calendarDay('2026-12-22', zone)} – ${calendarDay('2026-12-28', zone)}`,
+      );
+    });
+  });
+
+  it('answers the compliance read from the fixture for its window and refuses unknown drivers', async () => {
+    const fixture = createFixtureTransport();
+    const url = new URL(
+      `/v1/tacho/drivers/${TACHO_COMPLIANCE.driverId}/compliance`,
+      FIXTURE_ORIGIN,
+    );
+    url.searchParams.set('from', TACHO_COMPLIANCE.from);
+    url.searchParams.set('to', TACHO_COMPLIANCE.to);
+    const reply = await fixture.fetch(url);
+    expect(reply.status).toBe(200);
+    expect(await reply.json()).toEqual(TACHO_COMPLIANCE);
+    const missing = await fixture.fetch(
+      new URL(
+        '/v1/tacho/drivers/fixture-missing/compliance?from=2026-12-01&to=2026-12-28',
+        FIXTURE_ORIGIN,
+      ),
+    );
+    expect(missing.status).toBe(404);
+    const invalid = await fixture.fetch(
+      new URL(
+        `/v1/tacho/drivers/${TACHO_COMPLIANCE.driverId}/compliance?from=2026-12-28&to=2026-12-01`,
+        FIXTURE_ORIGIN,
+      ),
+    );
+    expect(invalid.status).toBe(400);
+  });
+});
+
+describe('TachoSync status', () => {
+  const syncReading = (state: TachoSyncState) =>
+    probe.load.mockImplementation(() => reading(state));
+
+  it('reads every field of the linked status and offers no link, unlink or import control', async () => {
+    probe.allowed = ['tacho.read'];
+    const reload = vi.fn();
+    probe.load.mockImplementation(() => ({ ...reading(TACHO_SYNC_LINKED), reload }));
+    const company = TACHO_SYNC_LINKED.company!;
+    await mounted(<TachoSyncScreen />, async ({ json }) => {
+      expect(probe.load).toHaveBeenCalledWith('/v1/tacho/sync');
+      expect(probe.poll).not.toHaveBeenCalled();
+      expect(rowOf(linkedText(company.name))?.subtitle).toBe('Company the hourly import reads');
+      expect(rowOf('Last run')?.value).toBe(
+        dateTime(TACHO_SYNC_LINKED.lastRunAt!, 'Pacific/Honolulu'),
+      );
+      expect(rowOf('Last error')?.value).toBe('None');
+      expect(rowOf('Imported')?.value).toBe(importedText(TACHO_SYNC_LINKED.imported));
+      expect(rowOf('Imported through')?.value).toBe(
+        dateTime(TACHO_SYNC_LINKED.checkpoint!, 'Pacific/Honolulu'),
+      );
+      const text = json();
+      for (const control of ['Link company', 'Unlink', 'Run import', 'Enter key', 'Save']) {
+        expect(text).not.toContain(control);
+      }
+      expect(text).toContain('Check again');
+      expect(probe.buttons.map((button) => button.label)).toEqual(['Check again']);
+      await act(async () => probe.buttons[0]?.onPress?.());
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(probe.load).toHaveBeenCalledTimes(1);
+      expect(probe.poll).not.toHaveBeenCalled();
+    });
+  });
+
+  it('shows the last import error and a not-linked install without any control to change it', () => {
+    probe.allowed = ['tacho.read'];
+    syncReading(TACHO_SYNC_FAILING);
+    let markup = show(<TachoSyncScreen />);
+    expect(rowOf('Last error')?.subtitle).toBe(TACHO_SYNC_FAILING.lastError);
+    expect(rowOf('Last error')?.value).toBeUndefined();
+    expect(markup).toContain('vu files: timed out');
+    probe.rows.length = 0;
+    probe.groups.length = 0;
+    syncReading(TACHO_SYNC_UNLINKED);
+    markup = show(<TachoSyncScreen />);
+    expect(markup).toContain('Not linked');
+    expect(rowOf('Not linked')?.subtitle).toContain('console');
+    expect(markup).toContain('Set FS_SECRET_KEY on this install to store a TachoSync key.');
+    expect(rowOf('Last run')?.value).toBe('Not run yet');
+    expect(rowOf('Last error')?.value).toBe('None');
+    expect(rowOf('Imported')?.value).toBe(importedText(0));
+    expect(rowOf('Imported through')?.value).toBe('Nothing imported yet');
+    for (const control of ['Link company', 'Unlink', 'Run import', 'Enter key', 'Save']) {
+      expect(markup).not.toContain(control);
+    }
+  });
+
+  it('answers the sync read from the fixture journal and refuses every sync write', async () => {
+    const fixture = createFixtureTransport();
+    const headers = { Cookie: 'fs_session=fixture-session' };
+    const reply = await fixture.fetch(`${FIXTURE_ORIGIN}/v1/tacho/sync`, { headers });
+    expect(reply.status).toBe(200);
+    expect(await reply.json()).toEqual(TACHO_SYNC_LINKED);
+    for (const [method, path] of [
+      ['POST', '/v1/tacho/sync/run'],
+      ['POST', '/v1/tacho/sync/companies'],
+      ['PUT', '/v1/tacho/sync'],
+      ['DELETE', '/v1/tacho/sync'],
+    ] as const) {
+      const refused = await fixture.fetch(`${FIXTURE_ORIGIN}${path}`, { method, headers });
+      expect(refused.status, `${method} ${path}`).toBe(405);
+    }
+    const [first, ...writes] = fixture.requests;
+    expect(first).toEqual({ method: 'GET', path: '/v1/tacho/sync', query: [], status: 200 });
+    expect(writes).toHaveLength(4);
+    expect(writes.every((request) => request.status === 405 && request.method !== 'GET')).toBe(
+      true,
+    );
   });
 });

@@ -1,8 +1,17 @@
 // Calendar days on tachograph due dates are the wire's `YYYY-MM-DD` values, never instants: noon
 // UTC keeps the printed day independent of the phone's timezone.
-import type { TachoDue, TachoFile, TachoLockGap } from '@/api/schema';
+import type {
+  TachoDayTotals,
+  TachoDue,
+  TachoFile,
+  TachoGap,
+  TachoInfringement,
+  TachoLockGap,
+} from '@/api/schema';
+import { LIMITS } from '@/config/limits';
 import { TACHO_DUE, TACHO_KIND } from '@/domain/meta';
 import { dateTime, dayLabel } from '@/lib/format';
+import { dayStamp } from '@/lib/readerTime';
 import type { Choice } from '@/ui';
 
 export type TachoSubject = TachoDue['subject'];
@@ -92,3 +101,88 @@ export function periodText(file: TachoFile, zone = 'UTC'): string {
     ? calendarDay(file.firstDay, zone)
     : `${calendarDay(file.firstDay, zone)} – ${calendarDay(file.lastDay, zone)}`;
 }
+
+/**
+ * Periods the compliance screen asks over, in days. The middle one is the limit: the stretch one
+ * driver card download is due to cover, which is why it opens there.
+ */
+export const COMPLIANCE_PERIODS: Choice<string>[] = ['7', String(LIMITS.tachoComplianceDays), '90']
+  .filter((value, at, all) => all.indexOf(value) === at)
+  .map((value) => ({ value, label: `${value} days` }));
+
+export const DEFAULT_COMPLIANCE_PERIOD = String(LIMITS.tachoComplianceDays);
+
+const shiftDay = (day: string, days: number): string =>
+  new Date(Date.parse(`${day}T00:00:00.000Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * The inclusive `from`/`to` days asked for a chosen period, ending today in the install's zone.
+ * The phone chooses the window and nothing else: every figure shown comes from the answer.
+ */
+export function complianceWindow(
+  days: string,
+  zone: string,
+  today = dayStamp(0, zone),
+): { from: string; to: string } {
+  const back = Math.max(0, Number(days) - 1);
+  return { from: shiftDay(today, -back), to: today };
+}
+
+/** What the reading does not weigh, said on the screen the way the console says it. */
+export const INDICATIVE_NOTE =
+  "Indicative, read from the driver's card files against the EU driving and rest rules. Not weighed: compensation of reduced weekly rests, ferry and train interruptions, national derogations.";
+
+export const complianceBasisText = (files: number, zone: string): string =>
+  `Read from ${files} card ${files === 1 ? 'file' : 'files'}, days counted in ${zone}.`;
+
+export const complianceGapsText = (gaps: TachoGap[], zone: string): string =>
+  `No card file covers ${gaps.map((gap) => gapText(gap, zone)).join(', ')}: those days are not counted as rest.`;
+
+export const gapNote = (gap: TachoGap): string =>
+  gap.from === gap.to
+    ? 'No card file covers this day; it is not counted as rest.'
+    : 'No card file covers these days; they are not counted as rest.';
+
+export const importedText = (count: number): string =>
+  count === 1 ? '1 file imported' : `${count} files imported`;
+
+export const linkedText = (company: string): string => `Linked to ${company}`;
+
+export const RULE_LABEL: Record<TachoInfringement['rule'], string> = {
+  continuous_driving: 'Continuous driving',
+  daily_driving: 'Daily driving',
+  weekly_driving: 'Weekly driving',
+  two_week_driving: 'Two-week driving',
+  daily_rest: 'Daily rest',
+  daily_rest_reduced_limit: 'Reduced daily rest',
+  weekly_rest: 'Weekly rest',
+  weekly_rest_reduced_consecutive: 'Reduced weekly rests',
+};
+
+/** A span of minutes the way a tachograph sheet writes it, without seconds or rounding away. */
+export function minutesText(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+/** Measured against the limit, both as the server counted them. */
+export const measuredText = (infringement: TachoInfringement): string =>
+  `${minutesText(infringement.measuredMinutes)} of ${minutesText(infringement.limitMinutes)}`;
+
+/** One day's totals as written under its date, in the install's zone. */
+export const dayTotalsText = (day: TachoDayTotals): string =>
+  [
+    `Driving ${minutesText(day.driving)}`,
+    `Work ${minutesText(day.work)}`,
+    `Availability ${minutesText(day.availability)}`,
+    `Rest ${minutesText(day.rest)}`,
+    `Unknown ${minutesText(day.unknown)}`,
+  ].join(' · ');
+
+/** A covered gap as its days: one day alone, or the run's first and last. */
+export const gapText = (gap: TachoGap, zone: string): string =>
+  gap.from === gap.to
+    ? calendarDay(gap.from, zone)
+    : `${calendarDay(gap.from, zone)} – ${calendarDay(gap.to, zone)}`;

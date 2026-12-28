@@ -421,6 +421,19 @@ describe('driver detail reads and writes', () => {
     expect(markup).not.toContain('Erase personal details');
   });
 
+  it('opens tachograph compliance from the driver only with tacho.read', () => {
+    let markup = show(<DriverScreen />);
+    expect(markup).not.toContain('Tachograph compliance');
+    probe.allowed = ['drivers.read', 'tacho.read'];
+    markup = show(<DriverScreen />);
+    expect(markup).toContain('Tachograph compliance');
+    probe.rows.find((entry) => entry.title === 'Tachograph compliance')?.onPress?.();
+    expect(probe.push).toHaveBeenCalledWith({
+      pathname: '/more/tacho-compliance/[id]',
+      params: { id: 'd1' },
+    });
+  });
+
   it('keeps saved identity and unsaved forms mounted through a poll failure and recovery', async () => {
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
     probe.allowed = ['drivers.read', 'drivers.write'];

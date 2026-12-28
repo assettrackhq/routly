@@ -11,6 +11,7 @@ import type {
   SdRequest,
   TachoDue,
   TachoFile,
+  TachoInfringement,
   Unit,
 } from '@/api/schema';
 import type { Tone } from '@/theme/tokens';
@@ -186,4 +187,11 @@ export const TACHO_SIGNATURE: Record<TachoFile['signature'], Meta> = {
 export const TACHO_SOURCE: Record<TachoFile['source'], Meta> = {
   upload: { label: 'Uploaded', tone: 'neutral', icon: 'square.and.arrow.up' },
   tachosync: { label: 'TachoSync', tone: 'info', icon: 'arrow.down.circle' },
+};
+
+/** The Annex I to 2016/403 bands; the two serious bands both need a person, the minor one warns. */
+export const TACHO_SEVERITY: Record<TachoInfringement['severity'], Meta> = {
+  minor: { label: 'Minor', tone: 'warning', icon: 'exclamationmark.circle' },
+  serious: { label: 'Serious', tone: 'danger', icon: 'exclamationmark.triangle.fill' },
+  very_serious: { label: 'Very serious', tone: 'danger', icon: 'exclamationmark.octagon.fill' },
 };
