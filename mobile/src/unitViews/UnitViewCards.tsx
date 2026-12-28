@@ -83,7 +83,10 @@ function NativeCard({ card, unit }: { card: UnitCard; unit: Unit }) {
     );
   }
   if (card.config.data === 'video' && card.config.show === 'live') {
-    const first = usableChannels(unit)[0];
+    const selected = card.config.only?.camera;
+    const first = usableChannels(unit).filter(
+      (channel) => !selected?.length || selected.includes(String(channel.n)),
+    )[0];
     if (!unit.connected || !first)
       return (
         <Empty icon="video.slash">

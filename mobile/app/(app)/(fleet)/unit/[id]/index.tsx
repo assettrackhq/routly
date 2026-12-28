@@ -67,9 +67,8 @@ export default function UnitScreen() {
   const chosen = typeof requestedId === 'string' ? requestedId : STANDARD_VIEW;
   const saved = (native ? undefined : applicable)?.find((view: UnitView) => view.id === chosen);
   const standard =
-    chosen === STANDARD_VIEW &&
-    !saved &&
-    (native || Boolean(views.error || (views.data && !views.loading)));
+    native ||
+    (chosen === STANDARD_VIEW && !saved && Boolean(views.error || (views.data && !views.loading)));
   const awaitingMembership = !standard && groups.loading && needsGroups(views.data?.views, chosen);
   const deleted = native ? undefined : views.data?.deleted.find((view) => view.id === chosen);
   const select = (next: string | null) => {
@@ -95,12 +94,12 @@ export default function UnitScreen() {
   // live connection or reach probe that would pass it off as current.
   const current = pending || loaded?.id !== id ? null : loaded;
   const connected = !error && current?.connected === true;
-  const reach = useNativeReach(id, standard, connected);
+  const reach = useNativeReach(id, standard && !deleted, connected);
 
   if (deleted) {
     return (
       <Page>
-        <RecordMissing fallback={{ pathname: '/unit/[id]', params: { id } }}>
+        <RecordMissing fallback={{ pathname: '/unit/[id]', params: { id, native: '1' } }}>
           <Txt face="title2">{deleted.name}</Txt>
           <Txt>
             This view was deleted {dateTime(deleted.deletedAt, zone)}. The console can restore it.

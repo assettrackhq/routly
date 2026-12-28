@@ -43,11 +43,11 @@ vi.mock('expo-router', () => ({
   useLocalSearchParams: () => probe.params,
   useRouter: () => ({
     push: (value: unknown) => probe.pushed.push(value),
-    replace: vi.fn(),
+    replace: (value: unknown) => probe.pushed.push(value),
     back: vi.fn(),
   }),
   useCanGoBack: () => false,
-  router: { back: vi.fn(), replace: vi.fn() },
+  router: { back: vi.fn(), replace: (value: unknown) => probe.pushed.push(value) },
 }));
 vi.mock('react-native', () => ({
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
@@ -57,7 +57,10 @@ vi.mock('@/ui', () => {
   const Box = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
     Busy: ({ label }: { label: string }) => <span>{label}</span>,
-    Button: ({ label }: { label: string }) => <button type="button">{label}</button>,
+    Button: ({ label, onPress }: { label: string; onPress?: () => void }) => {
+      if (onPress) probe.rowPress[`button:${label}`] = onPress;
+      return <button type="button">{label}</button>;
+    },
     Card: Box,
     Empty: Box,
     Group: ({ title, children }: { title?: string; children?: ReactNode }) => (
@@ -149,8 +152,8 @@ vi.mock('@/api/client', () => ({
 }));
 vi.mock('@/flows/go', () => ({ go: (href: unknown) => () => probe.pushed.push(href) }));
 vi.mock('@/media', () => ({
-  LiveView: ({ stream }: { stream: { vehicleId: string } }) =>
-    createElement('span', {}, `live:${stream.vehicleId}`),
+  LiveView: ({ stream }: { stream: { vehicleId: string; channel: number } }) =>
+    createElement('span', {}, `live:${stream.vehicleId}:${stream.channel}`),
 }));
 vi.mock('@/map', () => ({
   FleetMap: ({ units }: { units: Unit[] }) =>
@@ -228,14 +231,41 @@ describe('UnitViewCards', () => {
       />,
     );
     expect(html.indexOf('Seven-day trips')).toBeLessThan(html.indexOf('map:u1'));
-    expect(html.indexOf('map:u1')).toBeLessThan(html.indexOf('live:u1'));
-    expect(html.indexOf('live:u1')).toBeLessThan(html.indexOf('North gate'));
+    expect(html.indexOf('map:u1')).toBeLessThan(html.indexOf('live:u1:1'));
+    expect(html.indexOf('live:u1:1')).toBeLessThan(html.indexOf('North gate'));
     expect(html).toContain('result:table:[{&quot;distance&quot;:42}]');
     expect(html).toContain('map:u1');
     expect(html).toContain('live:u1');
     expect(html).toContain('Unit information');
     expect(html).toContain('Control-room stream');
     expect(html).toContain('available in the console');
+  });
+
+  it('selects the saved usable live camera and never falls back to an excluded one', () => {
+    const units = {
+      ...probe.unit!,
+      channels: [
+        { n: 1, name: 'One', on: true },
+        { n: 2, name: 'Two', on: true },
+      ],
+      cameraLostChannels: [],
+    };
+    const body = (camera: string[]) =>
+      renderToStaticMarkup(
+        <UnitViewCards
+          view={{
+            id: 'fleet',
+            name: 'Fleet',
+            version: 1,
+            cards: [{ ...videoCard(), config: { ...videoCard().config, only: { camera } } }],
+          }}
+          unit={units}
+        />,
+      );
+    expect(body(['2'])).toContain('live:u1:2');
+    expect(body(['3'])).toContain('This camera is offline');
+    expect(body(['3'])).not.toContain('live:u1:1');
+    expect(body([])).toContain('live:u1:1');
   });
 
   it('collapses a titled card and gates its read until expanded', async () => {
@@ -506,6 +536,30 @@ describe('UnitScreen saved views', () => {
     const html = renderToStaticMarkup(<UnitScreen />);
     expect(html).toContain('was deleted');
     expect(html).not.toContain('>Driving<');
+  });
+
+  it('overrides a requested saved view with native information, and keeps deleted Standard local', async () => {
+    probe.params = { id: 'u1', 'view-id': 'gone', native: '1' };
+    expect(renderToStaticMarkup(<UnitScreen />)).toContain('>Driving<');
+    probe.answer = {
+      views: [],
+      deleted: [
+        {
+          id: 'standard',
+          name: 'Deleted Standard',
+          version: 2,
+          cards: [],
+          deletedAt: '2026-07-27T00:00:00Z',
+          purgeAfter: '2026-08-26T00:00:00Z',
+        },
+      ],
+    };
+    probe.params = { id: 'u1' };
+    expect(renderToStaticMarkup(<UnitScreen />)).toContain('This view was deleted');
+    await act(async () => probe.rowPress['button:Back']?.());
+    expect(probe.pushed).toEqual([{ pathname: '/unit/[id]', params: { id: 'u1', native: '1' } }]);
+    await act(async () => probe.reach.mock.results[0]?.value);
+    expect(probe.reach).not.toHaveBeenCalled();
   });
 
   it('does not open a deleted view, and says when it was deleted', () => {

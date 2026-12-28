@@ -14,6 +14,7 @@ const probe = vi.hoisted(() => ({
     resolve: (answer: unknown) => void;
     reject: (error: Error) => void;
   }[],
+  lost: vi.fn(),
 }));
 vi.mock('@/api/client', () => ({
   ApiError: class ApiError extends Error {
@@ -33,8 +34,11 @@ vi.mock('@/api/client', () => ({
       probe.requests.push({ method, path, ...options, resolve, reject }),
     );
   },
+  lost: vi.fn(),
 }));
-vi.mock('@/api/session', () => ({ useSession: () => ({ base: 'https://fleet.test' }) }));
+vi.mock('@/api/session', () => ({
+  useSession: () => ({ base: 'https://fleet.test', lost: probe.lost }),
+}));
 vi.mock('@/api/access', () => ({
   accessDecision: (_access: unknown, action: string) =>
     probe.access === 'ready'
@@ -79,12 +83,26 @@ async function mounted(card: UnitCard) {
         await Promise.resolve();
       });
     },
+    update: async (next: UnitCard) => {
+      await act(async () => {
+        renderer.update(
+          <Probe card={next}>
+            {(answer) => {
+              question = answer;
+              return null;
+            }}
+          </Probe>,
+        );
+        await Promise.resolve();
+      });
+    },
   };
 }
 
 beforeEach(() => {
   probe.requests = [];
   probe.access = 'ready';
+  probe.lost.mockClear();
 });
 
 describe('unit-view draft runner', () => {
@@ -165,6 +183,49 @@ describe('unit-view draft runner', () => {
       answer: null,
       error: 'The report service is unavailable.',
       loading: false,
+    });
+  });
+
+  it('ends a later expired session but preserves cancellation and other local card failures', async () => {
+    const { ApiError } = await import('@/api/client');
+    const screen = await mounted(reportCard());
+    await act(async () => {
+      probe.requests[0]?.reject(new ApiError(401, 'Session expired'));
+      await Promise.resolve();
+    });
+    expect(probe.lost).toHaveBeenCalledOnce();
+    expect(screen.question().error).toBe('Session expired');
+    await act(async () => screen.unmount());
+  });
+
+  it('withdraws an old answer as soon as a saved definition changes under the same key', async () => {
+    const screen = await mounted(reportCard());
+    await act(async () =>
+      probe.requests[0]?.resolve({
+        widgets: [{ id: 'report', view: { kind: 'text', text: 'Old distance' }, answer: null }],
+      }),
+    );
+    const next: UnitCard = {
+      ...reportCard(),
+      config: {
+        ...reportCard().config,
+        widget: {
+          ...reportCard().config.widget!,
+          query: { source: 'fuel', columns: ['fuel'], window: { from: '', to: '' } },
+        },
+      },
+    };
+    await screen.update(next);
+    expect(screen.question()).toMatchObject({ answer: null, error: null, loading: true });
+    expect(probe.requests).toHaveLength(2);
+    expect(probe.requests[1]?.body).toEqual({
+      definition: {
+        cards: [next],
+        parameters: { range: '7d', unitIds: ['u1'], groupIds: ['g1'] },
+      },
+      range: '7d',
+      unitIds: ['u1'],
+      groupIds: ['g1'],
     });
   });
 

@@ -20,7 +20,7 @@ export function useUnitViewRun(
   groupIds: string[] = [],
   active = true,
 ) {
-  const { base } = useSession();
+  const { base, lost } = useSession();
   const access = useAccess();
   const decision = accessDecision(access, 'report.run');
   const report = isReport(card) && active;
@@ -30,7 +30,8 @@ export function useUnitViewRun(
   const [attempt, retry] = useState(0);
   const [state, setState] = useState(INITIAL);
   const serial = useRef(0);
-  const question = `${card.key}:${attempt}`;
+  // One identity covers every request input, so a same-key saved edit cannot reuse an old answer.
+  const question = JSON.stringify([base, card, unitKey, groupKey, attempt]);
   useEffect(() => {
     if (!report || !ready) return;
     const controller = new AbortController();
@@ -68,6 +69,7 @@ export function useUnitViewRun(
         setState({ key: question, answer, error: null, pending: false });
       } catch (error) {
         if (own !== serial.current || (error instanceof ApiError && error.cancelled)) return;
+        if (error instanceof ApiError && error.status === 401) lost();
         setState({
           key: question,
           answer: null,
@@ -80,7 +82,7 @@ export function useUnitViewRun(
       }
     })();
     return () => controller.abort();
-  }, [base, card, unitKey, groupKey, report, ready, question]);
+  }, [base, card, unitKey, groupKey, report, ready, question, lost]);
 
   const own = state.key === question;
   return {
