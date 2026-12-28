@@ -16,7 +16,23 @@ export const ROUTES = {
     parameters: ['unit', 'state'],
   },
   videos: { pathname: '/videos', file: '(app)/(videos)/videos.tsx', parameters: ['shelf'] },
+  walls: { pathname: '/walls', file: '(app)/(videos)/walls.tsx', parameters: [] },
+  wall: {
+    pathname: '/wall/[id]',
+    file: '(app)/(videos)/wall/[id].tsx',
+    parameters: ['id'],
+  },
+  newWall: {
+    pathname: '/wall/new',
+    file: '(app)/(videos)/wall/new.tsx',
+    parameters: ['from'],
+  },
   pull: { pathname: '/pull', file: '(app)/(videos)/pull.tsx', parameters: ['unit'] },
+  moreWalls: {
+    pathname: '/more/walls',
+    file: '(app)/(more)/more/walls.tsx',
+    parameters: [],
+  },
   more: { pathname: '/more', file: '(app)/(more)/more/index.tsx', parameters: [] },
   unit: {
     pathname: '/unit/[id]',
@@ -210,7 +226,11 @@ export interface RouteParams {
   events: Partial<Record<EventFilterName, string>>;
   find: { unit?: string; state?: string };
   videos: { shelf?: 'saved' | 'pulled' | 'shared' };
+  walls: None;
+  wall: { id: string };
+  newWall: { from?: string };
   pull: { unit?: string };
+  moreWalls: None;
   more: None;
   unit: { id: string };
   track: { id: string; day: string };

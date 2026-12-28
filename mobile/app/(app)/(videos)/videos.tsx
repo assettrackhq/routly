@@ -220,6 +220,12 @@ export default function Videos() {
   const header = (
     <View style={{ paddingHorizontal: GUTTER, paddingTop: SPACE.md }}>
       <Segments choices={SHELVES} chosen={shelf} onChoose={setShelf} label="Shelf" />
+      <ListRow
+        title="Live walls"
+        subtitle="Arrange cameras, save a wall and watch its tiles together"
+        icon="rectangle.grid.2x2"
+        onPress={go(to('walls'))}
+      />
     </View>
   );
   return (

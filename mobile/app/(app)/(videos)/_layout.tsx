@@ -11,6 +11,9 @@ export default function VideosStack() {
   return (
     <Stack screenOptions={stackLook(c)}>
       <Stack.Screen name="videos" options={{ title: 'Videos', headerLargeTitle: true }} />
+      <Stack.Screen name="walls" options={{ title: 'Live walls', headerLeft: back }} />
+      <Stack.Screen name="wall/[id]" options={{ title: 'Live wall', headerLeft: back }} />
+      <Stack.Screen name="wall/new" options={{ title: 'New live wall', headerLeft: back }} />
       <Stack.Screen name="search/media" options={{ title: 'Search media', headerLeft: back }} />
       <Stack.Screen name="pull" options={{ title: 'Request a pull', headerLeft: back }} />
       <Stack.Screen name="media/[id]" options={{ title: 'Video', headerLeft: back }} />

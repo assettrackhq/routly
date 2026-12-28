@@ -245,6 +245,7 @@ describe('reports catalogue', () => {
       'Search records',
       'Zones',
       'Unit groups',
+      'Live walls',
       'Drivers',
       'Tachograph',
       'Dashboards',

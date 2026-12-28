@@ -11,6 +11,7 @@ export default function MoreStack() {
   return (
     <Stack screenOptions={stackLook(c)}>
       <Stack.Screen name="more/index" options={{ title: 'More', headerLargeTitle: true }} />
+      <Stack.Screen name="more/walls" options={{ title: 'Live walls', headerLeft: back }} />
       <Stack.Screen name="more/zones" options={{ title: 'Zones', headerLeft: back }} />
       <Stack.Screen name="more/zone/[id]" options={{ title: 'Zone', headerLeft: back }} />
       <Stack.Screen name="more/zone/new" options={{ title: 'New zone', headerLeft: back }} />

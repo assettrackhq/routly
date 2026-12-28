@@ -68,6 +68,13 @@ const ENTRIES: {
     action: 'settings.write',
   },
   {
+    name: 'walls',
+    title: 'Live walls',
+    subtitle: 'Open and arrange your saved multi-camera walls',
+    icon: 'rectangle.grid.2x2',
+    href: to('moreWalls'),
+  },
+  {
     name: 'drivers',
     title: 'Drivers',
     subtitle: 'People and the vehicles assigned to them',
