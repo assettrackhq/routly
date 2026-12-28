@@ -51,13 +51,16 @@ function sameMembers(actual: readonly string[], checked: readonly string[]): boo
   return have.length === saw.length && have.every((id, index) => id === saw[index]);
 }
 
-// A replay waits for the creator's post-commit queue loop to link every compatible target.
+// A replay waits for the creator's post-commit queue loop to link every compatible target;
+// an unsettled replay is reported as such.
 async function settledRun(id: string) {
   const deadline = Date.now() + 5_000;
   for (;;) {
     const run = await templateRun(id);
-    const pending = run?.targets.some((one) => one.compatible && one.commandId === null) ?? false;
-    if (!pending || Date.now() >= deadline) return run;
+    if (!run) return null;
+    const pending = run.targets.some((one) => one.compatible && one.commandId === null);
+    if (!pending) return { run, settled: true };
+    if (Date.now() >= deadline) return { run, settled: false };
     await new Promise((done) => setTimeout(done, 50));
   }
 }
@@ -136,8 +139,8 @@ export async function runTemplate(
     return null;
   }
   if ('existing' in prepared && typeof prepared.existing === 'string') {
-    const run = await settledRun(prepared.existing);
-    return run ? { run, audit: null, template: null, target, created: false } : null;
+    const settled = await settledRun(prepared.existing);
+    return settled ? { ...settled, audit: null, template: null, target, created: false } : null;
   }
   const { body, targets, template } = prepared.data;
   for (const row of targets.filter((one) => one.compatible)) {
@@ -189,7 +192,7 @@ export async function runTemplate(
     }
   }
   const run = await templateRun(prepared.data.runId);
-  return run ? { run, audit: run, template, target, created: true } : null;
+  return run ? { run, settled: true, audit: run, template, target, created: true } : null;
 }
 
 /** One submission carries every one of its targets, bounded by the group limit when it was made. */

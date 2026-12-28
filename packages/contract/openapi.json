@@ -5180,6 +5180,16 @@
               }
             }
           },
+          "202": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandTemplateRun"
+                }
+              }
+            }
+          },
           "400": {
             "description": "A refusal.",
             "content": {

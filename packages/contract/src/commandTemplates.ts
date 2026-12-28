@@ -288,7 +288,9 @@ export const COMMAND_TEMPLATE_ROUTES: Route[] = [
     summary: 'Run a saved command against one unit or a snapshot of a unit group.',
     action: 'unit.control',
     body: commandTemplateRunBody,
-    answers: { 201: commandTemplateRun, ...failures, 409: apiError },
+    // 202 means a repeated id whose first request is still queueing; read the run's results
+    // until every target has an outcome.
+    answers: { 201: commandTemplateRun, 202: commandTemplateRun, ...failures, 409: apiError },
   },
   {
     method: 'post',

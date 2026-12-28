@@ -6,7 +6,7 @@ global.fetch = () => Promise.reject(new TypeError('no gateway in these tests'));
 
 import type { CommandName, SupportedProtocol } from '@routly/contract';
 import { commandTemplateCheck, commandTemplateRun, groupCommandTemplates } from '@routly/contract';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { beforeEach, expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 
@@ -962,6 +962,59 @@ it('sends once when two requests carry the same new id at the same moment', asyn
     .where(eq(audit.target, 'simultaneous-question-id'));
   expect(auditedRun).toHaveLength(1);
 });
+
+it('answers 202 for a repeated id while its first request is still queueing', async () => {
+  const made = await save('reboot');
+  const body = {
+    kind: 'group',
+    groupId: 'mixed',
+    revision: 1,
+    id: 'unsettled-question-id',
+  };
+  const first = await call('POST', `/v1/commands/templates/${made.id}/run`, cookies.owner, body);
+  expect(first.status).toBe(201);
+  const firstRun = commandTemplateRun.parse(await first.json());
+  const target = firstRun.targets.find((one) => one.compatible)!;
+  await db
+    .update(commandTemplateTarget)
+    .set({ commandId: null })
+    .where(
+      and(
+        eq(commandTemplateTarget.runId, 'unsettled-question-id'),
+        eq(commandTemplateTarget.unitId, target.unitId),
+      ),
+    );
+  await db.delete(unitCommand).where(eq(unitCommand.id, target.commandId!));
+  const before = (await db.select().from(unitCommand)).length;
+  const again = await call('POST', `/v1/commands/templates/${made.id}/run`, cookies.owner, body);
+  expect(again.status).toBe(202);
+  const replay = commandTemplateRun.parse(await again.json());
+  expect(replay.id).toBe('unsettled-question-id');
+  expect(replay.targets.find((one) => one.unitId === target.unitId)).toMatchObject({
+    compatible: true,
+    commandId: null,
+    state: null,
+    refusal: null,
+  });
+  expect((await db.select().from(unitCommand)).length).toBe(before);
+
+  await db
+    .update(commandTemplateTarget)
+    .set({ compatible: false, refusal: 'The command could not be queued: test' })
+    .where(
+      and(
+        eq(commandTemplateTarget.runId, 'unsettled-question-id'),
+        eq(commandTemplateTarget.unitId, target.unitId),
+      ),
+    );
+  const settled = await call('POST', `/v1/commands/templates/${made.id}/run`, cookies.owner, body);
+  expect(settled.status).toBe(201);
+  const finalRun = commandTemplateRun.parse(await settled.json());
+  expect(finalRun.targets.find((one) => one.unitId === target.unitId)?.refusal).toBe(
+    'The command could not be queued: test',
+  );
+  expect((await db.select().from(unitCommand)).length).toBe(before);
+}, 15_000);
 
 it('refuses a run id longer than 64 characters', async () => {
   const made = await save('reboot');

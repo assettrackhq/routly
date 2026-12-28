@@ -199,7 +199,7 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
       },
     );
     if (!submitted) return c.json({ error: 'no such unit or group' }, 404);
-    const { run, audit, template, created } = submitted;
+    const { run, audit, template, created, settled } = submitted;
     if (created && audit && template)
       await audited(c, 'commands.template.run', run.id, {
         templateId: template.id,
@@ -226,7 +226,7 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
         ),
         unitIds: run.unitIds,
       });
-    return c.json(run, 201);
+    return c.json(run, settled ? 201 : 202);
   } catch (error) {
     return templateFailure(c, error);
   }
