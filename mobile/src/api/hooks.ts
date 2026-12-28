@@ -93,6 +93,8 @@ export function useLoad<P extends Readable>(
   const generation = useRef(0);
   const held = useRef<Answer<P, 'get'> | null>(null);
   const failed = useRef(false);
+  // Whether the current refusal episode already dropped the rows accumulated beside the answer.
+  const refused = useRef(false);
   // Accepted completion is synchronous too: React's answered state may settle a render later.
   const completed = useRef<string | null>(null);
   const owned = useRef<string | null>(null);
@@ -149,6 +151,7 @@ export function useLoad<P extends Readable>(
         )
           return;
         failed.current = false;
+        refused.current = false;
         // An equal poll answer is the same screen: keeping the held object spares every list and
         // every map marker a redraw fifteen seconds apart.
         setData((was) => (!fresh && same(was, answer) ? was : answer));
@@ -163,10 +166,14 @@ export function useLoad<P extends Readable>(
         if (reason instanceof ApiError && reason.status === 401) return lost();
         failed.current = true;
         if (dropOnRefusal && reason instanceof ApiError && reason.status === 403) {
-          // A withdrawn permission must not leave the previous answer readable under the refusal.
+          // A withdrawn permission must not leave the previous answer or the rows accumulated
+          // beside it readable under the refusal, even when a key change already cleared `data`.
           if (held.current !== null) {
             held.current = null;
             setData(null);
+          }
+          if (!refused.current) {
+            refused.current = true;
             setWithdrawn((count) => count + 1);
           }
         }

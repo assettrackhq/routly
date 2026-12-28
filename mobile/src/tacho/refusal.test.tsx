@@ -22,6 +22,7 @@ const calls = vi.hoisted(() => ({
   lost: vi.fn(),
   buttons: [] as Array<{ label?: string; onPress?: () => void }>,
   flat: null as { onEndReached?: () => void } | null,
+  pull: null as (() => void) | null,
 }));
 
 type Children = { children?: ReactNode };
@@ -53,6 +54,7 @@ vi.mock('react-native', async () => {
       ListHeaderComponent?: ReactNode;
       ListEmptyComponent?: ReactNode;
       ListFooterComponent?: ReactNode;
+      refreshControl?: ReactNode;
       onEndReached?: () => void;
     }) => {
       useEffect(() => {}, []);
@@ -66,10 +68,14 @@ vi.mock('react-native', async () => {
               ))
             : props.ListEmptyComponent}
           {props.ListFooterComponent}
+          {props.refreshControl}
         </div>
       );
     },
-    RefreshControl: () => null,
+    RefreshControl: ({ onRefresh }: { onRefresh?: () => void }) => {
+      calls.pull = onRefresh ?? null;
+      return null;
+    },
   };
 });
 vi.mock('@/api/client', async (importOriginal) => {
@@ -234,6 +240,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   calls.buttons.length = 0;
   calls.flat = null;
+  calls.pull = null;
 });
 
 afterEach(() => {
@@ -259,6 +266,46 @@ describe('tachograph reads after permission is withdrawn', () => {
     expect(jsonOf(screen)).toContain(first);
     expect(jsonOf(screen)).toContain(second);
     await advancePoll();
+    expect(jsonOf(screen)).toContain('Refused for this test.');
+    expect(jsonOf(screen)).not.toContain(first);
+    expect(jsonOf(screen)).not.toContain(second);
+    await act(async () => screen.unmount());
+  });
+
+  it('removes page one rows when the next page is refused with a 403', async () => {
+    serve({
+      '/v1/vehicles': [{ body: vehicleList }],
+      '/v1/tacho/files': [{ body: { ...filesAnswer, total: 2 } }, { status: 403 }],
+    });
+    const screen = await mount(<TachoFilesList />);
+    const first = TACHO_FILES[0]!.fileName!;
+    expect(jsonOf(screen)).toContain(first);
+    await act(async () => calls.flat?.onEndReached?.());
+    await settle();
+    expect(jsonOf(screen)).toContain('Refused for this test.');
+    expect(jsonOf(screen)).not.toContain(first);
+    await act(async () => screen.unmount());
+  });
+
+  it('removes page two rows when a restart to page one is refused with a 403', async () => {
+    serve({
+      '/v1/vehicles': [{ body: vehicleList }],
+      '/v1/tacho/files': [
+        { body: { ...filesAnswer, total: 2 } },
+        { body: { ...filesAnswer, files: [TACHO_FILES[1]!], page: 2, total: 2 } },
+        { status: 403 },
+      ],
+    });
+    const screen = await mount(<TachoFilesList />);
+    const first = TACHO_FILES[0]!.fileName!;
+    const second = TACHO_FILES[1]!.fileName!;
+    expect(jsonOf(screen)).toContain(first);
+    await act(async () => calls.flat?.onEndReached?.());
+    await settle();
+    expect(jsonOf(screen)).toContain(first);
+    expect(jsonOf(screen)).toContain(second);
+    await act(async () => calls.pull?.());
+    await settle();
     expect(jsonOf(screen)).toContain('Refused for this test.');
     expect(jsonOf(screen)).not.toContain(first);
     expect(jsonOf(screen)).not.toContain(second);
@@ -312,6 +359,23 @@ describe('tachograph reads after permission is withdrawn', () => {
     );
     expect(jsonOf(screen)).toContain('Evidence driver 1');
     await advancePoll();
+    expect(jsonOf(screen)).toContain('Refused for this test.');
+    expect(jsonOf(screen)).not.toContain('Evidence driver 1');
+    await act(async () => screen.unmount());
+  });
+
+  it('removes accumulated driver picker rows when the next page is refused', async () => {
+    serve({
+      '/v1/drivers': [{ body: { ...driversAnswer, total: LIMITS.pageSize + 1 } }, { status: 403 }],
+    });
+    const screen = await mount(
+      <DriverPicker visible chosenId={null} onClose={() => {}} onChoose={() => {}} />,
+    );
+    expect(jsonOf(screen)).toContain('Evidence driver 1');
+    const more = calls.buttons.find((button) => button.label === 'Load more drivers');
+    expect(more).toBeDefined();
+    await act(async () => more?.onPress?.());
+    await settle();
     expect(jsonOf(screen)).toContain('Refused for this test.');
     expect(jsonOf(screen)).not.toContain('Evidence driver 1');
     await act(async () => screen.unmount());
