@@ -96,8 +96,8 @@ it('requires a person, confirmation and a real guarded read', async () => {
       )) as typeof fetch,
   );
   vi.spyOn(ports, 'deps').mockReturnValue({ ...ports.deps(), assistant: factory });
-  const faults: unknown[] = supportLogger.mock.calls.map(([, cause]) => cause);
   const response = await ask({ question: 'List units', confirmed: true });
+  const faults: unknown[] = supportLogger.mock.calls.map(([, cause]) => cause);
   const identity = expect.objectContaining({
     person: expect.objectContaining({ id: named.id, role: named.role }),
   });

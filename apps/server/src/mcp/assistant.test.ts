@@ -23,17 +23,23 @@ async function start(role: 'owner' | 'operator' | 'viewer' = 'viewer', signal?: 
 const denied = (session: Session, name: string, args = {}) =>
   expect(session.call(name, args), name).resolves.toMatchObject({ code: 'not_allowed' });
 it('cancels an active MCP fleet read without poisoning a fresh session', async () => {
-  const session = await start('viewer', AbortSignal.timeout(10));
+  const controller = new AbortController();
+  const session = await start('viewer', controller.signal);
+  let entered!: () => void;
+  const running = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
   const read = vi.spyOn(READS.list_units!, 'run').mockImplementationOnce(async () => {
+    entered();
     await new Promise(() => {});
     return { content: [] };
   });
-  await expect(session.call('list_units', {})).rejects.toMatchObject({
-    code: -32001,
-    message: expect.stringContaining('TimeoutError'),
-  });
+  const request = session.call('list_units', {});
+  await running;
+  controller.abort();
+  await expect(request).rejects.toMatchObject({ code: -32001 });
   read.mockRestore();
-  expect(await (await start()).call('list_units', {})).not.toHaveProperty('isError', true);
+  expect(await (await start()).call('list_units', {})).toHaveProperty('rows', expect.any(Array));
 });
 it('offers guarded fleet reads, not writes or private or media tools', async () => {
   const session = await start();

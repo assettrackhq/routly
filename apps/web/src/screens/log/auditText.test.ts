@@ -64,6 +64,13 @@ it('has words for every action the server writes to the audit', () => {
   expect([...new Set(missing)]).toEqual([]);
 });
 
+it('lists a person assistant fleet read as an auditable action', () => {
+  expect(KNOWN_ACTIONS).toContainEqual({
+    value: 'assistant.read',
+    label: 'Assistant fleet read',
+  });
+});
+
 it('names a command row by its unit, not by the command', () => {
   expect(targetLabel(row('time.alert.dispatch', 'occ', {}), names)).toBe('Clock alerts occ');
 });
