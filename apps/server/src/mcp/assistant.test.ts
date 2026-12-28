@@ -102,16 +102,18 @@ it('removes driver scopes and alert destinations after a live demotion', async (
   expect(asViewer).not.toContain('privacy-destination@example.com');
   expect(asViewer).not.toContain('assistant-alert-driver');
 });
-it('persists the person and removes authorization headers from audit arguments', async () => {
+it('persists only the person, tool and refusal, never tool-argument values', async () => {
   const session = await start();
-  const answer = (await session.call('list_units', {
-    apply: { limit: 1 },
+  const answer = (await session.call('list_events', {
+    q: 'A fleet name quoted from the question',
     authorization: 'Bearer sk-fixture-never-log',
   })) as { isError?: boolean };
   expect(answer.isError).not.toBe(true);
   const [row] = await db.select().from(audit).where(eq(audit.action, 'assistant.read'));
   expect(row).toMatchObject({ actorId: ACTOR.id, actorKind: 'person' });
-  expect(JSON.stringify(row)).not.toContain('sk-fixture-never-log');
+  expect(row!.detail).not.toHaveProperty('args');
+  for (const value of ['A fleet name quoted from the question', 'sk-fixture-never-log'])
+    expect(JSON.stringify(row)).not.toContain(value);
 });
 it('refuses forged private reads and writes with the live role', async () => {
   const session = await start('owner');

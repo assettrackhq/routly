@@ -7,6 +7,7 @@ import type { AuditRow } from './auditRuns';
 
 const ACTIONS: Record<string, string> = {
   'assistant.ask': m.settings_text_audit_assistant_question(),
+  'assistant.refused': m.settings_text_audit_assistant_question_refused(),
   'auth.sign-in': m.settings_text_audit_auth_sign_in(),
   'auth.sign-out': m.settings_text_audit_auth_sign_out(),
   'card.open': m.settings_text_audit_card_open(),

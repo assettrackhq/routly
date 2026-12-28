@@ -164,15 +164,25 @@ it('sends reasoning only for supported models', async () => {
     limits.assistant.model = model;
   }
 });
-it('rethrows cancellation without dispatching the next fleet read', async () => {
+it('aborts one response with two distinct calls and never dispatches the second', async () => {
   const controller = new AbortController();
   const call = vi.fn(async () => {
     controller.abort();
     throw controller.signal.reason;
   });
-  const pending = answer(stream([completed(), completed()]), call, tools, controller.signal);
+  const output = [
+    { type: 'function_call', id: '1', call_id: 'c1', name: 'list_units', arguments: '{}' },
+    { type: 'function_call', id: '2', call_id: 'c2', name: 'list_units', arguments: '{}' },
+  ];
+  const pending = answer(
+    stream([{ type: 'response.completed', response: { output } }]),
+    call,
+    tools,
+    controller.signal,
+  );
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
   expect(call).toHaveBeenCalledOnce();
+  expect(call).toHaveBeenCalledWith('list_units', {});
 });
 
 it('rejects forged tool names, invalid arguments and incomplete streams', async () => {

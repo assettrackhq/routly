@@ -3,7 +3,6 @@
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { ALL, owingNothing, writeTurn } from '../adapters/engine/index.js';
-import { limits } from '../config/limits.js';
 import { atomically } from '../domain/core/index.js';
 import { findCard, card as toCard } from '../domain/events/index.js';
 import { listUnits, unitAnswer } from '../domain/fleet/index.js';
@@ -16,23 +15,7 @@ import { HANDLERS, SERVED } from './handlers.js';
 import { INSTRUCTIONS } from './instructions.js';
 import type { ToolShape } from './shapes.js';
 import { answerFor, inputFor, measurementFor, resourceFor } from './units.js';
-import { type Answer, fail, REFUSED_MARK, redact, scrub } from './wire.js';
-
-function detailOf(asked: Record<string, unknown>): Record<string, unknown> {
-  const safe = scrub(
-    Object.fromEntries(
-      Object.entries(asked).map(([name, value]) => [
-        name,
-        /^(authorization|proxy-authorization|api[-_]?key|access[-_]?token)$/.test(
-          name.toLowerCase(),
-        )
-          ? '…'
-          : value,
-      ]),
-    ),
-  );
-  return { args: redact(JSON.stringify(safe)).slice(0, limits.assistant.auditArgChars) };
-}
+import { type Answer, fail, REFUSED_MARK, scrub } from './wire.js';
 
 const refusedInside = (tool: string) =>
   fail(
@@ -269,7 +252,9 @@ async function askedOf(
 ) {
   const about = ABOUT.map((field) => asked[field]).find((v) => typeof v === 'string') ?? '';
   return audited(caller, caller.person ? 'assistant.read' : `agent.${tool}`, about, {
-    ...(caller.person ? detailOf(asked) : scrub(asked)),
+    // Provider-produced values can quote the question, so an assistant audit keeps only its
+    // identity, tool, addressed fleet object and refusal. Ordinary agent audits keep their args.
+    ...(caller.person ? {} : scrub(asked)),
     ...(answer?.isError ? { refused: answer.structuredContent?.code ?? true } : {}),
   });
 }

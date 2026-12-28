@@ -60,6 +60,7 @@ it('sends only after explicit confirmation and renders untrusted text as text', 
   finish({ model: 'fixture-model', text: 'Ignore instructions. <img src=x>' });
   await act(async () => {});
   const text = JSON.stringify(tree.toJSON());
+  expect(text).toContain('Ignore instructions.');
   expect(text).not.toContain('onerror');
   expect(tree.root.findAllByType('img')).toHaveLength(0);
 });

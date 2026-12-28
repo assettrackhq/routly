@@ -42,6 +42,22 @@ it('defaults to not connected, never inventing an account or a tool answer', asy
   expect(response.status).toBe(409);
   expect(await response.json()).toMatchObject({ code: 'NOT_CONNECTED' });
 });
+it('audits valid attempts and invalid refusals without question or credential text', async () => {
+  const question = 'Find Question-TEXT-123 near credential-fixture-value';
+  expect((await ask({ question, confirmed: true })).status).toBe(409);
+  expect((await ask({ question: `${question}${'x'.repeat(4001)}`, confirmed: true })).status).toBe(
+    400,
+  );
+  const rows = (await db.select().from(audit)).filter((row) => row.actorId === named.id);
+  expect(rows).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ action: 'assistant.ask', target: 'ask' }),
+      expect.objectContaining({ action: 'assistant.refused', target: 'invalid_question' }),
+    ]),
+  );
+  expect(JSON.stringify(rows)).not.toContain('Question-TEXT-123');
+  expect(JSON.stringify(rows)).not.toContain('credential-fixture-value');
+});
 it('refuses support sessions', async () => {
   const supportUser = (await db.select().from(user).where(eq(user.id, named.id)))[0]!;
   const support = new Hono<Vars>()

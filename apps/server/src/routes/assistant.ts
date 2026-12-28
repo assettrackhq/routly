@@ -32,7 +32,7 @@ askPanel.post('/ask', signedIn, async (c) => {
   const body = await bodyOf<z.infer<typeof assistantQuestion>>(c);
   const parsed = assistantQuestion.safeParse(body);
   if (!parsed.success) {
-    await attempted(c, person, 'invalid_question');
+    await attempted(c, person, 'invalid_question', 'assistant.refused');
     return c.json({ error: 'Write a question first.' }, 400);
   }
   await attempted(c, person, 'ask');
@@ -52,12 +52,17 @@ askPanel.post('/ask', signedIn, async (c) => {
     );
   }
 });
-async function attempted(c: Context<Vars>, person: { id: string; name: string }, outcome: string) {
+async function attempted(
+  c: Context<Vars>,
+  person: { id: string; name: string },
+  outcome: string,
+  action = 'assistant.ask',
+) {
   await writeAudit({
     actorId: person.id,
     actorName: `${person.name} (assistant ask)`,
     actorKind: 'person',
-    action: 'assistant.ask',
+    action,
     target: outcome,
     detail: { outcome, ip: callerIp(c) },
   });

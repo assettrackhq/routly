@@ -7,6 +7,5 @@ export const assistantLimits = {
     model: process.env.FS_CHATGPT_MODEL || 'gpt-4.1',
     ...assistantProtocol,
     callsMost: 8,
-    auditArgChars: 2_000,
   },
 };
