@@ -248,6 +248,8 @@ describe('reports catalogue', () => {
       'Live walls',
       'Drivers',
       'Tachograph',
+      'Tachograph files',
+      'TachoSync',
       'Dashboards',
       'Reports',
       'Account',

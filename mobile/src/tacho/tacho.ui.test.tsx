@@ -4,14 +4,48 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACCESS_ERROR } from '@/api/access';
 import { createFixtureTransport, FIXTURE_ORIGIN } from '@/api/navigation.fixture';
-import type { TachoDue } from '@/api/schema';
+import type { TachoDue, TachoFile, TachoSyncState } from '@/api/schema';
+import { TACHO_COMPLIANCE } from '@/api/tachoCompliance.fixture';
+import { TACHO_FILES, tachoFileDetailOf } from '@/api/tachoFiles.fixture';
+import {
+  TACHO_SYNC_FAILING,
+  TACHO_SYNC_LINKED,
+  TACHO_SYNC_UNLINKED,
+} from '@/api/tachoSync.fixture';
 import { LIMITS } from '@/config/limits';
+import { TACHO_COMPLETENESS, TACHO_SEVERITY, TACHO_SIGNATURE } from '@/domain/meta';
+import { bytes, dateTime } from '@/lib/format';
 import { ThemeProvider } from '@/theme';
 import FleetTacho from '../../app/(app)/(fleet)/tacho';
 import More from '../../app/(app)/(more)/more/index';
 import TachoListScreen from '../../app/(app)/(more)/more/tacho';
+import TachoComplianceScreen from '../../app/(app)/(more)/more/tacho-compliance/[id]';
 import TachoDueScreen from '../../app/(app)/(more)/more/tacho-due/[subject]/[id]';
-import { calendarDay } from './labels';
+import TachoFileScreen from '../../app/(app)/(more)/more/tacho-file/[id]';
+import TachoFilesScreen from '../../app/(app)/(more)/more/tacho-files';
+import TachoSyncScreen from '../../app/(app)/(more)/more/tacho-sync';
+import {
+  COMPLETENESS_NOTE,
+  COMPLIANCE_PERIODS,
+  calendarDay,
+  complianceBasisText,
+  complianceGapsText,
+  complianceWindow,
+  DEFAULT_COMPLIANCE_PERIOD,
+  dayTotalsText,
+  fileTitle,
+  gapNote,
+  gapText,
+  INDICATIVE_NOTE,
+  identityText,
+  importedText,
+  linkedText,
+  measuredText,
+  ownerText,
+  periodText,
+  RULE_LABEL,
+  SIGNATURE_NOTE,
+} from './labels';
 import { Resolved } from './TachoDueDetail';
 
 type RowProps = {
@@ -21,6 +55,8 @@ type RowProps = {
   trailing?: ReactNode;
   onPress?: () => void;
   chevron?: boolean;
+  selected?: boolean;
+  untruncated?: boolean;
 };
 type ChipProps = {
   label?: string;
@@ -28,13 +64,27 @@ type ChipProps = {
   chosen: string | null;
   onChoose: (value: string | null) => void;
 };
+type SegmentProps = {
+  label?: string;
+  choices: Array<{ value: string; label: string }>;
+  chosen: string;
+  onChoose: (value: string) => void;
+};
+type ButtonProps = { label: string; onPress?: () => void };
 
 const probe = vi.hoisted(() => ({
   rows: [] as RowProps[],
   groups: [] as Array<{ title?: string; note?: string }>,
   chips: [] as ChipProps[],
+  segments: [] as SegmentProps[],
+  buttons: [] as ButtonProps[],
   flat: null as { onEndReached?: () => void; key?: string; data?: unknown[] } | null,
   flatMounts: 0,
+  search: [] as Array<{
+    value: string;
+    onChangeText: (value: string) => void;
+    placeholder?: string;
+  }>,
   allowed: [] as string[],
   accessMode: 'live' as 'live' | 'loading' | 'unavailable',
   accessError: 'Access could not be read. Permission controls are unavailable.',
@@ -51,6 +101,7 @@ const probe = vi.hoisted(() => ({
   push: vi.fn(),
   replace: vi.fn(),
   back: vi.fn(),
+  ask: vi.fn(),
 }));
 
 const reading = (
@@ -68,15 +119,24 @@ const reading = (
 
 type Children = { children?: ReactNode };
 
+// Each read keeps the answer it got for the options it asked with, so a screen with several polls
+// (filters, pickers, the list itself) does not rebuild every answer on each render, while a
+// change of options reads again. Tests set `probe.pollKey = ''` before a new mount to read again.
+const pollAnswers = vi.hoisted(() => new Map<string, { key: string; answer: unknown }>());
 vi.mock('@/api/hooks', () => ({
   useLoad: (...args: unknown[]) => probe.load(...args),
-  usePoll: (path: string, options?: { query?: Record<string, string> }) => {
-    const key = `${path}|${JSON.stringify(options)}`;
-    if (probe.pollKey !== key) {
+  usePoll: (path: string, options?: { query?: Record<string, string>; skip?: boolean }) => {
+    if (options?.skip) return reading();
+    if (probe.pollKey === '') pollAnswers.clear();
+    const key = JSON.stringify(options);
+    const held = pollAnswers.get(path);
+    if (!held || held.key !== key) {
+      const answer = probe.poll(path, options);
+      pollAnswers.set(path, { key, answer });
       probe.pollKey = key;
-      probe.pollData = probe.poll(path, options);
+      return answer;
     }
-    return probe.pollData;
+    return held.answer;
   },
   useWatching: () => true,
   useSend: () => ({ send: vi.fn(), busy: false, error: null }),
@@ -129,6 +189,8 @@ vi.mock('react-native', async () => {
     View: ({ children }: Children) => <div>{children}</div>,
     Text: ({ children }: Children) => <span>{children}</span>,
     ScrollView: ({ children }: Children) => <div>{children}</div>,
+    Modal: ({ visible, children }: { visible?: boolean; children?: ReactNode }) =>
+      visible ? <div>{children}</div> : null,
     Pressable: ({ children }: Children) => <div>{children}</div>,
     ActivityIndicator: () => <progress />,
     StyleSheet: { hairlineWidth: 0.5 },
@@ -201,13 +263,27 @@ vi.mock('@/ui', () => {
         </div>
       );
     },
-    Button: (props: { label: string; onPress?: () => void }) => (
-      <button type="button">{props.label}</button>
-    ),
+    Button: (props: ButtonProps) => {
+      probe.buttons.push(props);
+      return <button type="button">{props.label}</button>;
+    },
     Chips: (props: ChipProps) => {
       probe.chips.push(props);
       return <div>{props.choices.map((choice) => choice.label).join(' ')}</div>;
     },
+    Search: (props: {
+      value: string;
+      onChangeText: (value: string) => void;
+      placeholder?: string;
+    }) => {
+      probe.search.push(props);
+      return <input value={props.value} readOnly />;
+    },
+    Segments: (props: SegmentProps) => {
+      probe.segments.push(props);
+      return <div>{props.choices.map((choice) => choice.label).join(' ')}</div>;
+    },
+    ask: (title: string, picks: unknown, then: unknown) => probe.ask(title, picks, then),
   };
 });
 
@@ -330,8 +406,11 @@ const resolved = (mode: typeof probe.accessMode, allowed = ['tacho.read', 'drive
 
 beforeEach(() => {
   probe.rows.length = probe.groups.length = probe.chips.length = 0;
+  probe.segments.length = 0;
+  probe.buttons.length = 0;
   probe.flat = null;
   probe.flatMounts = 0;
+  probe.search.length = 0;
   probe.allowed = ['tacho.read'];
   probe.accessMode = 'live';
   probe.accessError = ACCESS_ERROR;
@@ -343,6 +422,7 @@ beforeEach(() => {
   probe.failure = null;
   probe.pollKey = '';
   probe.pollData = null;
+  probe.ask.mockReset();
   vi.clearAllMocks();
   probe.poll.mockImplementation((_path: string, options?: { query?: Record<string, string> }) => {
     if (probe.failure) return reading();
@@ -499,6 +579,21 @@ describe('Tachograph due detail', () => {
       'Expired',
     ])
       expect(markup).toContain(text);
+  });
+
+  it('opens driver compliance from a driver due item and not from a unit', () => {
+    probe.subject = 'driver';
+    probe.id = 'd1';
+    let markup = show(<TachoDueScreen />);
+    expect(markup).toContain('Tachograph compliance');
+    rowOf('Tachograph compliance')?.onPress?.();
+    expectPush('/more/tacho-compliance/[id]', { id: 'd1' });
+    probe.rows.length = 0;
+    probe.push.mockClear();
+    probe.subject = 'vehicle';
+    probe.id = 'v1';
+    markup = show(<TachoDueScreen />);
+    expect(markup).not.toContain('Tachograph compliance');
   });
 
   it('lists every lock gap of a vehicle unit', () => {
@@ -725,5 +820,759 @@ describe('calendar days on due dates', () => {
       expect(label('Today Van')).toBe('Overdue Today');
       expect(label('Later Van')).toBe('Overdue Wed, Dec 31');
     });
+  });
+});
+
+describe('Tachograph files list and detail', () => {
+  const UNITS = {
+    vehicles: [
+      { id: 'fixture-1', name: 'Evidence vehicle 1' },
+      { id: 'fixture-2', name: 'Evidence vehicle 2' },
+    ],
+  };
+  const DRIVER_ROWS = {
+    drivers: [
+      { driver: { id: 'fixture-driver-1', name: 'Evidence driver 1' } },
+      { driver: { id: 'fixture-driver-2', name: 'Evidence driver 2' } },
+    ],
+    total: 2,
+    page: 1,
+    pageSize: LIMITS.pageSize,
+  };
+  const DRIVER_DENIED = 'Opening the driver screen needs drivers.read.';
+  const filesFor = (query: Record<string, string | undefined>) =>
+    TACHO_FILES.filter(
+      (file) =>
+        (!query.kind || file.kind === query.kind) &&
+        (!query.matched || String(Boolean(file.vehicle ?? file.driver)) === query.matched) &&
+        (!query.vehicleId || file.vehicle?.id === query.vehicleId) &&
+        (!query.driverId || file.driver?.id === query.driverId),
+    );
+  const filesPoll = () =>
+    probe.poll.mockImplementation(
+      (
+        path: string,
+        options?: {
+          query?: Record<string, string>;
+          params?: Record<string, string>;
+          skip?: boolean;
+        },
+      ) => {
+        if (path === '/v1/vehicles') return reading(UNITS);
+        if (path === '/v1/drivers') return reading(DRIVER_ROWS);
+        if (path === '/v1/tacho/files/{id}') {
+          const detail = tachoFileDetailOf(options?.params?.id ?? '');
+          return detail ? reading(detail) : reading(null, { error: 'Not found' });
+        }
+        if (path === '/v1/tacho/files') {
+          const query = options?.query ?? {};
+          const files = filesFor(query);
+          return reading({
+            files,
+            total: files.length,
+            page: Number(query.page ?? '1'),
+            pageSize: LIMITS.pageSize,
+          });
+        }
+        return reading();
+      },
+    );
+  const filesQuery = (extra: Record<string, string | undefined> = {}) => ({
+    kind: undefined,
+    matched: undefined,
+    vehicleId: undefined,
+    driverId: undefined,
+    page: '1',
+    pageSize: String(LIMITS.pageSize),
+    ...extra,
+  });
+  const lastFilesQuery = (query: Record<string, string | undefined>) =>
+    expect(probe.poll).toHaveBeenLastCalledWith('/v1/tacho/files', {
+      query,
+      resetOnKeyChange: true,
+      dropOnRefusal: true,
+    });
+
+  it('hides the files entry without tacho.read and explains a direct link', () => {
+    probe.allowed = ['drivers.read'];
+    let markup = show(<More />);
+    expect(markup).not.toContain('Tachograph files');
+    markup = show(<TachoFilesScreen />);
+    expect(markup).toContain('This screen needs tacho.read');
+    expect(markup).toContain('does not allow');
+    markup = show(<TachoFileScreen />);
+    expect(markup).toContain('This screen needs tacho.read');
+    expect(probe.poll).not.toHaveBeenCalled();
+    probe.allowed = ['tacho.read'];
+    markup = show(<More />);
+    expect(markup).toContain('Tachograph files');
+    rowOf('Tachograph files')?.onPress?.();
+    expect(probe.push).toHaveBeenCalledWith({ pathname: '/more/tacho-files' });
+  });
+
+  it('lists every fixture file with its owner, identity, period, size and states', async () => {
+    probe.allowed = ['tacho.read'];
+    filesPoll();
+    await mounted(<TachoFilesScreen />, async ({ json }) => {
+      expect(probe.poll).toHaveBeenCalledWith('/v1/tacho/files', {
+        query: filesQuery(),
+        resetOnKeyChange: true,
+        dropOnRefusal: true,
+      });
+      expect([...new Set(probe.chips.map((chip) => chip.label))]).toEqual(['Kind', 'Owner']);
+      expect(choiceValues('Kind')).toEqual(['vu', 'card']);
+      expect(choiceValues('Owner')).toEqual(['true', 'false']);
+      const text = json();
+      for (const file of TACHO_FILES) {
+        const row = rowOf(fileTitle(file));
+        const unmatched = !file.vehicle && !file.driver;
+        expect(row?.subtitle).toBe(
+          [
+            unmatched ? 'Unmatched · waiting for an owner' : ownerText(file),
+            identityText(file),
+            periodText(file, 'UTC'),
+            bytes(file.size),
+          ].join(' · '),
+        );
+        expect(text).toContain(TACHO_COMPLETENESS[file.completeness].label);
+        expect(text).toContain(TACHO_SIGNATURE[file.signature].label);
+        await act(async () => row?.onPress?.());
+        expectPush('/more/tacho-file/[id]', { id: file.id });
+        probe.push.mockClear();
+      }
+    });
+  });
+
+  it('filters by kind and matched, resets paging and tells an empty filter from an empty install', async () => {
+    probe.allowed = ['tacho.read'];
+    filesPoll();
+    await mounted(<TachoFilesScreen />, async ({ json }) => {
+      const kind = chipOf('Kind');
+      const owner = chipOf('Owner');
+      await act(async () => kind?.onChoose('card'));
+      lastFilesQuery(filesQuery({ kind: 'card' }));
+      await act(async () => owner?.onChoose('false'));
+      lastFilesQuery(filesQuery({ kind: 'card', matched: 'false' }));
+      expect(json()).toContain('evidence-card-overview.ddd');
+      expect(json()).not.toContain('evidence-vu-full.ddd');
+      await act(async () => kind?.onChoose(null));
+      lastFilesQuery(filesQuery({ matched: 'false' }));
+      expect(json()).toContain('Vehicle unit file');
+      await act(async () => owner?.onChoose(null));
+      lastFilesQuery(filesQuery());
+      expect(json()).not.toContain('No tachograph files match these filters.');
+    });
+    probe.poll.mockImplementation(() =>
+      reading({ files: [], total: 0, page: 1, pageSize: LIMITS.pageSize }),
+    );
+    probe.pollKey = '';
+    await mounted(<TachoFilesScreen />, async ({ json }) => {
+      expect(json()).toContain('No tachograph files yet.');
+      expect(json()).not.toContain('No tachograph files match these filters.');
+    });
+  });
+
+  it('picks a vehicle through the ask sheet and a driver only with drivers.read through the picker', async () => {
+    probe.allowed = ['tacho.read'];
+    filesPoll();
+    await mounted(<TachoFilesScreen />, async () => {
+      expect(probe.poll.mock.calls.some(([path]) => path === '/v1/vehicles')).toBe(true);
+      expect(probe.poll).not.toHaveBeenCalledWith('/v1/drivers', expect.anything());
+      expect(rowOf('Driver')).toBeUndefined();
+      expect(rowOf('Vehicle')?.value).toBe('Any vehicle');
+      rowOf('Vehicle')?.onPress?.();
+      const [title, picks, then] = probe.ask.mock.calls.at(-1) as [
+        string,
+        { label: string }[],
+        (at: number | null) => void,
+      ];
+      expect(title).toBe('Vehicle');
+      expect(picks.map((pick) => pick.label)).toEqual([
+        'Any vehicle',
+        'Evidence vehicle 1',
+        'Evidence vehicle 2',
+      ]);
+      await act(async () => then(1));
+      lastFilesQuery(filesQuery({ vehicleId: 'fixture-1' }));
+      expect(rowOf('Vehicle')?.value).toBe('Evidence vehicle 1');
+      // probe.rows keeps every render's rows, so the list data is what shows what is on screen.
+      expect((probe.flat?.data as TachoFile[] | undefined)?.map(fileTitle)).toEqual([
+        'evidence-vu-full.ddd',
+      ]);
+      rowOf('Vehicle')?.onPress?.();
+      const [, , clear] = probe.ask.mock.calls.at(-1) as [
+        string,
+        { label: string }[],
+        (at: number | null) => void,
+      ];
+      await act(async () => clear(0));
+      lastFilesQuery(filesQuery());
+      expect(rowOf('Vehicle')?.value).toBe('Any vehicle');
+    });
+    probe.allowed = ['tacho.read', 'drivers.read'];
+    probe.pollKey = '';
+    filesPoll();
+    await mounted(<TachoFilesScreen />, async () => {
+      expect(probe.poll).not.toHaveBeenCalledWith('/v1/drivers', expect.anything());
+      expect(rowOf('Driver')).toBeDefined();
+      await act(async () => rowOf('Driver')?.onPress?.());
+      expect(probe.poll).toHaveBeenCalledWith('/v1/drivers', {
+        query: { page: '1', pageSize: String(LIMITS.pageSize) },
+        skip: false,
+        resetOnKeyChange: true,
+        dropOnRefusal: true,
+      });
+      expect(probe.search.at(-1)?.placeholder).toBe('Search drivers');
+      await act(async () => rowOf('Evidence driver 2')?.onPress?.());
+      lastFilesQuery(filesQuery({ driverId: 'fixture-driver-2' }));
+      expect(rowOf('Driver')?.value).toBe('Evidence driver 2');
+      expect((probe.flat?.data as TachoFile[] | undefined)?.map(fileTitle)).toEqual([
+        'evidence-card-damaged.ddd',
+      ]);
+    });
+  });
+
+  it('pages and searches drivers beyond the first page in the picker', async () => {
+    vi.useFakeTimers();
+    probe.allowed = ['tacho.read', 'drivers.read'];
+    const driverRow = (index: number) => ({
+      driver: {
+        id: `fixture-driver-${index}`,
+        name: `Evidence driver ${index}`,
+        employeeNumber: `E${index}`,
+        status: 'active' as const,
+        trackingSince: null,
+        erasedAt: null,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+    probe.poll.mockImplementation(
+      (
+        path: string,
+        options?: { query?: Record<string, string>; params?: Record<string, string> },
+      ) => {
+        if (path === '/v1/vehicles') return reading(UNITS);
+        if (path === '/v1/drivers') {
+          const page = Number(options?.query?.page ?? '1');
+          const q = (options?.query?.q ?? '').toLowerCase();
+          const matched = Array.from({ length: 26 }, (_, at) => driverRow(at + 1)).filter((row) =>
+            row.driver.name.toLowerCase().includes(q),
+          );
+          const start = (page - 1) * LIMITS.pageSize;
+          return reading({
+            drivers: matched.slice(start, start + LIMITS.pageSize),
+            total: matched.length,
+            page,
+            pageSize: LIMITS.pageSize,
+          });
+        }
+        if (path === '/v1/tacho/files') {
+          const query = options?.query ?? {};
+          const files = filesFor(query);
+          return reading({
+            files,
+            total: files.length,
+            page: Number(query.page ?? '1'),
+            pageSize: LIMITS.pageSize,
+          });
+        }
+        return reading();
+      },
+    );
+    await mounted(<TachoFilesScreen />, async () => {
+      await act(async () => rowOf('Driver')?.onPress?.());
+      expect(probe.poll).toHaveBeenLastCalledWith('/v1/drivers', {
+        query: { page: '1', pageSize: String(LIMITS.pageSize) },
+        skip: false,
+        resetOnKeyChange: true,
+        dropOnRefusal: true,
+      });
+      expect(rowOf('Evidence driver 26')).toBeUndefined();
+      const more = probe.buttons.findLast((button) => button.label === 'Load more drivers');
+      expect(more).toBeDefined();
+      await act(async () => more?.onPress?.());
+      expect(probe.poll).toHaveBeenLastCalledWith('/v1/drivers', {
+        query: { page: '2', pageSize: String(LIMITS.pageSize) },
+        skip: false,
+        resetOnKeyChange: true,
+        dropOnRefusal: true,
+      });
+      expect(rowOf('Evidence driver 26')?.onPress).toBeDefined();
+      const search = probe.search.at(-1);
+      expect(search).toBeDefined();
+      await act(async () => search?.onChangeText('driver 26'));
+      await act(async () => {
+        vi.advanceTimersByTime(LIMITS.searchPauseMs);
+      });
+      expect(probe.poll).toHaveBeenLastCalledWith('/v1/drivers', {
+        query: { q: 'driver 26', page: '1', pageSize: String(LIMITS.pageSize) },
+        skip: false,
+        resetOnKeyChange: true,
+        dropOnRefusal: true,
+      });
+      await act(async () => rowOf('Evidence driver 26')?.onPress?.());
+      lastFilesQuery(filesQuery({ driverId: 'fixture-driver-26' }));
+    });
+  });
+
+  it('advances pages and restarts at page one when a filter changes', async () => {
+    probe.allowed = ['tacho.read'];
+    probe.poll.mockImplementation((path: string, options?: { query?: Record<string, string> }) => {
+      if (path === '/v1/vehicles') return reading(UNITS);
+      if (path === '/v1/tacho/files') {
+        const page = Number(options?.query?.page ?? '1');
+        return reading({
+          files: page === 1 ? [TACHO_FILES[0]] : [TACHO_FILES[1]],
+          total: 30,
+          page,
+          pageSize: LIMITS.pageSize,
+        });
+      }
+      return reading();
+    });
+    await mounted(<TachoFilesScreen />, async () => {
+      await act(async () => probe.flat?.onEndReached?.());
+      lastFilesQuery(filesQuery({ page: '2' }));
+      expect(rowOf('evidence-card-damaged.ddd')).toBeDefined();
+      const kind = chipOf('Kind');
+      await act(async () => kind?.onChoose('vu'));
+      lastFilesQuery(filesQuery({ kind: 'vu' }));
+      expect(chipOf('Kind')?.chosen).toBe('vu');
+    });
+  });
+
+  it('keeps the list and its accumulated rows while the next page is loading', async () => {
+    probe.allowed = ['tacho.read'];
+    probe.poll.mockImplementation((path: string, options?: { query?: Record<string, string> }) => {
+      if (path === '/v1/vehicles') return reading(UNITS);
+      if (path === '/v1/tacho/files') {
+        const page = Number(options?.query?.page ?? '1');
+        if (page === 2) return reading(null, { loading: true, pending: true });
+        return reading({
+          files: [TACHO_FILES[0]],
+          total: 30,
+          page,
+          pageSize: LIMITS.pageSize,
+        });
+      }
+      return reading();
+    });
+    await mounted(<TachoFilesScreen />, async () => {
+      expect(probe.flatMounts).toBe(1);
+      expect(rowOf('evidence-vu-full.ddd')).toBeDefined();
+      await act(async () => probe.flat?.onEndReached?.());
+      lastFilesQuery(filesQuery({ page: '2' }));
+      expect(probe.flatMounts).toBe(1);
+      expect(rowOf('evidence-vu-full.ddd')).toBeDefined();
+    });
+  });
+
+  it('shows a damaged file as recorded metadata without promising the original downloads', () => {
+    probe.allowed = ['tacho.read'];
+    probe.id = 'fixture-file-2';
+    filesPoll();
+    const file = TACHO_FILES[1] as TachoFile;
+    const detail = tachoFileDetailOf(file.id)!;
+    const markup = show(<TachoFileScreen />);
+    expect(rowOf(detail.warnings[0]!)?.untruncated).toBe(true);
+    expect(probe.poll).toHaveBeenCalledWith('/v1/tacho/files/{id}', {
+      params: { id: file.id },
+      resetOnKeyChange: true,
+      dropOnRefusal: true,
+    });
+    for (const text of [
+      fileTitle(file),
+      bytes(file.size),
+      identityText(file),
+      periodText(file, 'UTC'),
+      'Uploaded',
+      detail.warnings[0]!,
+      detail.verifier,
+      'Completeness',
+      'Damaged',
+      COMPLETENESS_NOTE.damaged,
+      'records damage and retention metadata, not that the original can still be downloaded',
+      'not that the original file can still be downloaded',
+      'Signature',
+      'Invalid',
+      SIGNATURE_NOTE.invalid,
+    ])
+      expect(markup).toContain(text);
+    expect(markup).not.toContain('kept byte for byte');
+    expect(markup).not.toContain('kept, not missing');
+    expect(rowOf('Completeness')?.value).toBe(TACHO_COMPLETENESS.damaged.label);
+    expect(rowOf('Signature')?.value).toBe(TACHO_SIGNATURE.invalid.label);
+    expect(rowOf('Kind')?.value).toBe('Driver card');
+    expect(rowOf('File name')?.value).toBe(file.fileName);
+    expect(rowOf('Size')?.value).toBe(bytes(file.size));
+    expect(rowOf('Received')?.value).toBe(dateTime(file.receivedAt, 'Pacific/Honolulu'));
+    expect(rowOf('Downloaded')?.value).toBe('Not recorded');
+    expect(rowOf('Activity period')?.value).toBe(periodText(file, 'UTC'));
+    expect(rowOf('Source')?.value).toBe('Uploaded');
+    expect(rowOf('SHA-256')?.subtitle).toBe(file.sha256);
+    expect(rowOf('Card number')?.value).toBe('D1234567 (ESP)');
+    expect(rowOf('Card type')?.value).toBe('Driver card');
+    expect(rowOf('VIN')).toBeUndefined();
+    expect(rowOf('Generation')).toBeUndefined();
+  });
+
+  it('shows an unmatched file waiting for an owner instead of a vehicle or driver', () => {
+    probe.allowed = ['tacho.read'];
+    probe.id = 'fixture-file-3';
+    filesPoll();
+    const file = TACHO_FILES[2] as TachoFile;
+    const detail = tachoFileDetailOf(file.id)!;
+    const markup = show(<TachoFileScreen />);
+    expect(rowOf('Unmatched')?.subtitle).toBe('Waiting for an owner');
+    expect(noteOf('Belongs to')).toBe(
+      'No vehicle or driver claimed this file yet; a person assigns it in the console.',
+    );
+    expect(rowOf('evidence-vu-full.ddd')).toBeUndefined();
+    expect(markup).not.toContain('Evidence vehicle 1');
+    for (const text of [
+      'Vehicle unit',
+      'TachoSync',
+      'Partial',
+      COMPLETENESS_NOTE.partial,
+      'Chain incomplete',
+      SIGNATURE_NOTE.chain_incomplete,
+      detail.warnings[0]!,
+      'VINFIXTUREUNKNOWN',
+      'UN-42 (PRT)',
+      periodText(file, 'UTC'),
+      bytes(file.size),
+    ])
+      expect(markup).toContain(text);
+    expect(rowOf('VIN')?.value).toBe(file.identity.vin);
+    expect(rowOf('Plate')?.value).toBe('UN-42 (PRT)');
+    expect(rowOf('Completeness')?.value).toBe(TACHO_COMPLETENESS.partial.label);
+    expect(rowOf('Signature')?.value).toBe(TACHO_SIGNATURE.chain_incomplete.label);
+  });
+
+  it('opens the unit of a matched VU file and a driver only with drivers.read', () => {
+    probe.allowed = ['tacho.read'];
+    probe.id = 'fixture-file-1';
+    filesPoll();
+    let markup = show(<TachoFileScreen />);
+    rowOf('Evidence vehicle 1')?.onPress?.();
+    expectPush('/unit/[id]', { id: 'fixture-1' });
+    expect(rowOf('Generation')?.value).toBe('Generation 2 v2');
+    expect(rowOf('Warnings')).toBeUndefined();
+    expect(markup).toContain('Nothing to warn about');
+
+    probe.allowed = ['tacho.read'];
+    probe.id = 'fixture-file-2';
+    probe.pollKey = '';
+    filesPoll();
+    markup = show(<TachoFileScreen />);
+    expect(noteOf('Belongs to')).toBe(DRIVER_DENIED);
+    expect(rowOf('Evidence driver 2')?.onPress).toBeUndefined();
+    expect(rowOf('Evidence driver 2')?.chevron).toBe(false);
+    expect(markup).toContain(DRIVER_DENIED);
+
+    probe.allowed = ['tacho.read', 'drivers.read'];
+    probe.pollKey = '';
+    filesPoll();
+    show(<TachoFileScreen />);
+    expect(noteOf('Belongs to')).toBeUndefined();
+    rowOf('Evidence driver 2')?.onPress?.();
+    expectPush('/more/driver/[id]', { id: 'fixture-driver-2' });
+  });
+
+  it('reports a missing file with a way back instead of an empty detail', () => {
+    probe.allowed = ['tacho.read'];
+    probe.id = 'fixture-missing';
+    filesPoll();
+    const markup = show(<TachoFileScreen />);
+    expect(markup).toContain('The install could not be reached. Try again.');
+    expect(markup).toContain('Back');
+    expect(markup).not.toContain('Completeness');
+  });
+});
+
+describe('Tachograph compliance', () => {
+  const compliancePoll = () =>
+    probe.poll.mockImplementation(
+      (
+        path: string,
+        options?: {
+          params?: Record<string, string>;
+          query?: Record<string, string>;
+        },
+      ) => {
+        if (path !== '/v1/tacho/drivers/{id}/compliance') return reading();
+        if (options?.params?.id !== TACHO_COMPLIANCE.driverId) {
+          return reading(null, { error: 'Not found' });
+        }
+        return reading({
+          ...TACHO_COMPLIANCE,
+          from: options.query?.from ?? TACHO_COMPLIANCE.from,
+          to: options.query?.to ?? TACHO_COMPLIANCE.to,
+        });
+      },
+    );
+  const complianceQuery = (from: string, to: string) => ({
+    params: { id: TACHO_COMPLIANCE.driverId },
+    query: { from, to },
+    resetOnKeyChange: true,
+    dropOnRefusal: true,
+  });
+
+  it('hides TachoSync without tacho.read and explains direct compliance and sync links', () => {
+    probe.allowed = ['drivers.read'];
+    let markup = show(<More />);
+    expect(markup).not.toContain('TachoSync');
+    markup = show(<TachoComplianceScreen />);
+    expect(markup).toContain('This screen needs tacho.read');
+    expect(markup).toContain('does not allow');
+    markup = show(<TachoSyncScreen />);
+    expect(markup).toContain('This screen needs tacho.read');
+    expect(probe.poll).not.toHaveBeenCalled();
+    expect(probe.load).not.toHaveBeenCalled();
+    probe.allowed = ['tacho.read'];
+    markup = show(<More />);
+    expect(markup).toContain('TachoSync');
+    rowOf('TachoSync')?.onPress?.();
+    expect(probe.push).toHaveBeenCalledWith({ pathname: '/more/tacho-sync' });
+  });
+
+  it('shows the fixture reading with server figures, gaps never a rest, and asks each period', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-28T12:00:00.000Z'));
+    probe.allowed = ['tacho.read'];
+    probe.organizationTimezone = 'UTC';
+    probe.id = TACHO_COMPLIANCE.driverId;
+    expect(complianceWindow(DEFAULT_COMPLIANCE_PERIOD, 'UTC', '2026-12-28')).toEqual({
+      from: '2026-12-01',
+      to: '2026-12-28',
+    });
+    compliancePoll();
+    await mounted(<TachoComplianceScreen />, async ({ json }) => {
+      expect(probe.poll).toHaveBeenLastCalledWith(
+        '/v1/tacho/drivers/{id}/compliance',
+        complianceQuery('2026-12-01', '2026-12-28'),
+      );
+      expect(probe.segments).toHaveLength(1);
+      expect(probe.segments[0]?.label).toBe('Period');
+      expect(probe.segments[0]?.chosen).toBe(DEFAULT_COMPLIANCE_PERIOD);
+      expect(probe.segments[0]?.choices).toEqual(COMPLIANCE_PERIODS);
+      const zone = TACHO_COMPLIANCE.timeZone;
+      expect(rowOf('Period')?.value).toBe(
+        `${calendarDay(TACHO_COMPLIANCE.from, zone)} – ${calendarDay(TACHO_COMPLIANCE.to, zone)}`,
+      );
+      expect(rowOf('Card files read')?.value).toBe(String(TACHO_COMPLIANCE.files));
+      expect(rowOf('Days counted in')?.value).toBe(zone);
+      expect(rowOf('Basis')?.subtitle).toBe(complianceBasisText(TACHO_COMPLIANCE.files, zone));
+      expect(noteOf('Reading')).toBe(INDICATIVE_NOTE);
+      expect(noteOf('Days without a file')).toBe(complianceGapsText(TACHO_COMPLIANCE.gaps, zone));
+      const text = json();
+      for (const infringement of TACHO_COMPLIANCE.infringements) {
+        const row = rowOf(RULE_LABEL[infringement.rule]);
+        expect(row?.subtitle).toBe(`${measuredText(infringement)} · ${infringement.message}`);
+        expect((row?.trailing as { props?: { label?: string } } | undefined)?.props?.label).toBe(
+          TACHO_SEVERITY[infringement.severity].label,
+        );
+        expect(row?.untruncated).toBe(true);
+      }
+      expect(text).toContain('4 h 45 min of 4 h 30 min');
+      expect(text).toContain('12 h 15 min of 9 h');
+      expect(text).toContain('9 h of 11 h');
+      for (const day of TACHO_COMPLIANCE.days) {
+        expect(rowOf(calendarDay(day.date, zone))?.subtitle).toBe(dayTotalsText(day));
+        expect(rowOf(calendarDay(day.date, zone))?.untruncated).toBe(true);
+      }
+      expect(rowOf(calendarDay('2026-12-10', zone))?.subtitle).toBe(
+        'Driving 7 h 45 min · Work 30 min · Availability 15 min · Rest 9 h · Unknown 6 h 30 min',
+      );
+      for (const gap of TACHO_COMPLIANCE.gaps) {
+        expect(rowOf(gapText(gap, zone))?.subtitle).toBe(gapNote(gap));
+      }
+      expect(rowOf(gapText(TACHO_COMPLIANCE.gaps[0]!, zone))?.subtitle).toBe(
+        'No card file covers this day; it is not counted as rest.',
+      );
+      expect(rowOf(gapText(TACHO_COMPLIANCE.gaps[1]!, zone))?.subtitle).toBe(
+        'No card file covers these days; they are not counted as rest.',
+      );
+      for (const gap of TACHO_COMPLIANCE.gaps) {
+        expect(
+          probe.rows.some(
+            (row) =>
+              row.title === calendarDay(gap.from, zone) && row.subtitle?.startsWith('Driving '),
+          ),
+        ).toBe(false);
+      }
+      await act(async () => probe.segments[0]?.onChoose('7'));
+      expect(probe.poll).toHaveBeenLastCalledWith(
+        '/v1/tacho/drivers/{id}/compliance',
+        complianceQuery('2026-12-22', '2026-12-28'),
+      );
+      expect(rowOf('Period')?.value).toBe(
+        `${calendarDay('2026-12-22', zone)} – ${calendarDay('2026-12-28', zone)}`,
+      );
+    });
+  });
+
+  it('recomputes the period window when the install day passes midnight while focused', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-28T23:59:00.000Z'));
+    probe.allowed = ['tacho.read'];
+    probe.organizationTimezone = 'UTC';
+    probe.id = TACHO_COMPLIANCE.driverId;
+    compliancePoll();
+    await mounted(<TachoComplianceScreen />, async () => {
+      expect(probe.poll).toHaveBeenLastCalledWith(
+        '/v1/tacho/drivers/{id}/compliance',
+        complianceQuery('2026-12-01', '2026-12-28'),
+      );
+      await act(async () => {
+        vi.advanceTimersByTime(60_000);
+      });
+      expect(probe.poll).toHaveBeenLastCalledWith(
+        '/v1/tacho/drivers/{id}/compliance',
+        complianceQuery('2026-12-02', '2026-12-29'),
+      );
+    });
+  });
+
+  it('answers the compliance read from the fixture for its window and refuses unknown drivers', async () => {
+    const fixture = createFixtureTransport();
+    const url = new URL(
+      `/v1/tacho/drivers/${TACHO_COMPLIANCE.driverId}/compliance`,
+      FIXTURE_ORIGIN,
+    );
+    url.searchParams.set('from', TACHO_COMPLIANCE.from);
+    url.searchParams.set('to', TACHO_COMPLIANCE.to);
+    const reply = await fixture.fetch(url);
+    expect(reply.status).toBe(200);
+    expect(await reply.json()).toEqual(TACHO_COMPLIANCE);
+    const windowAnswer = async (from: string, to: string) => {
+      const requested = new URL(
+        `/v1/tacho/drivers/${TACHO_COMPLIANCE.driverId}/compliance`,
+        FIXTURE_ORIGIN,
+      );
+      requested.searchParams.set('from', from);
+      requested.searchParams.set('to', to);
+      const answer = await fixture.fetch(requested);
+      expect(answer.status).toBe(200);
+      return (await answer.json()) as typeof TACHO_COMPLIANCE;
+    };
+    expect(await windowAnswer('2026-12-22', '2026-12-28')).toMatchObject({
+      driverId: TACHO_COMPLIANCE.driverId,
+      from: '2026-12-22',
+      to: '2026-12-28',
+      files: TACHO_COMPLIANCE.files,
+      days: [],
+      infringements: [],
+      gaps: [{ from: '2026-12-22', to: '2026-12-22' }],
+    });
+    const acrossMidnight = await windowAnswer('2026-12-15', '2026-12-15');
+    expect(acrossMidnight.infringements.map((infringement) => infringement.rule)).toEqual([
+      'daily_rest',
+    ]);
+    expect(acrossMidnight.days).toEqual([]);
+    expect(acrossMidnight.gaps).toEqual([]);
+    const missing = await fixture.fetch(
+      new URL(
+        '/v1/tacho/drivers/fixture-missing/compliance?from=2026-12-01&to=2026-12-28',
+        FIXTURE_ORIGIN,
+      ),
+    );
+    expect(missing.status).toBe(404);
+    const invalid = await fixture.fetch(
+      new URL(
+        `/v1/tacho/drivers/${TACHO_COMPLIANCE.driverId}/compliance?from=2026-12-28&to=2026-12-01`,
+        FIXTURE_ORIGIN,
+      ),
+    );
+    expect(invalid.status).toBe(400);
+  });
+});
+
+describe('TachoSync status', () => {
+  const syncReading = (state: TachoSyncState) =>
+    probe.load.mockImplementation(() => reading(state));
+
+  it('reads every field of the linked status and offers no link, unlink or import control', async () => {
+    probe.allowed = ['tacho.read'];
+    const reload = vi.fn();
+    probe.load.mockImplementation(() => ({ ...reading(TACHO_SYNC_LINKED), reload }));
+    const company = TACHO_SYNC_LINKED.company!;
+    await mounted(<TachoSyncScreen />, async ({ json }) => {
+      expect(probe.load).toHaveBeenCalledWith('/v1/tacho/sync', { dropOnRefusal: true });
+      expect(probe.poll).not.toHaveBeenCalled();
+      expect(rowOf(linkedText(company.name))?.subtitle).toBe('Recorded company link');
+      expect(noteOf('Link')).toContain('recorded stored link');
+      expect(noteOf('Link')).toContain('no claim');
+      expect(noteOf('Link')).toContain('enabled or healthy');
+      expect(noteOf('Link')).toContain('TachoSync is enabled');
+      expect(noteOf('Link')).not.toContain('imported every hour');
+      expect(noteOf('Import')).toContain('recorded past progress');
+      expect(noteOf('Import')).toContain('No enabled or healthy importer is claimed');
+      expect(noteOf('Import')).toContain('requires TachoSync enabled');
+      expect(rowOf('Last run')?.value).toBe(
+        dateTime(TACHO_SYNC_LINKED.lastRunAt!, 'Pacific/Honolulu'),
+      );
+      expect(rowOf('Last error')?.value).toBe('None');
+      expect(rowOf('Imported')?.value).toBe(importedText(TACHO_SYNC_LINKED.imported));
+      expect(rowOf('Imported through')?.value).toBe(
+        dateTime(TACHO_SYNC_LINKED.checkpoint!, 'Pacific/Honolulu'),
+      );
+      const text = json();
+      for (const control of ['Link company', 'Unlink', 'Run import', 'Enter key', 'Save']) {
+        expect(text).not.toContain(control);
+      }
+      expect(text).toContain('Check again');
+      expect(probe.buttons.map((button) => button.label)).toEqual(['Check again']);
+      await act(async () => probe.buttons[0]?.onPress?.());
+      expect(reload).toHaveBeenCalledTimes(1);
+      expect(probe.load).toHaveBeenCalledTimes(1);
+      expect(probe.poll).not.toHaveBeenCalled();
+    });
+  });
+
+  it('shows the last import error and a not-linked install without any control to change it', () => {
+    probe.allowed = ['tacho.read'];
+    syncReading(TACHO_SYNC_FAILING);
+    let markup = show(<TachoSyncScreen />);
+    expect(rowOf('Last error')?.subtitle).toBe(TACHO_SYNC_FAILING.lastError);
+    expect(rowOf('Last error')?.value).toBeUndefined();
+    expect(markup).toContain('vu files: timed out');
+    probe.rows.length = 0;
+    probe.groups.length = 0;
+    syncReading(TACHO_SYNC_UNLINKED);
+    markup = show(<TachoSyncScreen />);
+    expect(markup).toContain('Not linked');
+    expect(rowOf('Not linked')?.subtitle).toContain('console');
+    expect(markup).toContain('Set FS_SECRET_KEY on this install to store a TachoSync key.');
+    expect(rowOf('Last run')?.value).toBe('Not run yet');
+    expect(rowOf('Last error')?.value).toBe('None');
+    expect(rowOf('Imported')?.value).toBe(importedText(0));
+    expect(rowOf('Imported through')?.value).toBe('Nothing imported yet');
+    for (const control of ['Link company', 'Unlink', 'Run import', 'Enter key', 'Save']) {
+      expect(markup).not.toContain(control);
+    }
+  });
+
+  it('answers the sync read from the fixture journal and refuses every sync write', async () => {
+    const fixture = createFixtureTransport();
+    const headers = { Cookie: 'fs_session=fixture-session' };
+    const reply = await fixture.fetch(`${FIXTURE_ORIGIN}/v1/tacho/sync`, { headers });
+    expect(reply.status).toBe(200);
+    expect(await reply.json()).toEqual(TACHO_SYNC_LINKED);
+    for (const [method, path] of [
+      ['POST', '/v1/tacho/sync/run'],
+      ['POST', '/v1/tacho/sync/companies'],
+      ['PUT', '/v1/tacho/sync'],
+      ['DELETE', '/v1/tacho/sync'],
+    ] as const) {
+      const refused = await fixture.fetch(`${FIXTURE_ORIGIN}${path}`, { method, headers });
+      expect(refused.status, `${method} ${path}`).toBe(405);
+    }
+    const [first, ...writes] = fixture.requests;
+    expect(first).toEqual({ method: 'GET', path: '/v1/tacho/sync', query: [], status: 200 });
+    expect(writes).toHaveLength(4);
+    expect(writes.every((request) => request.status === 405 && request.method !== 'GET')).toBe(
+      true,
+    );
   });
 });

@@ -18,6 +18,8 @@ import { MANAGEMENT_GROUP, MANAGEMENT_WRITES, managementFixture } from './manage
 import type { Answer, Me, Params, Query, Readable, Units, Zone, ZoneVisits } from './schema';
 import { SETTINGS_FIXTURE } from './settings.fixture';
 import { newTachoFixtureStage, tachoDueRead, tachoReads } from './tacho.fixture';
+import { tachoComplianceRead, tachoComplianceReads } from './tachoCompliance.fixture';
+import { tachoSyncReads } from './tachoSync.fixture';
 import { fixtureUnit } from './unit.fixture';
 import { UNIT_GROUPS, VISITS, ZONE_GROUPS, ZONES } from './zone.fixture';
 
@@ -174,6 +176,9 @@ export const screenReads: readonly FixtureRead[] = [
     ],
     answer: <ZoneVisits>{ visits: [], total: 0, page: 1, pageSize: LIMITS.pageSize },
   }),
+  // Tachograph compliance and TachoSync status are read-only screens outside the hosted flow.
+  ...tachoComplianceReads,
+  ...tachoSyncReads,
 ];
 
 const allReads: readonly FixtureRead[] = [...navigationReads, ...screenReads];
@@ -258,6 +263,8 @@ export const createFixtureTransport = (report?: (request: FixtureRequest) => voi
       }
       const tacho = tachoDueRead(url, tachoStage);
       if (tacho) return tacho;
+      const compliance = tachoComplianceRead(url);
+      if (compliance) return compliance;
       if (
         allReads.some((fixture) => requestPath(fixture) === url.pathname) &&
         !allReads.some((fixture) => read(url, fixture))

@@ -53,6 +53,10 @@ export const LIMITS = {
   /** How far back the day picker on the track screen offers to go. */
   historyDays: num(process.env.EXPO_PUBLIC_FS_HISTORY_DAYS, 14),
 
+  /** A driver's compliance opens over this many days: the stretch one driver card download is due
+   *  to cover. A person asks for the shorter and longer periods offered around it. */
+  tachoComplianceDays: num(process.env.EXPO_PUBLIC_FS_TACHO_COMPLIANCE_DAYS, 28),
+
   /** Units compared on one replay clock. Each is another track read, and three keeps one person's
    *  comparison legible on a phone; a further unit is refused with this reason. */
   replayUnits: num(process.env.EXPO_PUBLIC_FS_REPLAY_UNITS, 3),

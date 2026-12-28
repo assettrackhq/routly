@@ -17,6 +17,7 @@ import { DriverPerson } from './DriverPerson';
 function Opened({ initial, error }: { initial: Detail; error: string | null }) {
   const [detail, setDetail] = useState(initial);
   const canWrite = accessDecision(useAccess(), 'drivers.write').state === 'ready';
+  const canReadTacho = accessDecision(useAccess(), 'tacho.read').state === 'ready';
   // Polling refreshes the record only when the server's answer changed; an equal poll keeps the
   // held object, so a form's draft is not reset every interval.
   useEffect(() => setDetail(initial), [initial]);
@@ -43,6 +44,16 @@ function Opened({ initial, error }: { initial: Detail; error: string | null }) {
           <ListRow title="Assigned vehicle" value="Not assigned" chevron={false} />
         )}
       </Group>
+      {canReadTacho ? (
+        <Group title="Tachograph">
+          <ListRow
+            title="Tachograph compliance"
+            subtitle="Indicative infringements over a period"
+            icon="doc.text"
+            onPress={go(to('tachoCompliance', { id: driver.id }))}
+          />
+        </Group>
+      ) : null}
       <DriverIdentifiers
         driverId={driver.id}
         idents={idents}

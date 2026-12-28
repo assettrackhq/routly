@@ -10,6 +10,8 @@ import type {
   Role,
   SdRequest,
   TachoDue,
+  TachoFile,
+  TachoInfringement,
   Unit,
 } from '@/api/schema';
 import type { Tone } from '@/theme/tokens';
@@ -160,4 +162,36 @@ export const TACHO_DUE: Record<TachoDue['state'], Meta> = {
   overdue: { label: 'Overdue', tone: 'danger', icon: 'exclamationmark.circle.fill' },
   soon: { label: 'Due soon', tone: 'warning', icon: 'clock.fill' },
   ok: { label: 'On time', tone: 'neutral', icon: 'checkmark.circle' },
+};
+
+export const TACHO_KIND: Record<TachoFile['kind'], Meta> = {
+  vu: { label: 'Vehicle unit', tone: 'neutral', icon: 'truck.box.fill' },
+  card: { label: 'Driver card', tone: 'neutral', icon: 'person.text.rectangle.fill' },
+};
+
+/** A file the parser could not read is still kept: damaged says so rather than hiding it. */
+export const TACHO_COMPLETENESS: Record<TachoFile['completeness'], Meta> = {
+  full: { label: 'Full', tone: 'success', icon: 'checkmark.circle.fill' },
+  partial: { label: 'Partial', tone: 'info', icon: 'circle.lefthalf.filled' },
+  overview_only: { label: 'Overview only', tone: 'warning', icon: 'list.bullet' },
+  damaged: { label: 'Damaged', tone: 'danger', icon: 'exclamationmark.triangle.fill' },
+};
+
+export const TACHO_SIGNATURE: Record<TachoFile['signature'], Meta> = {
+  valid: { label: 'Valid', tone: 'success', icon: 'checkmark.circle.fill' },
+  invalid: { label: 'Invalid', tone: 'danger', icon: 'exclamationmark.circle.fill' },
+  chain_incomplete: { label: 'Chain incomplete', tone: 'warning', icon: 'link' },
+  unchecked: { label: 'Not checked', tone: 'neutral', icon: 'questionmark.circle' },
+};
+
+export const TACHO_SOURCE: Record<TachoFile['source'], Meta> = {
+  upload: { label: 'Uploaded', tone: 'neutral', icon: 'square.and.arrow.up' },
+  tachosync: { label: 'TachoSync', tone: 'info', icon: 'arrow.down.circle' },
+};
+
+/** The Annex I to 2016/403 bands; the two serious bands both need a person, the minor one warns. */
+export const TACHO_SEVERITY: Record<TachoInfringement['severity'], Meta> = {
+  minor: { label: 'Minor', tone: 'warning', icon: 'exclamationmark.circle' },
+  serious: { label: 'Serious', tone: 'danger', icon: 'exclamationmark.triangle.fill' },
+  very_serious: { label: 'Very serious', tone: 'danger', icon: 'exclamationmark.octagon.fill' },
 };
