@@ -2,12 +2,13 @@
 // answer; the phone only picks the window of days and draws it, saying what the reading does not
 // weigh and which zone counted the days.
 import { Stack } from 'expo-router';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { readFailure } from '@/api/failure';
-import { usePoll } from '@/api/hooks';
+import { usePoll, useWatching } from '@/api/hooks';
 import type { TachoCompliance as Reading } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { TACHO_SEVERITY } from '@/domain/meta';
+import { dayStamp, instantAt } from '@/lib/format';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { to } from '@/navigation/routes';
 import { Busy, Group, Inset, ListRow, Page, Pill, Refusal, Segments } from '@/ui';
@@ -71,6 +72,7 @@ function Opened({
                 key={`${infringement.rule}:${infringement.start}:${index}`}
                 title={RULE_LABEL[infringement.rule]}
                 subtitle={`${measuredText(infringement)} · ${infringement.message}`}
+                untruncated
                 trailing={<Pill label={severity.label} tone={severity.tone} />}
                 icon={severity.icon}
                 iconTone={severity.tone}
@@ -111,6 +113,7 @@ function Opened({
               key={day.date}
               title={calendarDay(day.date, zone)}
               subtitle={dayTotalsText(day)}
+              untruncated
               chevron={false}
             />
           ))
@@ -120,10 +123,28 @@ function Opened({
   );
 }
 
+/**
+ * Today on the install's calendar, refreshed when its local midnight passes while this screen is
+ * focused, so a period open overnight starts asking for the new day's window.
+ */
+function useInstallDay(zone: string): string {
+  const watching = useWatching();
+  const [day, setDay] = useState(() => dayStamp(0, zone));
+  useEffect(() => {
+    setDay(dayStamp(0, zone));
+    if (!watching) return;
+    const midnight = instantAt(dayStamp(-1, zone), '00', zone);
+    const timer = setTimeout(() => setDay(dayStamp(0, zone)), Math.max(0, midnight - Date.now()));
+    return () => clearTimeout(timer);
+  }, [watching, zone, day]);
+  return day;
+}
+
 export function TachoCompliance({ id }: { id: string }) {
   const { organizationTimezone } = useSession();
   const [period, setPeriod] = useState(DEFAULT_COMPLIANCE_PERIOD);
-  const { from, to: through } = complianceWindow(period, organizationTimezone);
+  const today = useInstallDay(organizationTimezone);
+  const { from, to: through } = complianceWindow(period, organizationTimezone, today);
   const reading = usePoll('/v1/tacho/drivers/{id}/compliance', {
     params: { id },
     query: { from, to: through },

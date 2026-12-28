@@ -177,6 +177,7 @@ function Opened({ detail, error }: { detail: Detail; error: string | null }) {
               // biome-ignore lint/suspicious/noArrayIndexKey: warnings have no id and the same warning can repeat, so the parser's order is the list
               key={`${index}:${warning}`}
               title={warning}
+              untruncated
               icon="exclamationmark.triangle.fill"
               iconTone="warning"
               chevron={false}

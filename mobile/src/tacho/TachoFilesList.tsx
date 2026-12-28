@@ -15,6 +15,7 @@ import { usePaged, usePaging } from '@/lib/pages';
 import { to } from '@/navigation/routes';
 import { GUTTER, SPACE, useTheme } from '@/theme';
 import { ask, Busy, Chips, Empty, Group, ListRow, Pill, Refusal, RowDivider } from '@/ui';
+import { DriverPicker, type PickedDriver } from './DriverPicker';
 import {
   fileTitle,
   identityText,
@@ -60,15 +61,12 @@ export function TachoFilesList() {
   const [kind, setKind] = useState<TachoFile['kind'] | null>(null);
   const [matched, setMatched] = useState<'true' | 'false' | null>(null);
   const [vehicleId, setVehicleId] = useState<string | null>(null);
-  const [driverId, setDriverId] = useState<string | null>(null);
+  const [driver, setDriver] = useState<PickedDriver | null>(null);
+  const [pickingDriver, setPickingDriver] = useState(false);
   const canPickDrivers = accessDecision(useAccess(), 'drivers.read').state === 'ready';
   const vehicles = usePoll('/v1/vehicles');
-  const drivers = usePoll('/v1/drivers', {
-    query: { page: '1', pageSize: String(LIMITS.pageSize) },
-    skip: !canPickDrivers,
-  });
   const vehicleList = vehicles.data?.vehicles ?? [];
-  const driverList = (drivers.data?.drivers ?? []).map((row) => row.driver);
+  const driverId = driver?.id ?? null;
   const filterKey = `${kind ?? ''}|${matched ?? ''}|${vehicleId ?? ''}|${driverId ?? ''}`;
   const paging = usePaging(filterKey);
   const load = usePoll('/v1/tacho/files', {
@@ -80,6 +78,7 @@ export function TachoFilesList() {
       page: String(paging.page),
       pageSize: String(LIMITS.pageSize),
     },
+    resetOnKeyChange: true,
   });
   const { rows, more, pulling, pull, next } = usePaged(
     paging,
@@ -97,19 +96,10 @@ export function TachoFilesList() {
     });
   };
 
-  const pickDriver = () => {
-    const picks = [
-      { label: 'Any driver' },
-      ...driverList.map((driver) => ({ label: driver.name })),
-    ];
-    ask('Driver', picks, (at) => {
-      if (at === null) return;
-      setDriverId(at === 0 ? null : (driverList[at - 1]?.id ?? null));
-    });
-  };
+  const pickDriver = () => setPickingDriver(true);
 
   const vehicleName = vehicleList.find((unit) => unit.id === vehicleId)?.name ?? 'Any vehicle';
-  const driverName = driverList.find((driver) => driver.id === driverId)?.name ?? 'Any driver';
+  const driverName = driver?.name ?? 'Any driver';
 
   return (
     <View style={{ flex: 1 }}>
@@ -119,7 +109,7 @@ export function TachoFilesList() {
           <Refusal>{load.error}</Refusal>
         </View>
       ) : null}
-      {load.loading ? (
+      {load.loading && rows.length === 0 ? (
         <Busy label="Asking the install which tachograph files it keeps…" />
       ) : (
         <FlatList
@@ -164,6 +154,14 @@ export function TachoFilesList() {
           )}
         />
       )}
+      {canPickDrivers ? (
+        <DriverPicker
+          visible={pickingDriver}
+          chosenId={driverId}
+          onClose={() => setPickingDriver(false)}
+          onChoose={setDriver}
+        />
+      ) : null}
     </View>
   );
 }

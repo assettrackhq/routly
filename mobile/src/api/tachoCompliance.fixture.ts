@@ -1,7 +1,8 @@
 // One driver's indicative compliance for the hosted fixture: infringements across the three
 // severity bands, covered days with every activity total and gaps that are never a rest.
+import { dayOf } from '@/lib/format';
 import type { FixtureRead, FixtureResponse } from './fixtures';
-import type { TachoCompliance } from './schema';
+import type { TachoCompliance, TachoGap, TachoInfringement } from './schema';
 
 export const TACHO_COMPLIANCE: TachoCompliance = {
   driverId: 'fixture-driver-2',
@@ -78,9 +79,25 @@ export const tachoComplianceReads: readonly FixtureRead[] = [
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
+const within = (day: string, from: string, to: string): boolean => day >= from && day <= to;
+
+const overlaps = (infringement: TachoInfringement, from: string, to: string): boolean => {
+  const zone = TACHO_COMPLIANCE.timeZone;
+  const start = dayOf(new Date(infringement.start), zone);
+  const end = dayOf(new Date(infringement.end), zone);
+  return within(start, from, to) || within(end, from, to) || (start < from && end > to);
+};
+
+const clipGap = (gap: TachoGap, from: string, to: string): TachoGap | null => {
+  const start = gap.from < from ? from : gap.from;
+  const end = gap.to > to ? to : gap.to;
+  return start <= end ? { from: start, to: end } : null;
+};
+
 /**
  * The screen chooses its window from today in the install's zone, so the fixture answers any
- * valid `from`/`to` pair for its driver and prints the requested period in the answer.
+ * valid `from`/`to` pair for its driver, keeping its card-file count as the context read before
+ * `from` and limiting days, infringements and gaps to the requested period.
  */
 export function tachoComplianceRead(url: URL): FixtureResponse | null {
   const match = /^\/v1\/tacho\/drivers\/([^/]+)\/compliance$/.exec(url.pathname);
@@ -103,6 +120,19 @@ export function tachoComplianceRead(url: URL): FixtureResponse | null {
   if (!from || !to || !DAY.test(from) || !DAY.test(to) || from > to) return null;
   return {
     status: 200,
-    answer: { ...TACHO_COMPLIANCE, driverId, from, to },
+    answer: {
+      ...TACHO_COMPLIANCE,
+      driverId,
+      from,
+      to,
+      days: TACHO_COMPLIANCE.days.filter((day) => within(day.date, from, to)),
+      infringements: TACHO_COMPLIANCE.infringements.filter((infringement) =>
+        overlaps(infringement, from, to),
+      ),
+      gaps: TACHO_COMPLIANCE.gaps.flatMap((gap) => {
+        const clipped = clipGap(gap, from, to);
+        return clipped ? [clipped] : [];
+      }),
+    },
   };
 }

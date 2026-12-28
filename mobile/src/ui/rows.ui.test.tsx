@@ -32,7 +32,12 @@ vi.mock('./base', () => ({
   Card: ({ children }: { children?: ReactNode }) => createElement('div', null, children),
   Divider: () => createElement('hr'),
   Row: ({ children }: { children?: ReactNode }) => createElement('div', null, children),
-  Txt: ({ children }: { children?: ReactNode }) => createElement('span', null, children),
+  Txt: ({ children, numberOfLines }: { children?: ReactNode; numberOfLines?: number }) =>
+    createElement(
+      'span',
+      { 'data-lines': numberOfLines === undefined ? 'none' : String(numberOfLines) },
+      children,
+    ),
 }));
 vi.mock('./icon', () => ({ BADGE: 32, Badge: () => null, Chevron: () => null }));
 
@@ -51,5 +56,20 @@ it('exposes a selected row to accessibility services', async () => {
     );
   });
   expect(widget?.root.findByType('button').props.accessibilityState).toEqual({ selected: false });
+  await act(async () => widget?.unmount());
+});
+
+it('wraps both the title and subtitle of an untruncated row', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  let widget: ReactTestRenderer | undefined;
+  await act(async () => {
+    widget = create(<ListRow title="Long title" subtitle="Long subtitle" untruncated chevron={false} />);
+  });
+  const lines = () => widget?.root.findAllByType('span').map((span) => span.props['data-lines']);
+  expect(lines()).toEqual(['none', 'none']);
+  await act(async () => {
+    widget?.update(<ListRow title="Long title" subtitle="Long subtitle" chevron={false} />);
+  });
+  expect(lines()).toEqual(['1', '2']);
   await act(async () => widget?.unmount());
 });

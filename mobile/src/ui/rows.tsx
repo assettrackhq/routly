@@ -120,7 +120,11 @@ export function ListRow({
           {title}
         </Txt>
         {subtitle ? (
-          <Txt face="footnote" tone={subtitleTone ?? 'muted'} numberOfLines={2}>
+          <Txt
+            face="footnote"
+            tone={subtitleTone ?? 'muted'}
+            numberOfLines={untruncated ? undefined : 2}
+          >
             {subtitle}
           </Txt>
         ) : null}
