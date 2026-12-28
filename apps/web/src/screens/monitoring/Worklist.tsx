@@ -70,6 +70,7 @@ export function Worklist({
   me?: Me | null;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
   const [command, setCommand] = useState<GroupCommandPick | null>(null);
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState('');
@@ -83,7 +84,8 @@ export function Worklist({
   const closeCommand = () => {
     const trigger = command?.trigger;
     setCommand(null);
-    requestAnimationFrame(() => trigger?.focus());
+    // A live update may have taken the group's header, and its button with it.
+    requestAnimationFrame(() => (trigger?.isConnected ? trigger : searchButton.current)?.focus());
   };
   return (
     <Panel
@@ -93,6 +95,7 @@ export function Worklist({
       scroll={false}
       actions={
         <Button
+          ref={searchButton}
           variant="ghost"
           size="icon"
           onClick={() => {

@@ -293,7 +293,7 @@ export function GroupCommandDialog({
       footer={
         run ? (
           <>
-            <Button ref={closeRef} variant="ghost" onClick={onClose}>
+            <Button ref={closeRef} variant="ghost" onClick={onClose} data-autofocus>
               {m.common_button_close()}
             </Button>
             {queued.length ? (
