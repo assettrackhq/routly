@@ -13,7 +13,7 @@ import { Icon, Tap, Txt } from '@/ui';
 import { Player } from './livePlayer';
 import { openLive } from './liveRequest';
 import { holdLive } from './liveStop';
-import { playerFailure } from './liveText';
+import { liveFailure, playerFailure } from './liveText';
 
 export { openLive } from './liveRequest';
 
@@ -29,7 +29,7 @@ export type LivePhase =
   | { state: 'asking'; uri?: string }
   | { state: 'playing' | 'stalled'; uri: string }
   | { state: 'stopped' }
-  | { state: 'failed'; error: string };
+  | { state: 'offline' | 'busy' | 'failed'; error: string };
 
 // The stop names a channel, not a viewer: the grid, the unit's header and the live screen may hold
 // the same channel in turn, and the one let go must not cut off the one that took it. A stop waits
@@ -72,6 +72,7 @@ function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = t
       if (gone.signal.aborted) void release();
     };
     const body: LiveBody = from ? { channel, sub: !hd, from } : { channel, sub: !hd };
+    let connected = false;
     const uri = endpoint(
       base,
       '/v1/live/{vehicleId}/{channel}/{file}',
@@ -82,6 +83,7 @@ function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = t
     openLive(base, vehicleId, body, gone.signal).then(
       () => {
         if (gone.signal.aborted) return stray();
+        connected = true;
         setPhase({ state: 'asking', uri });
       },
       (reason: unknown) => {
@@ -90,23 +92,33 @@ function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = t
         if (reason instanceof ApiError && reason.status === 401) {
           return fail(reason.message, true);
         }
-        setPhase({
-          state: 'failed',
-          error: reason instanceof Error ? reason.message : String(reason),
-        });
+        const error = reason instanceof Error ? reason.message : String(reason);
+        if (
+          reason instanceof ApiError &&
+          reason.status === 409 &&
+          reason.message === liveFailure(409, 'offline')
+        ) {
+          setPhase({ state: 'offline', error });
+        } else if (reason instanceof ApiError && reason.status === 429) {
+          setPhase({ state: 'busy', error });
+        } else {
+          setPhase({ state: 'failed', error });
+        }
       },
     );
-    const beat = setInterval(
-      () =>
-        void openLive(base, vehicleId, body, gone.signal).then(
-          () => stray(),
-          (reason: unknown) => {
-            if (gone.signal.aborted) return stray();
-            if (reason instanceof ApiError) fail(reason.message, reason.status === 401);
-          },
-        ),
-      LIMITS.keepaliveMs,
-    );
+    const beat = setInterval(() => {
+      if (!connected) return;
+      void openLive(base, vehicleId, body, gone.signal).then(
+        () => stray(),
+        (reason: unknown) => {
+          if (gone.signal.aborted) return stray();
+          if (reason instanceof ApiError) {
+            connected = false;
+            fail(reason.message, reason.status === 401);
+          }
+        },
+      );
+    }, LIMITS.keepaliveMs);
     return () => {
       gone.abort();
       clearInterval(beat);
@@ -191,7 +203,13 @@ export function LiveView({
     <View
       style={[{ backgroundColor: playing ? FIXED.ground : FIXED.still, overflow: 'hidden' }, style]}
     >
-      {on && phase.state !== 'stopped' && phase.state !== 'failed' && phase.uri !== undefined ? (
+      {on &&
+      phase.state !== 'stopped' &&
+      phase.state !== 'failed' &&
+      phase.state !== 'offline' &&
+      phase.state !== 'busy' &&
+      'uri' in phase &&
+      phase.uri !== undefined ? (
         <Player
           uri={phase.uri}
           muted={muted}
@@ -239,7 +257,7 @@ export function LiveView({
           </Txt>
         </Cover>
       ) : null}
-      {on && phase.state === 'failed' ? (
+      {on && (phase.state === 'failed' || phase.state === 'offline' || phase.state === 'busy') ? (
         <Cover>
           <Retry reason={phase.error} retry={retry} />
         </Cover>

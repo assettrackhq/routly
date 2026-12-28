@@ -9,23 +9,24 @@ A phone client for one Routly Core install: where the fleet is now, what one veh
 doing, what the cameras filed, and the clip of a moment somebody is asking about. Four tabs, each
 answering a question somebody asks while walking.
 
-| Screen   | The question it answers                                                                                        |
-| -------- | -------------------------------------------------------------------------------------------------------------- |
-| Sign in  | Which install, and who am I.                                                                                   |
-| Fleet    | Where is everything, and what is moving: a grid of cameras, live, or a map.                                    |
-| Unit     | What is this vehicle doing; its live view, its route, its settings.                                            |
-| Track    | Where has it been today, trip by trip.                                                                         |
-| Events   | What did the cameras flag, by day, and what still needs a decision.                                            |
-| Event    | What happened: the footage per camera, the speed, the review, the export.                                      |
-| Find     | Who passed this place around this time, and the clip of it.                                                    |
-| Videos   | What was saved, what is still coming off an SD card, what is shared.                                           |
-| Account  | Who is signed in, your name, password, email, units, appearance, alarm preferences and mutes, and signing out. |
-| Recovery | A forgotten password or a new sign-in address, by mailed link.                                                 |
+| Screen     | The question it answers                                                                                        |
+| ---------- | -------------------------------------------------------------------------------------------------------------- |
+| Sign in    | Which install, and who am I.                                                                                   |
+| Fleet      | Where is everything, and what is moving: a grid of cameras, live, or a map.                                    |
+| Unit       | What is this vehicle doing; its live view, its route, its settings.                                            |
+| Track      | Where has it been today, trip by trip.                                                                         |
+| Events     | What did the cameras flag, by day, and what still needs a decision.                                            |
+| Event      | What happened: the footage per camera, the speed, the review, the export.                                      |
+| Find       | Who passed this place around this time, and the clip of it.                                                    |
+| Videos     | What was saved, what is still coming off an SD card, what is shared.                                           |
+| Live walls | Which cameras play together, and the arrangement saved under your own account.                                 |
+| Account    | Who is signed in, your name, password, email, units, appearance, alarm preferences and mutes, and signing out. |
+| Recovery   | A forgotten password or a new sign-in address, by mailed link.                                                 |
 
 A long press on a vehicle or an event opens its menu (live, route, find; or a review state), the
 way a long press does everywhere on iOS.
 
-A track link may carry a local `YYYY-MM-DD` day and a live link its camera channel. Both screens restore those parameters, write later choices back to the URL, and safely fall back to today or the first available channel. `/drivers`, `/tacho` and `/account` remain valid aliases of the canonical More destinations; they do not expose extra tabs.
+A track link may carry a local `YYYY-MM-DD` day and a live link its camera channel. Videos and More open the same saved live walls; changing one saves a new layout because the contract has no update route. Both screens restore those parameters, write later choices back to the URL, and safely fall back to today or the first available channel. `/drivers`, `/tacho` and `/account` remain valid aliases of the canonical More destinations; they do not expose extra tabs.
 
 ## 2. Not in this app
 

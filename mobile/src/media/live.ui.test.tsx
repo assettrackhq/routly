@@ -193,6 +193,30 @@ describe('native live ownership', () => {
     expect(settled).toBe(true);
   });
 
+  it.each([
+    ['busy', 429, 'The camera is busy with another request', 1],
+    ['offline', 409, 'The camera is offline', 3],
+  ])(
+    'keeps %s as this tile’s own terminal state after bounded asking',
+    async (_name, status, text, tries) => {
+      native.receive.mockImplementation(async (_base, _method, _path, _options, consume) => {
+        await consume(
+          Response.json(
+            { error: text, ...(status === 409 ? { fault: 'offline' } : {}) },
+            { status },
+          ),
+        );
+      });
+      const screen = await mount();
+      await advance(LIMITS.startAgainMs * (tries - 1));
+      expect(native.receive).toHaveBeenCalledTimes(tries);
+      await advance(LIMITS.keepaliveMs * 2);
+      expect(native.receive).toHaveBeenCalledTimes(tries);
+      expect(JSON.stringify(screen.toJSON())).toContain(text);
+      expect(stopCookies()).toEqual([]);
+    },
+  );
+
   it('ignores a stale release after sign-out and a grace-period reclaim', async () => {
     native.headers = { Cookie: 'fs_session=old' };
     const old = await mount();

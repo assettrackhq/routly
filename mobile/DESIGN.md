@@ -68,8 +68,8 @@ A native `UITabBar`, through `expo-router/native-tabs`, keeps its four existing 
 (fleet)   car / car.fill         → /       → /unit/[id] → /unit/[id]/track
 (queue)   bell / bell.fill      → /events → /event/[id]
 (find)    magnifyingglass      → /find
-(videos)  video / video.fill   → /videos → /media/[id]
-(more)    ellipsis / ellipsis.circle → /more/drivers · /more/tacho · /more/account
+(videos)  video / video.fill   → /videos → /wall/[id] · /wall/new · /media/[id]
+(more)    ellipsis / ellipsis.circle → /more/walls · /more/drivers · /more/tacho · /more/account
 ```
 
 `src/navigation/routes.ts` owns each canonical path, its physical route file and its accepted parameters. The `/drivers`, `/tacho` and `/account` Fleet URLs remain declared aliases; they do not become extra tabs. A cold link's Back replaces its detail with the owning tab, while ordinary pushes pop their own stack. Track links carry a local `YYYY-MM-DD` day; live links carry the selected camera channel. An omitted or invalid selection falls back to today or the first available channel. Unrouted links show a way home, never a bare unknown screen.
