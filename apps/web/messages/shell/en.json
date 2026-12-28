@@ -8,6 +8,7 @@
   "shell_error_http": "The server answered {status}.",
   "shell_error_page_broke": "This page ran into a problem.",
   "shell_error_not_json": "The server sent an answer the console can't read.",
+  "shell_error_bad_payload": "The server sent an answer the console can't use.",
   "shell_field_search_everything": "Units, events, footage, screens…",
   "shell_menu_sign_out": "Sign out",
   "shell_menu_support": "Get help",

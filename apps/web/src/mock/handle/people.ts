@@ -1,3 +1,4 @@
+import { ACTIONS, allowedOf } from '@routly/contract/plain';
 import type { MintedInvite, Role } from '@/api';
 import { apiRequests, audit, back, DAY, invites, keys, me, users } from '../fixtures';
 import { page } from '../query';
@@ -13,6 +14,9 @@ export function handlePeople(
   _seg: string[],
 ): unknown {
   if (root === 'users') {
+    if (one === 'allowed' && method === 'GET') {
+      return { role: me.role, actions: ACTIONS, allowed: allowedOf(me.role) };
+    }
     if (one === 'invites' && method === 'POST') {
       const token = `inv_${Math.random().toString(36).slice(2, 10)}`;
       const made: MintedInvite = {
@@ -49,6 +53,11 @@ export function handlePeople(
       const user = users.find((u) => u.id === one);
       if (user && body.role) user.role = body.role as Role;
       return user ?? {};
+    }
+    if (one && method === 'DELETE') {
+      const at = users.findIndex((u) => u.id === one);
+      if (at >= 0) users.splice(at, 1);
+      return { ok: true };
     }
     if (one) return {};
     return { users, invites };

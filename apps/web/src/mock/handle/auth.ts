@@ -9,10 +9,24 @@ export function handleAuth(
   two: string | undefined,
   _query: URLSearchParams,
   body: Body,
-  _seg: string[],
+  seg: string[],
 ): unknown {
   if (root === 'auth') {
-    if (one === 'me') return me;
+    if (one === 'me' && method === 'GET') return me;
+    if (one === 'sign-in' && method === 'POST') {
+      if (two === 'passkey') {
+        if (seg[3] === 'start') {
+          return {
+            challenge: 'ZGVtbw',
+            rpId: location.hostname,
+            timeout: 60_000,
+            userVerification: 'required',
+          };
+        }
+        return me;
+      }
+      return me;
+    }
     if (one === 'measurement' && method === 'PUT') {
       me.measurement = measurementOf(body);
       return { ok: true };
@@ -26,7 +40,36 @@ export function handleAuth(
       return me;
     }
     if (one === 'keys') return ownKeys(method, two, body);
-    if (one === 'passkeys') return { passkeys: [] };
+    if (one === 'passkeys') {
+      if (method === 'GET') return { passkeys: [] };
+      if (two === 'start') {
+        return {
+          challenge: 'ZGVtbw',
+          rp: { id: location.hostname, name: 'Routly' },
+          user: { id: 'dQ', name: me.email, displayName: me.name },
+          pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+          timeout: 60_000,
+          attestation: 'none',
+          excludeCredentials: [],
+          authenticatorSelection: {
+            residentKey: 'required',
+            requireResidentKey: true,
+            userVerification: 'required',
+          },
+          extensions: { credProps: true },
+          hints: [],
+        };
+      }
+      if (!two && method === 'POST') {
+        return {
+          id: `pk${Date.now()}`,
+          name: String(body.name ?? 'Passkey'),
+          createdAt: new Date().toISOString(),
+          lastUsedAt: null,
+        };
+      }
+      return { ok: true };
+    }
     if (one === '2fa' && two === 'start') {
       const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
       const secret = Array.from(
@@ -54,9 +97,9 @@ export function handleAuth(
       me.twoFactor = false;
       const row = users.find((u) => u.id === me.id);
       if (row) row.twoFactor = false;
-      return {};
+      return { ok: true };
     }
-    return {};
+    return { ok: true };
   }
 
   return undefined;

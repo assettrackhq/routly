@@ -38,17 +38,20 @@ export function handleMedia(
     if (one === 'hold' || one === 'release') {
       const ids = (body.ids as string[]) ?? [];
       const held = one === 'hold';
+      const until = back(-Number(body.days ?? 365) * DAY);
       let touched = 0;
       for (const m of media.filter((row) => ids.includes(row.id))) {
-        m.heldUntil = held ? back(-Number(body.days ?? 365) * DAY) : null;
+        m.heldUntil = held ? until : null;
         m.heldReason = held ? String(body.reason ?? '') : null;
         m.heldByName = held ? me.name : null;
         m.heldAt = held ? new Date().toISOString() : null;
         touched += 1;
       }
-      return held ? { held: touched } : { released: touched };
+      return held
+        ? { held: touched, heldUntil: until, skipped: Math.max(0, ids.length - touched) }
+        : { released: touched };
     }
-    if (one === 'shares' && two) return {};
+    if (one === 'shares' && two) return { ok: true };
     if (one === 'shares') {
       const active = shares.filter((l) => !l.revokedAt && Date.parse(l.expiresAt) > Date.now());
       return { ...page(shares, query, 'links', 100), active: active.length };
