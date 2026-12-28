@@ -45,20 +45,75 @@ export function assignTachoFile(
   return call(base, 'patch', '/v1/tacho/files/{id}', { params: { id }, body, signal });
 }
 
-/** Re-reads the first page after an upload whose outcome the phone cannot know. */
-export function listTachoFiles(base: string, signal?: AbortSignal): Promise<TachoFileList> {
+/** One page of the install's list, newest received first. */
+export function listTachoFiles(
+  base: string,
+  page = 1,
+  signal?: AbortSignal,
+): Promise<TachoFileList> {
   return call(base, 'get', '/v1/tacho/files', {
-    query: { page: '1', pageSize: String(LIMITS.pageSize) },
+    query: { page: String(page), pageSize: String(LIMITS.pageSize) },
     signal,
   });
 }
 
-/** Whether the upload with this name and size is among the list the install just answered. */
-export function arrivedIn(
-  list: TachoFileList,
-  input: { name: string; size: number },
-): TachoFile | null {
-  return (
-    list.files.find((file) => file.fileName === input.name && file.size === input.size) ?? null
-  );
+export interface TachoListScan {
+  files: TachoFile[];
+  total: number;
+  /** Every retained row was read, so absence from these rows is proven. */
+  complete: boolean;
+}
+
+/**
+ * Reads list pages until the install's reported total or the page cap. A snapshot around an
+ * upload has to exist before the upload is sent, because the list cannot be un-changed later.
+ */
+export async function scanTachoFiles(base: string, signal?: AbortSignal): Promise<TachoListScan> {
+  const files: TachoFile[] = [];
+  let total = 0;
+  for (let page = 1; page <= LIMITS.tachoReconcilePages; page += 1) {
+    const answer = await listTachoFiles(base, page, signal);
+    total = answer.total;
+    files.push(...answer.files);
+    if (files.length >= total || answer.files.length === 0) {
+      return { files, total, complete: true };
+    }
+  }
+  return { files, total, complete: false };
+}
+
+export interface UploadRef {
+  name: string;
+  size: number;
+}
+
+/** The name the install would have stored, so a trimmed or truncated upload name still matches. */
+const storedName = (name: string | null | undefined): string =>
+  (name ?? '').trim().slice(0, LIMITS.tachoFileNameChars);
+
+const refKey = (input: UploadRef): string => `${storedName(input.name)}\u0000${input.size}`;
+const fileKey = (file: TachoFile): string => `${storedName(file.fileName)}\u0000${file.size}`;
+
+export type UploadOutcome = 'arrived' | 'absent' | 'unconfirmed';
+
+/**
+ * Whether an upload whose answer was lost arrived. Only a same-name/same-size row with an id
+ * absent from a complete before-snapshot can prove this attempt stored bytes; an older row with
+ * the same key proves nothing about it. A scan that hit its page cap leaves the result undecided
+ * rather than guessing either side.
+ */
+export function uploadOutcome(
+  before: TachoListScan | null,
+  after: TachoListScan,
+  input: UploadRef,
+): UploadOutcome {
+  const key = refKey(input);
+  const candidates = after.files.filter((file) => fileKey(file) === key);
+  if (before?.complete) {
+    const known = new Set(before.files.map((file) => file.id));
+    if (candidates.some((file) => !known.has(file.id))) return 'arrived';
+    return after.complete ? 'absent' : 'unconfirmed';
+  }
+  if (candidates.length > 0) return 'unconfirmed';
+  return after.complete ? 'absent' : 'unconfirmed';
 }

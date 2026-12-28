@@ -5,7 +5,7 @@ import { ApiError } from '@/api/client';
 import type { TachoFile } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { Busy, Group, ListRow, Refusal } from '@/ui';
-import { arrivedIn, listTachoFiles, uploadTachoFile } from './files';
+import { scanTachoFiles, type TachoListScan, uploadOutcome, uploadTachoFile } from './files';
 import { pickTachoFile } from './picker';
 
 export const UPLOAD_EMPTY = 'That file is empty. Choose a tachograph file that has data in it.';
@@ -23,6 +23,8 @@ export const UPLOAD_ABSENT_CANCELLED = 'The upload was cancelled and the file di
 export const UPLOAD_ABSENT_LOST = 'The answer was lost and the file did not arrive.';
 export const UPLOAD_CHECK_FAILED =
   'The upload ended without an answer, and the file list could not be re-read. Reload to see whether the file arrived.';
+export const UPLOAD_UNCONFIRMED =
+  'The upload ended without an answer, and whether the file arrived could not be confirmed. Reload the list to see whether it is there.';
 
 type Why = 'cancelled' | 'lost';
 type UploadState =
@@ -54,14 +56,16 @@ export function TachoUpload({
     };
   }, []);
 
-  const reconcile = async (name: string, size: number, why: Why) => {
+  const reconcile = async (name: string, size: number, why: Why, before: TachoListScan | null) => {
     if (!alive.current) return;
     setState({ kind: 'checking', name });
     try {
-      const list = await listTachoFiles(base);
+      const after = await scanTachoFiles(base);
       if (!alive.current) return;
-      const found = arrivedIn(list, { name, size });
-      setState(found ? { kind: 'arrived', name } : { kind: 'absent', name, why });
+      const outcome = uploadOutcome(before, after, { name, size });
+      if (outcome === 'arrived') setState({ kind: 'arrived', name });
+      else if (outcome === 'absent') setState({ kind: 'absent', name, why });
+      else setState({ kind: 'failed', message: UPLOAD_UNCONFIRMED });
     } catch {
       if (alive.current) setState({ kind: 'failed', message: UPLOAD_CHECK_FAILED });
     } finally {
@@ -87,6 +91,22 @@ export function TachoUpload({
     const mine = new AbortController();
     active.current = mine;
     setState({ kind: 'uploading', name });
+    // The before-snapshot must finish before the bytes are sent: an older same-name/same-size
+    // row retrieved after the fact cannot show whether this attempt stored anything.
+    let before: TachoListScan | null = null;
+    try {
+      before = await scanTachoFiles(base, mine.signal);
+    } catch (reason) {
+      if (!alive.current) return;
+      if (mine.signal.aborted || (reason instanceof ApiError && reason.cancelled)) {
+        if (active.current === mine) active.current = null;
+        setState({ kind: 'absent', name, why: 'cancelled' });
+        onReload();
+        return;
+      }
+      before = null;
+    }
+    if (!alive.current) return;
     try {
       const result = await uploadTachoFile(base, { name, bytes }, mine.signal);
       if (!alive.current) return;
@@ -102,11 +122,11 @@ export function TachoUpload({
       if (!alive.current) return;
       if (reason instanceof ApiError) {
         if (reason.cancelled || mine.signal.aborted) {
-          await reconcile(name, bytes.byteLength, 'cancelled');
+          await reconcile(name, bytes.byteLength, 'cancelled', before);
           return;
         }
         if (reason.status === 0) {
-          await reconcile(name, bytes.byteLength, 'lost');
+          await reconcile(name, bytes.byteLength, 'lost', before);
           return;
         }
         if (reason.status === 400) {
@@ -130,7 +150,7 @@ export function TachoUpload({
         return;
       }
       // The answer may have been lost after the server stored the bytes: ask the list.
-      await reconcile(name, bytes.byteLength, 'lost');
+      await reconcile(name, bytes.byteLength, 'lost', before);
     } finally {
       if (active.current === mine) active.current = null;
     }

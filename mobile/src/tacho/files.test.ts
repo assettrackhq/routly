@@ -3,7 +3,14 @@ import { ApiError, cancelRequests, holdCookie } from '@/api/client';
 import type { TachoFile, TachoFileList } from '@/api/schema';
 import { TACHO_FILES } from '@/api/tachoFiles.fixture';
 import { LIMITS } from '@/config/limits';
-import { arrivedIn, assignTachoFile, listTachoFiles, uploadTachoFile } from './files';
+import {
+  assignTachoFile,
+  listTachoFiles,
+  scanTachoFiles,
+  type TachoListScan,
+  uploadOutcome,
+  uploadTachoFile,
+} from './files';
 
 const BASE = 'https://fleet.example.com';
 const fetched = vi.fn<typeof fetch>();
@@ -115,14 +122,101 @@ describe('tachograph assignment and list reads', () => {
     expect(fetched).toHaveBeenCalledOnce();
   });
 
-  it('re-reads the first list page and finds a file by its name and size', async () => {
+  it('reads a list page by number', async () => {
     fetched.mockResolvedValue(Response.json(list));
-    await expect(listTachoFiles(BASE)).resolves.toEqual(list);
+    await expect(listTachoFiles(BASE, 2)).resolves.toEqual(list);
     const [url] = fetched.mock.calls[0] ?? [];
-    expect(String(url)).toBe(`${BASE}/v1/tacho/files?page=1&pageSize=${LIMITS.pageSize}`);
-    const stored = TACHO_FILES[0] as TachoFile;
-    expect(arrivedIn(list, { name: stored.fileName!, size: stored.size })).toEqual(stored);
-    expect(arrivedIn(list, { name: stored.fileName!, size: stored.size + 1 })).toBeNull();
-    expect(arrivedIn(list, { name: 'other.ddd', size: stored.size })).toBeNull();
+    expect(String(url)).toBe(`${BASE}/v1/tacho/files?page=2&pageSize=${LIMITS.pageSize}`);
+  });
+
+  it('scans every page of more than a hundred retained rows and proves absence', async () => {
+    const base = TACHO_FILES[0] as TachoFile;
+    const rows = Array.from({ length: 120 }, (_, index) => ({
+      ...base,
+      id: `row-${index}`,
+      fileName: `row-${index}.ddd`,
+      size: 1000 + index,
+    }));
+    fetched.mockImplementation(async (input) => {
+      const page = Number(new URL(String(input)).searchParams.get('page') ?? '1');
+      const start = (page - 1) * LIMITS.pageSize;
+      return Response.json({
+        files: rows.slice(start, start + LIMITS.pageSize),
+        total: rows.length,
+        page,
+        pageSize: LIMITS.pageSize,
+      } satisfies TachoFileList);
+    });
+    const scan = await scanTachoFiles(BASE);
+    expect(scan.complete).toBe(true);
+    expect(scan.files).toHaveLength(120);
+    expect(fetched).toHaveBeenCalledTimes(5);
+  });
+
+  it('leaves a scan past the page cap incomplete instead of claiming it saw everything', async () => {
+    const base = TACHO_FILES[0] as TachoFile;
+    const rows = Array.from(
+      { length: LIMITS.tachoReconcilePages * LIMITS.pageSize + 10 },
+      (_, index) => ({
+        ...base,
+        id: `row-${index}`,
+        fileName: `row-${index}.ddd`,
+        size: 1000 + index,
+      }),
+    );
+    fetched.mockImplementation(async (input) => {
+      const page = Number(new URL(String(input)).searchParams.get('page') ?? '1');
+      const start = (page - 1) * LIMITS.pageSize;
+      return Response.json({
+        files: rows.slice(start, start + LIMITS.pageSize),
+        total: rows.length,
+        page,
+        pageSize: LIMITS.pageSize,
+      } satisfies TachoFileList);
+    });
+    const scan = await scanTachoFiles(BASE);
+    expect(scan.complete).toBe(false);
+    expect(fetched).toHaveBeenCalledTimes(LIMITS.tachoReconcilePages);
+  });
+});
+
+describe('upload reconciliation outcome', () => {
+  const stored = TACHO_FILES[0] as TachoFile;
+  const input = { name: stored.fileName!, size: stored.size };
+  const scan = (files: TachoFile[], complete = true): TachoListScan => ({
+    files,
+    total: files.length,
+    complete,
+  });
+
+  it('credits only a same-name/same-size row whose id was absent from the before-snapshot', () => {
+    const older = { ...stored, id: 'older' };
+    const arrived = { ...stored, id: 'this-attempt' };
+    expect(uploadOutcome(scan([older]), scan([older, arrived]), input)).toBe('arrived');
+  });
+
+  it('does not credit an older same-name/same-size row with different content', () => {
+    const older = { ...stored, id: 'older', sha256: 'different-content' };
+    expect(uploadOutcome(scan([older]), scan([older]), input)).toBe('absent');
+    expect(uploadOutcome(null, scan([older]), input)).toBe('unconfirmed');
+  });
+
+  it('stays undecided when a cap or a missing before-snapshot leaves absence unproven', () => {
+    const older = { ...stored, id: 'older' };
+    const arrived = { ...stored, id: 'this-attempt' };
+    expect(uploadOutcome(scan([older], false), scan([older, arrived]), input)).toBe('unconfirmed');
+    expect(uploadOutcome(scan([older]), scan([older], false), input)).toBe('unconfirmed');
+    expect(uploadOutcome(scan([]), scan([], false), input)).toBe('unconfirmed');
+  });
+
+  it('compares the name the server would have stored, trimmed and within its character limit', () => {
+    const long = `${'a'.repeat(LIMITS.tachoFileNameChars)}-tail.ddd`;
+    const storedFile = { ...stored, fileName: long.slice(0, LIMITS.tachoFileNameChars) };
+    expect(
+      uploadOutcome(scan([]), scan([storedFile]), {
+        name: `  ${long}  `,
+        size: storedFile.size,
+      }),
+    ).toBe('arrived');
   });
 });
