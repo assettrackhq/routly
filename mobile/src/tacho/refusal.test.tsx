@@ -36,6 +36,8 @@ const calls = vi.hoisted(() => ({
 
 type Children = { children?: ReactNode };
 
+vi.mock('expo-file-system', () => ({ File: vi.fn(), Directory: vi.fn(), Paths: { cache: {} } }));
+vi.mock('expo-sharing', () => ({ isAvailableAsync: vi.fn(), shareAsync: vi.fn() }));
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => ({ id: 'fixture-file-1' }),

@@ -12,6 +12,7 @@ import { bytes, dateTime } from '@/lib/format';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { to } from '@/navigation/routes';
 import { Busy, Group, ListRow, Page, Refusal } from '@/ui';
+import { AssignTachoFile } from './AssignTachoFile';
 import {
   CARD_TYPES,
   COMPLETENESS_NOTE,
@@ -22,10 +23,19 @@ import {
   periodText,
   SIGNATURE_NOTE,
 } from './labels';
+import { TachoOriginal } from './TachoOriginal';
 
 const DRIVER_DENIED = 'Opening the driver screen needs drivers.read.';
 
-function Opened({ detail, error }: { detail: Detail; error: string | null }) {
+function Opened({
+  detail,
+  error,
+  onReload,
+}: {
+  detail: Detail;
+  error: string | null;
+  onReload: () => void;
+}) {
   const { readerTimezone, organizationTimezone } = useSession();
   const driverAccess = accessDecision(useAccess(), 'drivers.read');
   const canOpenDriver = driverAccess.state === 'ready';
@@ -124,6 +134,7 @@ function Opened({ detail, error }: { detail: Detail; error: string | null }) {
         />
         <ListRow title="SHA-256" subtitle={file.sha256} chevron={false} />
       </Group>
+      <TachoOriginal file={file} />
       <Group title="What the file says it is">
         {identity.length === 0 ? (
           <ListRow title="Nothing recorded in the file" chevron={false} />
@@ -137,7 +148,7 @@ function Opened({ detail, error }: { detail: Detail; error: string | null }) {
         title="Belongs to"
         note={
           unmatched
-            ? 'No vehicle or driver claimed this file yet; a person assigns it in the console.'
+            ? 'No vehicle or driver claimed this file yet. Assign it here or in the console.'
             : driverNote
         }
       >
@@ -167,6 +178,7 @@ function Opened({ detail, error }: { detail: Detail; error: string | null }) {
             chevron={false}
           />
         ) : null}
+        {unmatched ? <AssignTachoFile file={file} onAssigned={onReload} /> : null}
       </Group>
       <Group title="Warnings">
         {warnings.length === 0 ? (
@@ -209,6 +221,7 @@ export function TachoFileDetail({ id }: { id: string }) {
       key={id}
       detail={reading.data}
       error={reading.error ? readFailure(reading.error, reading.cause) : null}
+      onReload={reading.reload}
     />
   );
 }

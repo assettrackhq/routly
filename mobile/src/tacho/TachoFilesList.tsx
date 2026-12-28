@@ -25,6 +25,7 @@ import {
   ownerText,
   periodText,
 } from './labels';
+import { TachoUpload } from './TachoUpload';
 
 function FileRow({ file, zone }: { file: TachoFile; zone: string }) {
   const completeness = TACHO_COMPLETENESS[file.completeness];
@@ -64,7 +65,9 @@ export function TachoFilesList() {
   const [vehicleId, setVehicleId] = useState<string | null>(null);
   const [driver, setDriver] = useState<PickedDriver | null>(null);
   const [pickingDriver, setPickingDriver] = useState(false);
-  const canPickDrivers = accessDecision(useAccess(), 'drivers.read').state === 'ready';
+  const access = useAccess();
+  const canPickDrivers = accessDecision(access, 'drivers.read').state === 'ready';
+  const uploadAccess = accessDecision(access, 'tacho.upload');
   const vehicles = usePoll('/v1/vehicles', { dropOnRefusal: true });
   const vehicleList = vehicles.data?.vehicles ?? [];
   const driverId = driver?.id ?? null;
@@ -123,6 +126,12 @@ export function TachoFilesList() {
           contentInsetAdjustmentBehavior="automatic"
           ListHeaderComponent={
             <View style={{ gap: SPACE.md, paddingVertical: SPACE.md }}>
+              {uploadAccess.state === 'ready' ? (
+                <TachoUpload
+                  onReload={load.reload}
+                  onOpen={(file) => go(to('tachoFile', { id: file.id }))}
+                />
+              ) : null}
               <Chips choices={KIND_FILTERS} chosen={kind} onChoose={setKind} label="Kind" />
               <Chips
                 choices={MATCHED_FILTERS}
