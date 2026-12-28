@@ -4,6 +4,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
+import { usePoll } from '@/api/hooks';
 import type { DriverList, DriverRow, TachoFileList, TachoSyncState } from '@/api/schema';
 import { TACHO_COMPLIANCE } from '@/api/tachoCompliance.fixture';
 import { TACHO_FILES, tachoFileDetailOf } from '@/api/tachoFiles.fixture';
@@ -16,6 +17,14 @@ import { TachoFilesList } from './TachoFilesList';
 import { TachoSyncStatus } from './TachoSyncStatus';
 
 vi.hoisted(() => Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true }));
+
+let raceSeen: { data: unknown; error: string | null; withdrawn: number } | null = null;
+
+function RefusalRaceHarness() {
+  const read = usePoll('/v1/tacho/sync', { dropOnRefusal: true });
+  raceSeen = { data: read.data, error: read.error, withdrawn: read.withdrawn };
+  return <div>{read.data ? 'Nordic Freight protected state' : 'No protected state'}</div>;
+}
 
 const calls = vi.hoisted(() => ({
   handle: vi.fn(),
@@ -241,6 +250,7 @@ beforeEach(() => {
   calls.buttons.length = 0;
   calls.flat = null;
   calls.pull = null;
+  raceSeen = null;
 });
 
 afterEach(() => {
@@ -310,6 +320,42 @@ describe('tachograph reads after permission is withdrawn', () => {
     expect(jsonOf(screen)).not.toContain(first);
     expect(jsonOf(screen)).not.toContain(second);
     await act(async () => screen.unmount());
+  });
+
+  it('clears a successful answer refused before it renders in the same batch', async () => {
+    const pending: Array<{ resolve: (body: unknown) => void; reject: (reason: unknown) => void }> =
+      [];
+    calls.handle.mockImplementation(
+      () =>
+        new Promise((resolve, reject) => {
+          pending.push({ resolve, reject });
+        }),
+    );
+    let screen: ReactTestRenderer | undefined;
+    await act(async () => {
+      screen = create(<RefusalRaceHarness />);
+    });
+    expect(pending).toHaveLength(1);
+    expect(raceSeen?.data).toBeNull();
+    await act(async () => {
+      pending[0]!.resolve(syncAnswer);
+      await Promise.resolve();
+      await Promise.resolve();
+      vi.advanceTimersByTime(LIMITS.pollMs);
+      await Promise.resolve();
+      expect(pending).toHaveLength(2);
+      pending[1]!.reject(new ApiError(403, 'Refused for this test.'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(raceSeen).toMatchObject({
+      data: null,
+      error: 'Refused for this test.',
+      withdrawn: 1,
+    });
+    expect(jsonOf(screen!)).toContain('No protected state');
+    expect(jsonOf(screen!)).not.toContain('Nordic Freight');
+    await act(async () => screen?.unmount());
   });
 
   it('removes the detail record after a same-key 403', async () => {

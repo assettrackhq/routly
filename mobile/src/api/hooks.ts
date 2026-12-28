@@ -167,11 +167,10 @@ export function useLoad<P extends Readable>(
         failed.current = true;
         if (dropOnRefusal && reason instanceof ApiError && reason.status === 403) {
           // A withdrawn permission must not leave the previous answer or the rows accumulated
-          // beside it readable under the refusal, even when a key change already cleared `data`.
-          if (held.current !== null) {
-            held.current = null;
-            setData(null);
-          }
+          // beside it readable under the refusal. Clear unconditionally: a success whose render
+          // has not committed yet leaves `held.current` stale, and both updates batch together.
+          held.current = null;
+          setData(null);
           if (!refused.current) {
             refused.current = true;
             setWithdrawn((count) => count + 1);
