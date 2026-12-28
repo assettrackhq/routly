@@ -3,6 +3,7 @@ import * as Store from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 import { clearHandoffFiles } from '../media/handoff';
 import { stopLiveFor } from '../media/liveStop';
+import { settleRecordings } from '../media/recordHold';
 import { ApiError, call, cancelRequests } from './client';
 import { addressOf, INSTALL } from './install';
 
@@ -339,8 +340,8 @@ export const closeSession = async (
   // has not completed durably. Captured-cookie cleanup cannot bypass this error boundary.
   const failure = await closed.catch((reason: unknown) => reason);
   cancelRequests();
-  await stopLiveFor(at, cookie);
-  // Revocation starts only after the captured-cookie stop; its pending record survives a failure.
+  // Revocation follows this cookie's final recording traffic as well as the captured live stop.
+  await Promise.all([stopLiveFor(at, cookie), settleRecordings(at, cookie)]);
   if (record) void settle(record, revoke(record.base, record.cookie), failure !== null);
   if (failure) {
     publish(true);
