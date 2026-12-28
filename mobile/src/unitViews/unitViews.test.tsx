@@ -1,7 +1,8 @@
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { act, create } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Unit, UnitViews } from '@/api/schema';
+import type { Unit, UnitGroup, UnitViews } from '@/api/schema';
 import { fixtureUnit } from '@/api/unit.fixture';
 import UnitScreen from '../../app/(app)/(fleet)/unit/[id]/index';
 import { infoCard, mapCard, noteCard, reportCard, unsupportedCard, videoCard } from './fixtures';
@@ -11,6 +12,11 @@ const probe = vi.hoisted(() => ({
   params: { id: 'u1', 'view-id': 'fleet' } as Record<string, string>,
   unit: null as Unit | null,
   answer: { views: [], deleted: [] } as UnitViews,
+  groups: [{ id: 'g1', name: 'Region', createdAt: '2026-07-26T00:00:00Z', unitIds: ['u1'] }] as
+    | UnitGroup[]
+    | null,
+  rowPress: {} as Record<string, () => void>,
+  calls: [] as unknown[][],
   runs: {} as Record<
     string,
     { answer: unknown; error: string | null; permission: string | null; loading: boolean }
@@ -71,13 +77,22 @@ vi.mock('@/ui', () => {
         </nav>
       );
     },
-    ListRow: ({ title, subtitle, value }: { title: string; subtitle?: string; value?: string }) => (
-      <div>
-        {title}
-        {subtitle}
-        {value}
-      </div>
-    ),
+    ListRow: (props: {
+      title: string;
+      subtitle?: string;
+      value?: string;
+      onPress?: () => void;
+    }) => {
+      if (props.title && props.onPress) probe.rowPress[props.title] = props.onPress;
+      const { title, subtitle, value } = props;
+      return (
+        <div>
+          {title}
+          {subtitle}
+          {value}
+        </div>
+      );
+    },
   };
 });
 vi.mock('@/api/session', () => ({
@@ -91,7 +106,12 @@ vi.mock('@/api/hooks', () => ({
     path === '/v1/unit-views'
       ? { data: probe.answer, error: null, cause: null, loading: false, pending: false }
       : path === '/v1/unit-groups'
-        ? { data: { groups: [{ id: 'g1', name: 'Region' }] }, error: null }
+        ? {
+            data: { groups: probe.groups ?? [] },
+            error: null,
+            loading: probe.groups === null,
+            pending: false,
+          }
         : path === '/v1/vehicles/{id}'
           ? { data: probe.unit, error: null, cause: null, loading: false, pending: false }
           : { data: { sensors: [] }, error: null, pending: false },
@@ -112,14 +132,19 @@ vi.mock('@/reports/render', () => ({
 }));
 vi.mock('@/provenance/UnitSensorSources', () => ({ UnitSensorSources: () => null }));
 vi.mock('./useUnitViewRun', () => ({
-  useUnitViewRun: (card: { key: string }) =>
-    probe.runs[card.key] ?? {
-      answer: null,
-      error: null,
-      permission: null,
-      loading: false,
-      reload: vi.fn(),
-    },
+  useUnitViewRun: (...args: unknown[]) => {
+    probe.calls.push(args);
+    const card = args[0] as { key: string };
+    return (
+      probe.runs[card.key] ?? {
+        answer: null,
+        error: null,
+        permission: null,
+        loading: false,
+        reload: vi.fn(),
+      }
+    );
+  },
 }));
 
 beforeEach(() => {
@@ -129,6 +154,9 @@ beforeEach(() => {
     name: 'Unit one',
     channels: [{ name: 'Road', on: true }],
   };
+  probe.groups = [{ id: 'g1', name: 'Region', createdAt: '2026-07-26T00:00:00Z', unitIds: ['u1'] }];
+  probe.rowPress = {};
+  probe.calls = [];
 });
 
 const result = (id: string) => ({
@@ -162,6 +190,7 @@ describe('UnitViewCards', () => {
           cards: [reportCard(), mapCard(), videoCard(), noteCard(), infoCard(), unsupportedCard()],
         }}
         unit={probe.unit!}
+        groupIds={['g1']}
       />,
     );
     expect(html.indexOf('Seven-day trips')).toBeLessThan(html.indexOf('Location'));
@@ -173,6 +202,25 @@ describe('UnitViewCards', () => {
     expect(html).toContain('Unit information');
     expect(html).toContain('Control-room stream');
     expect(html).toContain('available in the console');
+  });
+
+  it('collapses a titled card and gates its read until expanded', async () => {
+    let screen!: ReturnType<typeof create>;
+    await act(async () => {
+      screen = create(
+        <UnitViewCards
+          view={{ id: 'compact', name: 'Compact', version: 1, cards: [videoCard()] }}
+          unit={probe.unit!}
+          groupIds={['g1']}
+        />,
+      );
+    });
+    await act(async () => probe.rowPress['Collapse Live cameras']?.());
+    expect(
+      screen.root.findAll((node) => node.children.includes('Live cameras')).length,
+    ).toBeGreaterThan(0);
+    expect(screen.root.findAll((node) => node.children.includes('live:u1'))).toHaveLength(0);
+    expect(probe.calls.at(-1)?.[3]).toBe(false);
   });
 
   it('keeps a missing saved report isolated from the other cards', () => {
@@ -192,6 +240,7 @@ describe('UnitViewCards', () => {
       <UnitViewCards
         view={{ id: 'fleet', name: 'Fleet', version: 1, cards: [reportCard(), noteCard()] }}
         unit={probe.unit!}
+        groupIds={['g1']}
       />,
     );
     expect(html).toContain('Saved report r-missing was not found.');
@@ -241,6 +290,68 @@ describe('UnitScreen saved views', () => {
       params: { id: 'u1', 'view-id': 'fleet' },
     });
   });
+  it('renders a stored Standard once, ahead of the other applicable views', () => {
+    probe.params = { id: 'u1' };
+    probe.answer = {
+      views: [
+        { id: 'fleet', name: 'Fleet', version: 1, cards: [] },
+        {
+          id: 'standard',
+          name: 'Weekend Summary',
+          version: 2,
+          cards: [noteCard()],
+          shownOn: { unitId: 'u1' },
+        },
+      ],
+      deleted: [],
+    };
+    const html = renderToStaticMarkup(<UnitScreen />);
+    expect(probe.choices[0]?.options).toEqual([
+      { value: 'standard', label: 'Weekend Summary' },
+      { value: 'fleet', label: 'Fleet' },
+    ]);
+    expect(html).toContain('Fleet note');
+    expect(html).not.toContain('>Driving<');
+  });
+
+  it('does not offer group views to another unit, or guess before membership loads', () => {
+    probe.params = { id: 'u1', 'view-id': 'group' };
+    probe.groups = [
+      { id: 'g1', name: 'Elsewhere', createdAt: '2026-07-26T00:00:00Z', unitIds: ['u-other'] },
+    ];
+    probe.answer = {
+      views: [{ id: 'group', name: 'Region', shownOn: { groupId: 'g1' }, version: 1, cards: [] }],
+      deleted: [],
+    };
+    let html = renderToStaticMarkup(<UnitScreen />);
+    expect(probe.choices[0]?.options.map((one) => one.value)).toEqual(['standard']);
+    html = renderToStaticMarkup(<UnitScreen />);
+    expect(html).toContain('not available for this unit');
+    probe.groups = null;
+    html = renderToStaticMarkup(<UnitScreen />);
+    expect(html).toContain('Asking the install for this view');
+    expect(html).not.toContain('>Driving<');
+  });
+
+  it('returns to native Standard when the stored Standard was removed, but not when deleted', () => {
+    probe.params = { id: 'u1' };
+    probe.answer = { views: [], deleted: [] };
+    expect(renderToStaticMarkup(<UnitScreen />)).toContain('>Driving<');
+    probe.answer.deleted = [
+      {
+        id: 'standard',
+        name: 'Deleted Standard',
+        version: 2,
+        cards: [],
+        deletedAt: '2026-07-26T20:30:00.000Z',
+        purgeAfter: '2026-08-25T20:30:00.000Z',
+      },
+    ];
+    const html = renderToStaticMarkup(<UnitScreen />);
+    expect(html).toContain('was deleted');
+    expect(html).not.toContain('>Driving<');
+  });
+
   it('does not open a deleted view, and says when it was deleted', () => {
     probe.params = { id: 'u1', 'view-id': 'gone' };
     probe.answer.deleted = [

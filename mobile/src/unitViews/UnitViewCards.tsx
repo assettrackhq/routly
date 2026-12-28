@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { View } from 'react-native';
+
 import type { Unit, UnitCard, UnitView } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { usableChannels } from '@/domain/channels';
@@ -12,7 +14,15 @@ import { isReport, titleOf } from './model';
 import { useUnitViewRun } from './useUnitViewRun';
 
 /** Stored order is presentation order too: no sorting by geometry or native support. */
-export function UnitViewCards({ view, unit }: { view: UnitView; unit: Unit }) {
+export function UnitViewCards({
+  view,
+  unit,
+  groupIds,
+}: {
+  view: UnitView;
+  unit: Unit;
+  groupIds: string[];
+}) {
   const cards = view.cards;
   if (cards.length === 0)
     return (
@@ -23,32 +33,59 @@ export function UnitViewCards({ view, unit }: { view: UnitView; unit: Unit }) {
   return (
     <View style={{ gap: SPACE.lg }}>
       {cards.map((card) => (
-        <UnitViewCard key={card.key} card={card} unit={unit} />
+        <UnitViewCard
+          key={card.key}
+          card={card}
+          unit={unit}
+          unitIds={[unit.id]}
+          groupIds={groupIds}
+        />
       ))}
     </View>
   );
 }
 
-export function UnitViewCard({ card, unit }: { card: UnitCard; unit: Unit }) {
+export function UnitViewCard({
+  card,
+  unit,
+  unitIds = [unit.id],
+  groupIds = [],
+}: {
+  card: UnitCard;
+  unit: Unit;
+  unitIds?: string[];
+  groupIds?: string[];
+}) {
   const { measurement, readerTimezone } = useSession();
-  const run = useUnitViewRun(card, [unit.id]);
+  const [collapsed, setCollapsed] = useState(false);
+  const run = useUnitViewRun(card, unitIds, groupIds, !collapsed);
   return (
     <Group title={titleOf(card)}>
-      {run.loading ? <Busy label="Asking the install for this card…" /> : null}
-      {run.permission ? <Refusal>{run.permission}</Refusal> : null}
-      {run.error ? <Refusal>{run.error}</Refusal> : null}
-      {run.answer?.answer ? (
-        <ResultView
-          result={run.answer.answer}
-          kind={run.answer.view.kind}
-          units={measurement}
-          zone={readerTimezone ?? undefined}
-        />
-      ) : null}
-      {run.answer && !run.answer.answer && !run.error ? (
-        <Empty>{run.answer.view.text?.trim() || 'This note is empty.'}</Empty>
-      ) : null}
-      {!isReport(card) ? <NativeCard card={card} unit={unit} /> : null}
+      <ListRow
+        title={`${collapsed ? 'Expand' : 'Collapse'} ${titleOf(card)}`}
+        icon={collapsed ? 'chevron.down' : 'chevron.up'}
+        onPress={() => setCollapsed((value) => !value)}
+        chevron={false}
+      />
+      {collapsed ? null : (
+        <>
+          {run.loading ? <Busy label="Asking the install for this card…" /> : null}
+          {run.permission ? <Refusal>{run.permission}</Refusal> : null}
+          {run.error ? <Refusal>{run.error}</Refusal> : null}
+          {run.answer?.answer ? (
+            <ResultView
+              result={run.answer.answer}
+              kind={run.answer.view.kind}
+              units={measurement}
+              zone={readerTimezone ?? undefined}
+            />
+          ) : null}
+          {run.answer && !run.answer.answer && !run.error ? (
+            <Empty>{run.answer.view.text?.trim() || 'This note is empty.'}</Empty>
+          ) : null}
+          {!isReport(card) ? <NativeCard card={card} unit={unit} /> : null}
+        </>
+      )}
     </Group>
   );
 }

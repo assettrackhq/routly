@@ -38,7 +38,7 @@ import {
   TownsCredit,
   Txt,
 } from '@/ui';
-import { appliesToUnit } from '@/unitViews/model';
+import { needsGroups, viewsOf } from '@/unitViews/model';
 import { UnitViewCards } from '@/unitViews/UnitViewCards';
 
 export const STANDARD_VIEW = 'standard';
@@ -52,19 +52,21 @@ export default function UnitScreen() {
   const zone = readerTimezone ?? undefined;
   const views = usePoll('/v1/unit-views');
   const groups = usePoll('/v1/unit-groups');
-  const groupIds = groups.data?.groups.map((group) => group.id) ?? [];
-  const applicable = views.data?.views.filter((view: UnitView) =>
-    appliesToUnit(view, id, groupIds),
-  );
+  const applicable =
+    views.error || groups.error
+      ? undefined
+      : viewsOf(views.data?.views ?? [], id, groups.data?.groups ?? []);
   // The request keys the current choice; there is no local saved-view state to reorder or mutate.
   const chosen = typeof requestedId === 'string' ? requestedId : STANDARD_VIEW;
   const saved = applicable?.find((view: UnitView) => view.id === chosen);
+  const standard = chosen === STANDARD_VIEW && !saved;
+  const awaitingMembership = !standard && groups.loading && needsGroups(views.data?.views, chosen);
   const deleted = views.data?.deleted.find((view) => view.id === chosen);
   const select = (next: string | null) => {
     if (next)
       router.push({
         pathname: '/unit/[id]',
-        params: { id, ...(next === STANDARD_VIEW ? {} : { 'view-id': next }) },
+        params: { id, ...(next === STANDARD_VIEW && standard ? {} : { 'view-id': next }) },
       });
   };
   const {
@@ -76,10 +78,10 @@ export default function UnitScreen() {
   } = usePoll('/v1/vehicles/{id}', {
     params: { id },
   });
+  const router = useRouter();
   const sensors = usePoll('/v1/vehicles/{id}/sensors', { params: { id } });
   const { send: ask } = useSend('post', '/v1/vehicles/{id}/reach');
   const [reach, setReach] = useState<Reach | null>(null);
-  const router = useRouter();
   // A changed route keeps the previous answer until its own read lands; it must not drive reach
   // or the page. A same-unit failed poll keeps the last answer with an inline refusal, but not a
   // live connection or reach probe that would pass it off as current.
@@ -88,13 +90,13 @@ export default function UnitScreen() {
   // Once as the screen opens on a connected camera: each ask sends the camera a command.
   useEffect(() => {
     setReach(null);
-    if (!connected || chosen !== STANDARD_VIEW) return;
+    if (!connected || !standard) return;
     let live = true;
     void ask({ params: { id } }).then((r) => live && setReach(r));
     return () => {
       live = false;
     };
-  }, [id, connected, ask, chosen]);
+  }, [id, connected, ask, standard]);
 
   if (deleted) {
     return (
@@ -158,7 +160,7 @@ export default function UnitScreen() {
       />
       {/* The picture is the top of the screen, not a card in it: live where the camera can give it,
           otherwise where the unit is. */}
-      {chosen === STANDARD_VIEW ? (
+      {standard ? (
         <View style={{ height: 230 }}>
           {live ? (
             <LiveView stream={{ vehicleId: unit.id, channel: first.n }} style={{ flex: 1 }} />
@@ -171,7 +173,9 @@ export default function UnitScreen() {
         <Chips
           label="Unit view"
           choices={[
-            { value: STANDARD_VIEW, label: 'Standard' },
+            ...(applicable?.some((view) => view.id === STANDARD_VIEW)
+              ? []
+              : [{ value: STANDARD_VIEW, label: 'Standard' }]),
             ...(applicable?.map((view: UnitView) => ({ value: view.id, label: view.name })) ?? []),
           ]}
           chosen={chosen}
@@ -179,12 +183,16 @@ export default function UnitScreen() {
         />
         {views.error ? <Refusal>{readFailure(views.error, views.cause)}</Refusal> : null}
         {groups.error ? <Refusal>{readFailure(groups.error, groups.cause)}</Refusal> : null}
-        {chosen !== STANDARD_VIEW && !views.error ? (
+        {!standard && !views.error && !groups.error ? (
           <View>
-            {views.loading ? (
+            {views.loading || awaitingMembership ? (
               <Busy label="Asking the install for this view…" />
             ) : saved ? (
-              <UnitViewCards view={saved} unit={unit} />
+              <UnitViewCards
+                view={saved}
+                unit={unit}
+                groupIds={groups.data?.groups.map((group) => group.id) ?? []}
+              />
             ) : (
               <Empty>
                 This saved view is not available for this unit. Return to Standard to choose
@@ -193,7 +201,7 @@ export default function UnitScreen() {
             )}
           </View>
         ) : null}
-        {chosen === STANDARD_VIEW ? (
+        {standard ? (
           <>
             {error ? (
               <Inset>

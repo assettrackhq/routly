@@ -1,9 +1,22 @@
-import type { UnitCard, UnitView } from '@/api/schema';
+import type { UnitCard, UnitGroup, UnitView } from '@/api/schema';
 
-export const appliesToUnit = (view: UnitView, unitId: string, groupIds: string[]): boolean => {
+export const appliesToUnit = (view: UnitView, unitId: string, groups: UnitGroup[]): boolean => {
   if (!view.shownOn) return true;
-  if ('unitId' in view.shownOn) return view.shownOn.unitId === unitId;
-  return groupIds.includes(view.shownOn.groupId);
+  const shownOn = view.shownOn;
+  if ('unitId' in shownOn) return shownOn.unitId === unitId;
+  return groups.some((group) => group.id === shownOn.groupId && group.unitIds.includes(unitId));
+};
+
+/** Standard is first, but a stored Standard has its own cards rather than the default journey. */
+export const viewsOf = (views: UnitView[], unitId: string, groups: UnitGroup[]): UnitView[] => {
+  const applicable = views.filter((view) => appliesToUnit(view, unitId, groups));
+  const standard = applicable.find((view) => view.id === 'standard');
+  return [...(standard ? [standard] : []), ...applicable.filter((view) => view.id !== 'standard')];
+};
+
+export const needsGroups = (views: UnitView[] | undefined, id: string): boolean => {
+  const shownOn = views?.find((view) => view.id === id)?.shownOn;
+  return shownOn == null || 'groupId' in shownOn;
 };
 
 export const isReport = (card: UnitCard): boolean =>
@@ -17,7 +30,6 @@ export const titleOf = (card: UnitCard): string => {
   switch (card.config.data) {
     case 'note':
     case 'info_format':
-      return 'Unit information';
     case 'info':
       return 'Unit information';
     case 'map':

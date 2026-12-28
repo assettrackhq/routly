@@ -6,7 +6,7 @@ import { noteCard, reportCard } from './fixtures';
 import { useUnitViewRun } from './useUnitViewRun';
 
 const probe = vi.hoisted(() => ({
-  allowed: true,
+  access: 'ready' as 'ready' | 'denied' | 'unavailable' | 'loading',
   requests: [] as {
     method: string;
     path: string;
@@ -37,10 +37,12 @@ vi.mock('@/api/client', () => ({
 vi.mock('@/api/session', () => ({ useSession: () => ({ base: 'https://fleet.test' }) }));
 vi.mock('@/api/access', () => ({
   accessDecision: (_access: unknown, action: string) =>
-    probe.allowed
+    probe.access === 'ready'
       ? { state: 'ready', message: null }
-      : { state: 'denied', message: `This card needs ${action}.` },
-  useAccess: () => ({ can: () => probe.allowed, error: null, loading: false }),
+      : probe.access === 'loading'
+        ? { state: 'loading', message: null }
+        : { state: probe.access, message: `This card needs ${action}.` },
+  useAccess: () => ({ can: () => probe.access === 'ready', error: null, loading: false }),
 }));
 
 function Probe({
@@ -55,23 +57,34 @@ function Probe({
 async function mounted(card: UnitCard) {
   let question: ReturnType<typeof useUnitViewRun> | undefined;
   let renderer!: ReturnType<typeof create>;
+  const element = () => (
+    <Probe card={card}>
+      {(answer) => {
+        question = answer;
+        return null;
+      }}
+    </Probe>
+  );
   await act(async () => {
-    renderer = create(
-      <Probe card={card}>
-        {(answer) => {
-          question = answer;
-          return null;
-        }}
-      </Probe>,
-    );
+    renderer = create(element());
     await Promise.resolve();
   });
-  return { question: () => question!, unmount: () => renderer.unmount() };
+  return {
+    question: () => question!,
+    unmount: () => renderer.unmount(),
+    access: async (state: typeof probe.access) => {
+      probe.access = state;
+      await act(async () => {
+        renderer.update(element());
+        await Promise.resolve();
+      });
+    },
+  };
 }
 
 beforeEach(() => {
   probe.requests = [];
-  probe.allowed = true;
+  probe.access = 'ready';
 });
 
 describe('unit-view draft runner', () => {
@@ -119,10 +132,36 @@ describe('unit-view draft runner', () => {
   });
 
   it('does not run reports for denied or locally rendered cards', async () => {
-    probe.allowed = false;
+    probe.access = 'denied';
     const screen = await mounted(noteCard());
     expect(screen.question().permission).toContain('report.run');
     expect(screen.question().answer).toBeNull();
     expect(probe.requests).toEqual([]);
+  });
+
+  it('withdraws a loaded report and continues with a pending request when access returns', async () => {
+    const screen = await mounted(reportCard());
+    await act(async () => {
+      probe.requests[0]?.resolve({
+        widgets: [
+          { id: 'report', view: { kind: 'text', text: 'Read before denial' }, answer: null },
+        ],
+      });
+      await Promise.resolve();
+    });
+    expect(screen.question().answer?.view.text).toBe('Read before denial');
+    await screen.access('denied');
+    expect(screen.question()).toMatchObject({ answer: null, error: null });
+    expect(screen.question().permission).toContain('report.run');
+    expect(probe.requests).toHaveLength(1);
+    await screen.access('ready');
+    expect(probe.requests).toHaveLength(2);
+    await act(async () => {
+      probe.requests[1]?.resolve({
+        widgets: [{ id: 'report', view: { kind: 'note', text: 'Granted' }, answer: null }],
+      });
+      await Promise.resolve();
+    });
+    expect(screen.question().answer?.view.text).toBe('Granted');
   });
 });

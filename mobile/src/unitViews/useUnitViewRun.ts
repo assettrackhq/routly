@@ -73,8 +73,8 @@ export function useUnitViewRun(
 
   const own = state.key === question;
   return {
-    answer: report && own ? state.answer : null,
-    error: report && own ? state.error : null,
+    answer: ready && report && own ? state.answer : null,
+    error: ready && report && own ? state.error : null,
     permission: report && decision.message ? decision.message : null,
     loading: report && (decision.state === 'loading' || (ready && (!own || state.pending))),
     reload: () => retry((value) => value + 1),
