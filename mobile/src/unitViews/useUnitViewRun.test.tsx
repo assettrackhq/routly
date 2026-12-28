@@ -1,0 +1,128 @@
+import type { ReactNode } from 'react';
+import { act, create } from 'react-test-renderer';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UnitCard } from '@/api/schema';
+import { noteCard, reportCard } from './fixtures';
+import { useUnitViewRun } from './useUnitViewRun';
+
+const probe = vi.hoisted(() => ({
+  allowed: true,
+  requests: [] as {
+    method: string;
+    path: string;
+    body?: unknown;
+    resolve: (answer: unknown) => void;
+    reject: (error: Error) => void;
+  }[],
+}));
+vi.mock('@/api/client', () => ({
+  ApiError: class ApiError extends Error {
+    constructor(
+      public status: number,
+      message: string,
+      public cancelled = false,
+    ) {
+      super(message);
+    }
+  },
+  call: (_base: string, method: string, path: string, options: { body?: unknown }) => {
+    if (method !== 'get' && !(method === 'post' && path === '/v1/dashboards/run')) {
+      throw new Error(`Read-only unit views must not ${method} ${path}`);
+    }
+    return new Promise((resolve, reject) =>
+      probe.requests.push({ method, path, ...options, resolve, reject }),
+    );
+  },
+}));
+vi.mock('@/api/session', () => ({ useSession: () => ({ base: 'https://fleet.test' }) }));
+vi.mock('@/api/access', () => ({
+  accessDecision: (_access: unknown, action: string) =>
+    probe.allowed
+      ? { state: 'ready', message: null }
+      : { state: 'denied', message: `This card needs ${action}.` },
+  useAccess: () => ({ can: () => probe.allowed, error: null, loading: false }),
+}));
+
+function Probe({
+  card,
+  children,
+}: {
+  card: UnitCard;
+  children: (answer: ReturnType<typeof useUnitViewRun>) => ReactNode;
+}) {
+  return children(useUnitViewRun(card, ['u1'], ['g1']));
+}
+async function mounted(card: UnitCard) {
+  let question: ReturnType<typeof useUnitViewRun> | undefined;
+  let renderer!: ReturnType<typeof create>;
+  await act(async () => {
+    renderer = create(
+      <Probe card={card}>
+        {(answer) => {
+          question = answer;
+          return null;
+        }}
+      </Probe>,
+    );
+    await Promise.resolve();
+  });
+  return { question: () => question!, unmount: () => renderer.unmount() };
+}
+
+beforeEach(() => {
+  probe.requests = [];
+  probe.allowed = true;
+});
+
+describe('unit-view draft runner', () => {
+  it('runs each card without a dashboard save or unit-view PUT', async () => {
+    const screen = await mounted(reportCard());
+    const request = probe.requests[0];
+    expect(probe.requests).toHaveLength(1);
+    expect(request?.method).toBe('post');
+    expect(request?.path).toBe('/v1/dashboards/run');
+    expect(request?.body).toEqual({
+      definition: {
+        cards: [reportCard()],
+        parameters: { range: '7d', unitIds: ['u1'], groupIds: ['g1'] },
+      },
+      range: '7d',
+      unitIds: ['u1'],
+      groupIds: ['g1'],
+    });
+    expect(request).not.toHaveProperty('body.definition.name');
+    await act(async () => {
+      request?.resolve({
+        widgets: [
+          { id: 'report', view: { kind: 'table' }, answer: { columns: [], rows: [], credits: [] } },
+        ],
+      });
+      await Promise.resolve();
+    });
+    expect(screen.question().answer?.view.kind).toBe('table');
+    expect(
+      probe.requests.every((one) => one.method === 'post' && one.path === '/v1/dashboards/run'),
+    ).toBe(true);
+  });
+
+  it('does not confuse a card omission with a successful empty report', async () => {
+    const { ApiError } = await import('@/api/client');
+    const screen = await mounted(reportCard());
+    await act(async () => {
+      probe.requests[0]?.reject(new ApiError(404, 'Saved report gone is missing.'));
+      await Promise.resolve();
+    });
+    expect(screen.question()).toMatchObject({
+      answer: null,
+      error: 'Saved report gone is missing.',
+    });
+  });
+
+  it('does not run reports for denied or locally rendered cards', async () => {
+    probe.allowed = false;
+    const screen = await mounted(noteCard());
+    expect(screen.question().permission).toContain('report.run');
+    expect(screen.question().answer).toBeNull();
+    expect(probe.requests).toEqual([]);
+  });
+});

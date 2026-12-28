@@ -8,10 +8,18 @@ const navigation = vi.hoisted(() => ({ href: vi.fn() }));
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => ({ id: 'fixture-1' }),
+  useRouter: () => ({ push: vi.fn() }),
 }));
 vi.mock('@/api/hooks', () => ({
   usePoll: (path: string) => ({
-    data: path === '/v1/vehicles/{id}' ? fixtureUnit(1) : { sensors: [] },
+    data:
+      path === '/v1/vehicles/{id}'
+        ? fixtureUnit(1)
+        : path === '/v1/unit-views'
+          ? { views: [], deleted: [] }
+          : path === '/v1/unit-groups'
+            ? { groups: [] }
+            : { sensors: [] },
     error: null,
     pending: false,
     loading: false,
@@ -50,6 +58,13 @@ vi.mock('@/ui', () => ({
   ),
   Page: ({ children }: { children?: ReactNode }) => <main>{children}</main>,
   Pill: () => null,
+  Chips: ({ choices }: { choices: { value: string; label: string }[] }) => (
+    <select>
+      {choices.map((option) => (
+        <option key={option.value}>{option.label}</option>
+      ))}
+    </select>
+  ),
   Refusal: ({ children }: { children?: ReactNode }) => <aside>{children}</aside>,
   Row: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Tap: ({ children }: { children?: ReactNode }) => <div>{children}</div>,

@@ -65,7 +65,12 @@ vi.mock('@/api/hooks', () => {
     const key = id ? `${path}|${id}` : path;
     return (
       probe.responses[key] ??
-      probe.responses[path] ?? {
+      probe.responses[path] ??
+      (path === '/v1/unit-views'
+        ? { data: { views: [], deleted: [] } }
+        : path === '/v1/unit-groups'
+          ? { data: { groups: [] } }
+          : undefined) ?? {
         data: null,
         error: null,
         cause: null,
@@ -123,6 +128,7 @@ vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => ({ id: probe.id }),
   useCanGoBack: () => true,
+  useRouter: () => ({ push: vi.fn() }),
   router: { back: vi.fn(), replace: vi.fn(), push: vi.fn() },
 }));
 vi.mock('react-native', () => ({
@@ -143,6 +149,7 @@ vi.mock('@/ui', () => {
   );
   return {
     Page: box,
+    Chips: () => null,
     Inset: box,
     Group: ({ title, note, children }: Children & { title?: string; note?: string }) => (
       <section>
@@ -728,6 +735,8 @@ describe('unit route identity and errors', () => {
     expect(pending).not.toContain('Old config');
     expect(pending).not.toContain('Sensor sources');
     expect(probe.reads).toEqual([
+      { method: 'GET', path: '/v1/unit-views' },
+      { method: 'GET', path: '/v1/unit-groups' },
       { method: 'GET', path: '/v1/vehicles/{id}' },
       { method: 'GET', path: '/v1/vehicles/{id}/sensors' },
     ]);

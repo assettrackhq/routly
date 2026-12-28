@@ -37,7 +37,7 @@ export const ROUTES = {
   unit: {
     pathname: '/unit/[id]',
     file: '(app)/(fleet)/unit/[id]/index.tsx',
-    parameters: ['id'],
+    parameters: ['id', 'view-id'],
   },
   track: {
     pathname: '/unit/[id]/track',

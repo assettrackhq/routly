@@ -17,7 +17,9 @@ describe('destination registry', () => {
       for (const parameter of route.parameters) {
         expect(code).toContain('useLocalSearchParams');
         expect(code).toMatch(
-          new RegExp(`\\b${parameter}\\??:\\s*string|RouteParams\\[['"]${name}['"]\\]`),
+          new RegExp(
+            `\\b${parameter}\\??:\\s*string|['"]${parameter}['"]\\??:\\s*string|RouteParams\\[['"]${name}['"]\\]`,
+          ),
         );
       }
       const native = route.file

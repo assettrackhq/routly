@@ -49,7 +49,11 @@ vi.mock('@/search/passageState', () => ({
 }));
 vi.mock('@/api/hooks', () => ({
   useLoad: probe.load,
-  usePoll: probe.poll,
+  usePoll: (path: string, options?: Parameters<typeof probe.poll>[1]) => {
+    if (path === '/v1/unit-views') return reading({ views: [], deleted: [] });
+    if (path === '/v1/unit-groups') return reading({ groups: [] });
+    return probe.poll(path, options);
+  },
   useSend: () => ({ send: vi.fn(), busy: false, error: null }),
 }));
 vi.mock('@/api/session', () => ({
@@ -79,6 +83,7 @@ vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => ({ id: 'secret-record-id', ...probe.params }),
   useCanGoBack: () => false,
+  useRouter: () => ({ push: vi.fn() }),
   router: { back: probe.back, replace: probe.replace },
 }));
 vi.mock('react-native', () => ({
@@ -124,6 +129,7 @@ vi.mock('@/flows/speed', () => ({
 }));
 vi.mock('@/ui', () => ({
   Page: ({ children }: Children) => <main>{children}</main>,
+  Chips: () => null,
   Group: ({ title, note, children }: Children & { title?: string; note?: string }) => (
     <section>
       {title}
