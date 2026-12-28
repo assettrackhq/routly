@@ -4852,7 +4852,7 @@
     },
     "/v1/commands/templates/results/{id}": {
       "get": {
-        "summary": "One immutable template submission and its first page of per-unit outcomes.",
+        "summary": "One immutable template submission and all of its per-unit outcomes.",
         "parameters": [
           {
             "name": "id",
@@ -5171,6 +5171,16 @@
         ],
         "responses": {
           "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandTemplateRun"
+                }
+              }
+            }
+          },
+          "202": {
             "description": "The answer.",
             "content": {
               "application/json": {
@@ -21442,15 +21452,11 @@
             "type": ["string", "null"]
           },
           "removed": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/UnitCommand"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The oldest waiting command a full queue would remove; null when none is removed."
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitCommand"
+            },
+            "description": "Waiting commands a full queue would remove, oldest first; empty when none is removed."
           },
           "replaced": {
             "type": "array",
@@ -21908,6 +21914,12 @@
                   "type": "string",
                   "minLength": 1
                 }
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "Repeating this id returns the existing run."
               }
             },
             "required": ["kind", "unitId", "revision"],
@@ -21928,6 +21940,35 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 9007199254740991
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "Repeating this id returns the existing run."
+              },
+              "checkedUnitIds": {
+                "description": "The unit ids the check showed for this group; when present, the run refuses with 409 if the group now has different members.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "expectedRemovals": {
+                "description": "Per unit id, the queued command ids the check showed this send confirms for removal. When present, a unit without an entry confirms none; omit for the legacy behavior.",
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "additionalProperties": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
               }
             },
             "required": ["kind", "groupId", "revision"],
