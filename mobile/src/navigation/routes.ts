@@ -233,6 +233,11 @@ export const ROUTES = {
   fleetDrivers: { pathname: '/drivers', file: '(app)/(fleet)/drivers.tsx', parameters: [] },
   fleetTachograph: { pathname: '/tacho', file: '(app)/(fleet)/tacho.tsx', parameters: [] },
   fleetAccount: { pathname: '/account', file: '(app)/(fleet)/account.tsx', parameters: [] },
+  commands: {
+    pathname: '/unit/[id]/commands',
+    file: '(app)/(fleet)/unit/[id]/commands.tsx',
+    parameters: ['id'],
+  },
 } as const;
 
 export const goTrack = (id: string, day: string) => to('track', { id, day });
@@ -312,6 +317,7 @@ export interface RouteParams {
   fleetDrivers: None;
   fleetTachograph: None;
   fleetAccount: None;
+  commands: { id: string };
 }
 
 export type RouteName = keyof RouteParams;
