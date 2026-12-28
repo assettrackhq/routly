@@ -64,6 +64,11 @@ export const ROUTES = {
     file: '(app)/(fleet)/unit/[id]/settings.tsx',
     parameters: ['id'],
   },
+  sensors: {
+    pathname: '/unit/[id]/sensors',
+    file: '(app)/(fleet)/unit/[id]/sensors.tsx',
+    parameters: ['id'],
+  },
   event: {
     pathname: '/event/[id]',
     file: '(app)/(queue)/event/[id].tsx',
@@ -258,6 +263,7 @@ export interface RouteParams {
   live: { id: string; channel: string };
   recordings: { id: string; day: string };
   unitSettings: { id: string };
+  sensors: { id: string };
   event: { id: string };
   firings: None;
   media: { id: string };
