@@ -344,6 +344,11 @@ const noPosition = (): Unit => ({
 });
 const currentMap = () => probe.maps.at(-1);
 const latestRow = (id: string) => probe.rows.findLast((row) => row.unit.id === id);
+const rowButton = (widget: ReactTestRenderer, id: string) =>
+  widget.root.find(
+    (node) =>
+      node.type === 'button' && node.findAll((child) => child.props['data-row'] === id).length > 0,
+  );
 const button = (widget: ReactTestRenderer, label: string) =>
   widget.root.find(
     (node) =>
@@ -555,7 +560,7 @@ describe('Fleet map and list share the displayed set and selection', () => {
     expect(latestRow('u2')?.chosen).toBe(false);
     expect(probe.push).not.toHaveBeenCalled();
 
-    await act(async () => button(widget, 'Truck 2').props.onClick?.());
+    await act(async () => rowButton(widget, 'u2').props.onClick?.());
     expect(currentMap()?.selectedId).toBe('u2');
     expect(latestRow('u2')?.chosen).toBe(true);
     expect(latestRow('u1')?.chosen).toBe(false);

@@ -44,12 +44,9 @@ export function Held({
 }) {
   return (
     <MenuLink href={unitHref(unit.id)} items={unitMenu(unit.id)}>
-      <Pressable
-        accessibilityLabel={unit.name}
-        onPress={onSelect ? () => onSelect(unit.id) : undefined}
-      >
-        {children}
-      </Pressable>
+      {/* No explicit label here: React Native reads the child row's text, which carries the
+          plate, status, camera warning and last-seen figure an explicit label would hide. */}
+      <Pressable onPress={onSelect ? () => onSelect(unit.id) : undefined}>{children}</Pressable>
     </MenuLink>
   );
 }
