@@ -24,6 +24,10 @@ export interface FrameProps {
   /** Refitting on a new set, which a freshly asked-for track wants and the fleet does not. */
   refit?: boolean;
   fitLabel?: string;
+  /** Called once the native map is ready to accept camera commands. */
+  onReady?: () => void;
+  /** An explicit tap on Fit, which may end a mode the map takes over from a person. */
+  onFit?: () => void;
   /** Where the finger landed, on screen for a hit test and on the earth for a place. */
   onPress?: (press: { point: [number, number]; lngLat: LngLat }) => void;
   mapRef?: React.Ref<MapRef>;
@@ -47,6 +51,8 @@ function ModeFrame({
   seats = [],
   refit = false,
   fitLabel = 'Fit the map',
+  onReady,
+  onFit,
   onPress,
   mapRef,
   cameraRef,
@@ -60,6 +66,7 @@ function ModeFrame({
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [fitGate] = useState(createFitGate);
+  const announced = useRef(false);
 
   const requestFit = (duration = 0) => {
     const box = mapBounds(seats);
@@ -87,6 +94,13 @@ function ModeFrame({
     const command = fitGate.claim({ ready, seatCount: seats.length, refit });
     if (command) requestFit(command === 'refit' ? 400 : 0);
   }, [seats, refit, ready]);
+
+  // Tell the caller after the initial fit is issued, so a followed camera is applied on top of it.
+  useEffect(() => {
+    if (!ready || announced.current) return;
+    announced.current = true;
+    onReady?.();
+  }, [ready, onReady]);
 
   if (failed && fallback) {
     return (
@@ -116,7 +130,10 @@ function ModeFrame({
         {children}
       </MapLibre>
       <Tap
-        onPress={() => requestFit(400)}
+        onPress={() => {
+          onFit?.();
+          requestFit(400);
+        }}
         label={fitLabel}
         style={{ position: 'absolute', right: SPACE.md, bottom: SPACE.md, ...LIFT }}
       >

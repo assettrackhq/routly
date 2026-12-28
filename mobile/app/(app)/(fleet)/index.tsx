@@ -1,15 +1,8 @@
 // The fleet two ways: the map over a list that puts what needs a look first, and cameras in a grid.
 // Every unit opens on a tap and offers live, its trips, a search near it and settings on a long press.
-import { type Href, Stack } from 'expo-router';
-import { type ReactElement, useMemo, useState } from 'react';
-import {
-  FlatList,
-  Pressable,
-  RefreshControl,
-  SectionList,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { Stack } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
+import { FlatList, RefreshControl, SectionList, useWindowDimensions, View } from 'react-native';
 import { accessDecision, useAccess } from '@/api/access';
 import { useLoad, usePoll } from '@/api/hooks';
 import type { Unit } from '@/api/schema';
@@ -22,15 +15,12 @@ import { usePull } from '@/lib/pull';
 import { FleetMap } from '@/map';
 import { UnitTile } from '@/media';
 import { to } from '@/navigation/routes';
-import { GUTTER, LIFT, RADIUS, SPACE, useTheme } from '@/theme';
+import { GUTTER, SPACE, useTheme } from '@/theme';
 import {
   Busy,
   Chips,
   Empty,
-  Glass,
   Icon,
-  type MenuItem,
-  MenuLink,
   orderedUnits,
   Refusal,
   RowDivider,
@@ -41,6 +31,9 @@ import {
   UnitRow,
   unitMatches,
 } from '@/ui';
+import { ClusterSheet } from '@/units/ClusterSheet';
+import { Held, unitHref } from '@/units/FleetUnitLink';
+import { SelectedUnitCard } from '@/units/SelectedUnitCard';
 
 type UnitStatus = Unit['status'];
 type Mode = 'map' | 'grid';
@@ -55,40 +48,6 @@ const FILTERS: UnitStatus[] = ['moving', 'idle', 'stopped', 'offline'];
 /** The share of the screen the map keeps above the list; the rest scrolls. */
 const MAP_SHARE = 0.36;
 
-const unitHref = (id: string): Href => ({ pathname: '/unit/[id]', params: { id } });
-
-const unitMenu = (id: string): MenuItem[] => [
-  {
-    title: 'Live',
-    icon: 'video.fill',
-    onPress: go({ pathname: '/unit/[id]/live', params: { id } }),
-  },
-  {
-    title: 'Trips',
-    icon: 'point.topleft.down.to.point.bottomright.curvepath',
-    onPress: go({ pathname: '/unit/[id]/track', params: { id } }),
-  },
-  {
-    title: 'Find a moment',
-    icon: 'scope',
-    onPress: go({ pathname: '/find', params: { unit: id } }),
-  },
-  {
-    title: 'Settings',
-    icon: 'gearshape',
-    onPress: go({ pathname: '/unit/[id]/settings', params: { id } }),
-  },
-];
-
-/** A unit's surface, whichever it is: the link opens the unit on a tap and offers the rest on a long press. */
-function Held({ unit, children }: { unit: Unit; children: ReactElement }) {
-  return (
-    <MenuLink href={unitHref(unit.id)} items={unitMenu(unit.id)}>
-      <Pressable accessibilityLabel={unit.name}>{children}</Pressable>
-    </MenuLink>
-  );
-}
-
 export default function Fleet() {
   const { c } = useTheme();
   const { measurement } = useSession();
@@ -101,6 +60,13 @@ export default function Fleet() {
   const [needle, setNeedle] = useState('');
   const [status, setStatus] = useState<UnitStatus | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [following, setFollowing] = useState<string | null>(null);
+  const [cluster, setCluster] = useState<string[] | null>(null);
+
+  const choose = (id: string | null) => {
+    setChosen(id);
+    if (id !== following) setFollowing(null);
+  };
 
   const found = useMemo(() => {
     const all = orderedUnits(fleet.data?.vehicles ?? []);
@@ -128,10 +94,22 @@ export default function Fleet() {
     [units],
   );
   const picked = units.find((unit) => unit.id === chosen) ?? null;
+  const pickedId = picked?.id ?? null;
+  useEffect(() => {
+    if (following && pickedId !== following) setFollowing(null);
+  }, [following, pickedId]);
 
   const modes = (
     <View style={{ paddingHorizontal: GUTTER, paddingVertical: SPACE.sm }}>
-      <Segments choices={MODES} chosen={mode} onChoose={setMode} label="How the fleet is shown" />
+      <Segments
+        choices={MODES}
+        chosen={mode}
+        onChoose={(next) => {
+          setMode(next);
+          setCluster(null);
+        }}
+        label="How the fleet is shown"
+      />
     </View>
   );
   const chips = (
@@ -212,24 +190,19 @@ export default function Fleet() {
                   units={units}
                   zones={zones.data?.zones}
                   selectedId={chosen}
-                  onSelect={setChosen}
+                  onSelect={choose}
+                  onCluster={setCluster}
+                  followId={picked?.id === following ? following : null}
+                  onFit={() => setFollowing(null)}
                 />
                 {picked ? (
-                  <View
-                    style={{
-                      position: 'absolute',
-                      left: GUTTER,
-                      right: GUTTER,
-                      top: SPACE.md,
-                      ...LIFT,
-                    }}
-                  >
-                    <Glass radius={RADIUS.lg}>
-                      <Held unit={picked}>
-                        <UnitRow unit={picked} units={measurement} />
-                      </Held>
-                    </Glass>
-                  </View>
+                  <SelectedUnitCard
+                    unit={picked}
+                    measurement={measurement}
+                    following={following === picked.id}
+                    onSelect={choose}
+                    onToggleFollow={() => setFollowing(following === picked.id ? null : picked.id)}
+                  />
                 ) : null}
               </View>
               {chips}
@@ -255,7 +228,7 @@ export default function Fleet() {
           )}
           renderItem={({ item }) => (
             <View style={{ backgroundColor: c.card }}>
-              <Held unit={item}>
+              <Held unit={item} onSelect={choose}>
                 <UnitRow unit={item} units={measurement} chosen={item.id === chosen} />
               </Held>
             </View>
@@ -271,13 +244,24 @@ export default function Fleet() {
           contentContainerStyle={{ gap: SPACE.lg, paddingBottom: SPACE.xxl }}
           renderItem={({ item }) => (
             <View style={{ flex: 1 / 2 }}>
-              <Held unit={item}>
+              <Held unit={item} onSelect={choose}>
                 <UnitTile unit={item} units={measurement} live={live.has(item.id)} />
               </Held>
             </View>
           )}
         />
       )}
+      <ClusterSheet
+        ids={cluster}
+        units={units}
+        measurement={measurement}
+        onOpen={(id) => {
+          setCluster(null);
+          choose(id);
+          go(unitHref(id))();
+        }}
+        onClose={() => setCluster(null)}
+      />
     </View>
   );
 }
