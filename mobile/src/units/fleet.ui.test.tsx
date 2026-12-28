@@ -1,12 +1,22 @@
 // Fleet screen composition: unit rows and map stay, refresh failures keep the last fleet marked
 // old, and only settings.write offers the add-unit entry.
-import type { ReactNode } from 'react';
+import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureUnit } from '@/api/navigation.fixture';
 import type { Unit } from '@/api/schema';
 import Fleet from '../../app/(app)/(fleet)/index';
+
+type MapProps = {
+  units?: Unit[];
+  selectedId?: string | null;
+  followId?: string | null;
+  onSelect?: (id: string) => void;
+  onCluster?: (ids: string[]) => void;
+  onFit?: () => void;
+};
+type RowProps = { unit: Unit; chosen?: boolean; onPress?: () => void };
 
 const probe = vi.hoisted(() => ({
   allowed: [] as string[],
@@ -27,9 +37,9 @@ const probe = vi.hoisted(() => ({
     href: { pathname?: string; params?: Record<string, string> };
     items: Array<{ title: string; onPress?: () => void }>;
   }>,
-  maps: [] as Array<{ units?: Unit[]; selectedId?: string | null }>,
+  maps: [] as MapProps[],
   tiles: [] as Array<{ unit: Unit; live?: boolean }>,
-  rows: [] as Array<{ unit: Unit }>,
+  rows: [] as RowProps[],
   sections: [] as Array<{ title: string; data: Unit[] }>,
   screenOptions: [] as Array<Record<string, unknown>>,
   refresh: null as { onRefresh?: () => void } | null,
@@ -122,7 +132,7 @@ vi.mock('@/theme', () => ({
   useTheme: () => ({ c: { card: '#fff' } }),
 }));
 vi.mock('@/map', () => ({
-  FleetMap: (props: { units?: Unit[]; selectedId?: string | null }) => {
+  FleetMap: (props: MapProps) => {
     probe.maps.push(props);
     const names = props.units?.map((unit) => unit.name).join(', ') ?? '';
     return <div>{['map', names].join(' ')}</div>;
@@ -136,7 +146,30 @@ vi.mock('@/media', () => ({
 }));
 vi.mock('react-native', () => ({
   View: ({ children }: Children) => <div>{children}</div>,
-  Pressable: ({ children }: Children) => <button type="button">{children}</button>,
+  Pressable: ({
+    children,
+    onPress,
+    accessibilityLabel,
+    accessibilityRole,
+  }: {
+    children?: ReactNode | ((state: { pressed: boolean }) => ReactNode);
+    onPress?: () => void;
+    accessibilityLabel?: string;
+    accessibilityRole?: string;
+  }) =>
+    createElement(
+      'button',
+      {
+        type: 'button',
+        'aria-label': accessibilityLabel,
+        role: accessibilityRole,
+        onClick: onPress,
+      },
+      typeof children === 'function' ? children({ pressed: false }) : (children ?? null),
+    ),
+  Modal: ({ children, visible }: Children & { visible?: boolean }) =>
+    visible ? <div role="dialog">{children}</div> : null,
+  ScrollView: ({ children }: Children) => <div>{children}</div>,
   RefreshControl: (props: { onRefresh?: () => void }) => {
     probe.refresh = props;
     return null;
@@ -249,13 +282,32 @@ vi.mock('@/ui', () => ({
   },
   Tap: ({ label, onPress, children }: Children & { label?: string; onPress?: () => void }) => {
     probe.taps.push({ label, onPress });
-    return <div>{children}</div>;
+    return createElement(
+      'button',
+      { type: 'button', 'aria-label': label, onClick: onPress },
+      children ?? null,
+    );
   },
   TownsCredit: () => null,
   Txt: ({ children }: Children) => <span>{children}</span>,
-  UnitRow: (props: { unit: Unit }) => {
+  UnitRow: (props: RowProps) => {
     probe.rows.push(props);
-    return <div>{props.unit.name}</div>;
+    const label = props.unit.plate ? `${props.unit.name} · ${props.unit.plate}` : props.unit.name;
+    return props.onPress ? (
+      createElement(
+        'button',
+        {
+          type: 'button',
+          accessibilityRole: 'button',
+          accessibilityLabel: label,
+          'data-cluster-entry': 'true',
+          onClick: props.onPress,
+        },
+        props.unit.name,
+      )
+    ) : (
+      <span data-row={props.unit.id}>{props.unit.name}</span>
+    );
   },
   unitMatches: (unit: Unit, needle: string) =>
     [unit.name, unit.plate, unit.model].some((field) =>
@@ -282,8 +334,31 @@ const parked = (): Unit => ({
   connected: false,
   lastSeenAt: null,
 });
+const noPosition = (): Unit => ({
+  ...fixtureUnit(3),
+  id: 'u3',
+  name: 'Van 3',
+  plate: 'CI-3',
+  status: 'stopped',
+  fix: false,
+});
+const currentMap = () => probe.maps.at(-1);
+const latestRow = (id: string) => probe.rows.findLast((row) => row.unit.id === id);
+const button = (widget: ReactTestRenderer, label: string) =>
+  widget.root.find(
+    (node) =>
+      node.type === 'button' &&
+      (node.props['aria-label'] === label || node.props.accessibilityLabel === label),
+  );
 
 const show = () => renderToStaticMarkup(<Fleet />);
+async function open() {
+  let widget!: ReactTestRenderer;
+  await act(async () => {
+    widget = create(<Fleet />);
+  });
+  return widget;
+}
 const openHeader = () => {
   const options = probe.screenOptions.findLast((entry) => entry.title === 'Fleet');
   const right = options?.headerRight;
@@ -422,7 +497,8 @@ describe('Fleet retained, loading, empty, offline and error states', () => {
     expect(markup).toContain('Truck 2');
     expect(markup).toContain('The install could not be reached.');
     expect(markup).toContain('Showing the last fleet.');
-    expect(probe.maps.at(-1)?.units).toHaveLength(2);
+    expect(probe.maps.at(-1)?.units?.map((unit) => unit.id)).toEqual(['u1', 'u2']);
+    expect(probe.rows.map((row) => row.unit.id)).toEqual(['u1', 'u2']);
   });
 
   it('shows loading without the empty state or a retained list', () => {
@@ -446,5 +522,135 @@ describe('Fleet retained, loading, empty, offline and error states', () => {
     expect(markup).toContain('The install could not be reached.');
     expect(markup).not.toContain('No units on this install yet.');
     expect(markup).not.toContain('Showing the last fleet.');
+  });
+});
+describe('Fleet map and list share the displayed set and selection', () => {
+  it('counts and lists a unit without a position in the same filtered map and list set', async () => {
+    probe.fleet = reading({ data: { vehicles: [moving(), parked(), noPosition()] } });
+    const widget = await open();
+    expect(JSON.stringify(widget.toJSON())).toContain('Van 3');
+    expect(probe.chips.at(-1)?.choices).toEqual([
+      { value: 'moving', label: 'Moving 1' },
+      { value: 'idle', label: 'Idle 0' },
+      { value: 'stopped', label: 'Parked 1' },
+      { value: 'offline', label: 'Offline 1' },
+    ]);
+    expect(probe.maps.at(-1)?.units?.map((unit) => unit.id)).toEqual(['u1', 'u2', 'u3']);
+    expect(probe.rows.map((row) => row.unit.id)).toEqual(['u1', 'u3', 'u2']);
+    expect(latestRow('u3')?.unit.fix).toBe(false);
+
+    act(() => probe.chips.at(-1)?.onChoose('stopped'));
+    expect(probe.maps.at(-1)?.units?.map((unit) => unit.id)).toEqual(['u3']);
+    expect(probe.sections.flatMap((section) => section.data).map((unit) => unit.id)).toEqual([
+      'u3',
+    ]);
+    await act(async () => widget.unmount());
+  });
+
+  it('selects the same unit from map or list without opening Live or Track', async () => {
+    const widget = await open();
+    await act(async () => currentMap()?.onSelect?.('u1'));
+    expect(currentMap()?.selectedId).toBe('u1');
+    expect(latestRow('u1')?.chosen).toBe(true);
+    expect(latestRow('u2')?.chosen).toBe(false);
+    expect(probe.push).not.toHaveBeenCalled();
+
+    await act(async () => button(widget, 'Truck 2').props.onClick?.());
+    expect(currentMap()?.selectedId).toBe('u2');
+    expect(latestRow('u2')?.chosen).toBe(true);
+    expect(latestRow('u1')?.chosen).toBe(false);
+    const destinations = probe.push.mock.calls.map(([href]) => String(href?.pathname));
+    expect(destinations).not.toContain('/unit/[id]/live');
+    expect(destinations).not.toContain('/unit/[id]/track');
+    await act(async () => widget.unmount());
+  });
+});
+describe('cluster member sheet', () => {
+  it('lists each clustered unit as an accessible entry and opens the chosen unit', async () => {
+    const widget = await open();
+    await act(async () => currentMap()?.onCluster?.(['u1', 'u2']));
+    const entries = widget.root.findAll(
+      (node) => node.type === 'button' && node.props['data-cluster-entry'] === 'true',
+    );
+    expect(entries.map((entry) => entry.props.accessibilityLabel)).toEqual([
+      'Van 1 · CI-1',
+      'Truck 2 · CI-2',
+    ]);
+    expect(entries.map((entry) => entry.props.accessibilityRole)).toEqual(['button', 'button']);
+    expect(JSON.stringify(widget.toJSON())).toContain('Units together here');
+    expect(JSON.stringify(widget.toJSON())).toContain('Close cluster');
+
+    await act(async () => entries[0]?.props.onClick?.());
+    expect(probe.push).toHaveBeenCalledExactlyOnceWith({
+      pathname: '/unit/[id]',
+      params: { id: 'u1' },
+    });
+    expect(currentMap()?.selectedId).toBe('u1');
+    expect(JSON.stringify(widget.toJSON())).not.toContain('Units together here');
+    await act(async () => widget.unmount());
+  });
+
+  it('closes the cluster when its last displayed member is filtered out and keeps it closed', async () => {
+    const widget = await open();
+    await act(async () => currentMap()?.onCluster?.(['u1', 'u2']));
+    expect(JSON.stringify(widget.toJSON())).toContain('Units together here');
+
+    await act(async () => probe.chips.at(-1)?.onChoose('stopped'));
+    expect(JSON.stringify(widget.toJSON())).not.toContain('Units together here');
+
+    await act(async () => probe.chips.at(-1)?.onChoose(null));
+    expect(JSON.stringify(widget.toJSON())).not.toContain('Units together here');
+    await act(async () => widget.unmount());
+  });
+});
+describe('following and Fit', () => {
+  it('starts and stops following only on a tap and moves the camera only while following', async () => {
+    const widget = await open();
+    expect(currentMap()?.followId).toBeNull();
+    await act(async () => currentMap()?.onSelect?.('u1'));
+    expect(currentMap()?.followId).toBeNull();
+
+    await act(async () => button(widget, 'Follow Van 1').props.onClick?.());
+    expect(currentMap()?.followId).toBe('u1');
+
+    await act(async () => currentMap()?.onSelect?.('u2'));
+    expect(currentMap()?.selectedId).toBe('u2');
+    expect(currentMap()?.followId).toBeNull();
+
+    await act(async () => currentMap()?.onSelect?.('u1'));
+    expect(currentMap()?.followId).toBeNull();
+    await act(async () => button(widget, 'Follow Van 1').props.onClick?.());
+    expect(currentMap()?.followId).toBe('u1');
+    await act(async () => button(widget, 'Stop following Van 1').props.onClick?.());
+    expect(currentMap()?.followId).toBeNull();
+
+    await act(async () => button(widget, 'Follow Van 1').props.onClick?.());
+    await act(async () => currentMap()?.onFit?.());
+    expect(currentMap()?.followId).toBeNull();
+    expect(button(widget, 'Follow Van 1')).toBeDefined();
+    await act(async () => widget.unmount());
+  });
+
+  it('stops following when the followed unit leaves the filter and does not resume when it returns', async () => {
+    const widget = await open();
+    await act(async () => currentMap()?.onSelect?.('u1'));
+    await act(async () => button(widget, 'Follow Van 1').props.onClick?.());
+    expect(currentMap()?.followId).toBe('u1');
+
+    await act(async () => probe.chips.at(-1)?.onChoose('offline'));
+    expect(currentMap()?.followId).toBeNull();
+
+    await act(async () => probe.chips.at(-1)?.onChoose(null));
+    expect(currentMap()?.followId).toBeNull();
+    expect(button(widget, 'Follow Van 1')).toBeDefined();
+    expect(
+      widget.root.findAll(
+        (node) =>
+          node.type === 'button' &&
+          (node.props['aria-label'] === 'Stop following Van 1' ||
+            node.props.accessibilityLabel === 'Stop following Van 1'),
+      ),
+    ).toHaveLength(0);
+    await act(async () => widget.unmount());
   });
 });
