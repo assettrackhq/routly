@@ -11,8 +11,9 @@ import { usableChannels } from '@/domain/channels';
 import { LiveView, PULL_LANDS, usePullClip, useRecord } from '@/media';
 import { useBack } from '@/navigation/back';
 import { channelParam } from '@/navigation/params';
+import { to } from '@/navigation/routes';
 import { FIXED, GUTTER, RADIUS, SPACE } from '@/theme';
-import { Busy, Button, Glass, Icon, Refusal, Row, Segments, Tap, Txt } from '@/ui';
+import { ask, Busy, Button, Glass, Icon, Refusal, Row, Segments, Tap, Txt } from '@/ui';
 
 function Watching({ unit }: { unit: Unit }) {
   const inset = useSafeAreaInsets();
@@ -49,6 +50,11 @@ function Watching({ unit }: { unit: Unit }) {
       to: to.toISOString(),
       now: true,
     });
+  };
+
+  const keepEvent = async () => {
+    const created = await record.event();
+    if (created && 'id' in created) router.push(to('event', { id: created.id }));
   };
 
   return (
@@ -93,14 +99,16 @@ function Watching({ unit }: { unit: Unit }) {
             onPress={() => setHd((on) => !on)}
             style={{ flex: 1 }}
           />
-          <Button
-            label={record.since === null ? 'Record' : 'Stop'}
-            icon={record.since === null ? 'record.circle' : 'stop.circle.fill'}
-            kind={record.since === null ? 'tinted' : 'danger'}
-            busy={record.busy}
-            onPress={() => void record.toggle()}
-            style={{ flex: 1 }}
-          />
+          {record.granted && record.phase !== 'stopped' ? (
+            <Button
+              label={record.since === null ? 'Record' : record.busy ? 'Finish stop' : 'Stop'}
+              icon={record.since === null ? 'record.circle' : 'stop.circle.fill'}
+              kind={record.since === null ? 'tinted' : 'danger'}
+              busy={record.busy}
+              onPress={() => void record.toggle()}
+              style={{ flex: 1 }}
+            />
+          ) : null}
           <Button
             label={`Last ${LIMITS.clipPadS} s`}
             icon="clock.arrow.circlepath"
@@ -110,6 +118,34 @@ function Watching({ unit }: { unit: Unit }) {
             style={{ flex: 1 }}
           />
         </Row>
+        {record.granted && record.phase === 'stopped' ? (
+          <Row gap={SPACE.sm}>
+            <Button
+              label="Keep as event"
+              icon="checkmark.circle"
+              busy={record.busy}
+              onPress={() => void keepEvent()}
+              style={{ flex: 1 }}
+            />
+            <Button
+              label="Discard recording"
+              icon="trash"
+              kind="danger"
+              disabled={record.busy}
+              onPress={() =>
+                ask(
+                  'Discard this recording?',
+                  [{ label: 'Discard recording', destructive: true }],
+                  (at) => {
+                    if (at === 0) void record.discard();
+                  },
+                  'The recording will be permanently deleted. This cannot be undone.',
+                )
+              }
+              style={{ flex: 1 }}
+            />
+          </Row>
+        ) : null}
       </View>
     </View>
   );

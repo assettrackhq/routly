@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIMITS } from '@/config/limits';
 import { holdLive } from '../media/liveStop';
+import { holdRecording } from '../media/recordHold';
 import { call, holdCookie } from './client';
 import { type Session, SessionProvider, useSession } from './session';
 import {
@@ -153,6 +154,25 @@ describe('native session transport', () => {
       'must start with https://',
     );
     expect(fetched).not.toHaveBeenCalled();
+  });
+
+  it('waits for captured-cookie recording cleanup without cancelling a replacement', async () => {
+    memoryStore();
+    const completion = Promise.withResolvers<void>();
+    const cleanup = vi.fn(() => completion.promise);
+    holdRecording(BASE, 'fs_session=session-secret', cleanup);
+    const replacement = vi.fn(() => Promise.resolve());
+    holdRecording(BASE, 'fs_session=next-secret', replacement);
+    fetched.mockResolvedValue(Response.json({ ok: true }));
+    const closing = closeSession(BASE, 'session-secret', vi.fn().mockResolvedValue(undefined));
+    await vi.waitFor(() => expect(cleanup).toHaveBeenCalledOnce());
+    expect(fetched).not.toHaveBeenCalledWith(`${BASE}/v1/auth/sign-out`, expect.anything());
+    expect(replacement).not.toHaveBeenCalled();
+    completion.resolve();
+    await expect(closing).resolves.toBeUndefined();
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalledOnce());
+    expect(fetched.mock.calls[0]?.[0]).toBe(`${BASE}/v1/auth/sign-out`);
+    expect(replacement).not.toHaveBeenCalled();
   });
 
   it('treats a 401 sign-out as already gone rather than retaining a failed write', async () => {
