@@ -19,10 +19,23 @@ export const MessageRow = memo(function MessageRow({
 }) {
   const { c } = useTheme();
   const note = positionNote(positionState(message));
+  const label = [
+    `Message at ${message.timestamp}`,
+    `${timeSeconds(message.timestamp, zone)} · ${message.kind ?? 'unknown kind'}`,
+    note,
+    `Device ${message.timestamp} · Server ${message.receivedAt ?? 'not recorded'}`,
+    `Position: ${positionText(message)}`,
+    `Alarms: ${message.alarms.length > 0 ? message.alarms.join(', ') : 'None'}`,
+    `Parameters: ${pairsText(message.params)}`,
+    `Sensors: ${pairsText(message.sensors)}`,
+  ]
+    .filter(Boolean)
+    .join('. ');
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Message at ${message.timestamp}, open replay at this time`}
+      accessibilityLabel={label}
+      accessibilityHint="Open replay at this time"
       onPress={() => onOpen(message)}
       style={({ pressed }) => ({
         marginHorizontal: GUTTER,

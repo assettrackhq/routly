@@ -1,9 +1,10 @@
 // One unit's raw messages: the day strip with what each day holds, the selected day's messages
 // newest first with every field as sent, exact-time handoff to the replay, and CSV/JSON export of
 // the unthinned series. The list is a FlatList so a large day scrolls without mounting every row.
-import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, View } from 'react-native';
+import { ApiError } from '@/api/client';
 import { readFailure } from '@/api/failure';
 import { useLoad } from '@/api/hooks';
 import type { Message, SensorSeries } from '@/api/schema';
@@ -33,7 +34,7 @@ interface PendingExport {
 
 export default function MessagesScreen() {
   const { id, day: linkedDay } = useLocalSearchParams<{ id: string; day?: string }>();
-  const { base, readerTimezone } = useSession();
+  const { base, lost, readerTimezone } = useSession();
   const zone = readerTimezone ?? undefined;
   const today = dayStamp(0, zone);
   const initialDay = dayParam(linkedDay, [], today);
@@ -43,23 +44,38 @@ export default function MessagesScreen() {
   const [pending, setPending] = useState<PendingExport | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const control = useRef<AbortController | null>(null);
+  const lastZone = useRef(zone);
+
+  const cancelExport = useCallback(() => {
+    control.current?.abort();
+    control.current = null;
+    setExporting(null);
+  }, []);
+
+  // A blurred route stays mounted under the next screen: focus cleanup retires the export episode
+  // so a late read cannot update or open a share sheet over the screen now being looked at.
+  useFocusEffect(
+    useCallback(() => {
+      setExporting(null);
+      return () => {
+        control.current?.abort();
+        control.current = null;
+      };
+    }, []),
+  );
 
   useEffect(() => {
-    if (linkedDay === undefined || linkedDay === day) return;
-    const next = dayParam(linkedDay, [], today);
-    setDay(next);
+    const zoneChanged = lastZone.current !== zone;
+    if (zoneChanged) lastZone.current = zone;
+    const dayChanged = linkedDay !== undefined && linkedDay !== day;
+    if (!zoneChanged && !dayChanged) return;
+    const next = dayChanged ? dayParam(linkedDay, [], today) : day;
+    cancelExport();
+    if (dayChanged) setDay(next);
     setRange(daySpan(next, zone));
     setPending(null);
     setExportError(null);
-  }, [linkedDay, day, today, zone]);
-
-  // Leaving the screen cancels any export read still in flight; the messages read is useLoad's.
-  useEffect(
-    () => () => {
-      control.current?.abort();
-    },
-    [],
-  );
+  }, [linkedDay, day, today, zone, cancelExport]);
 
   const strip = useMemo(() => stripQuery(today, zone, LIMITS.telemetryDays), [today, zone]);
   const days = useLoad('/v1/vehicles/{id}/days', {
@@ -72,12 +88,6 @@ export default function MessagesScreen() {
     query: { from: range.from, to: range.to },
     resetOnKeyChange: true,
   });
-
-  const cancelExport = () => {
-    control.current?.abort();
-    control.current = null;
-    setExporting(null);
-  };
 
   const chooseDay = (next: string) => {
     cancelExport();
@@ -105,7 +115,10 @@ export default function MessagesScreen() {
       await shareTelemetrySeries(id, window, series, format, mine.signal);
       if (!mine.signal.aborted) setPending(null);
     } catch (reason) {
-      if (!mine.signal.aborted) setExportError(exportFailure(reason));
+      if (!mine.signal.aborted) {
+        if (reason instanceof ApiError && reason.status === 401) lost();
+        setExportError(exportFailure(reason));
+      }
     } finally {
       if (control.current === mine) {
         control.current = null;
@@ -132,7 +145,10 @@ export default function MessagesScreen() {
       }
       await shareTelemetrySeries(id, window, series, format, mine.signal);
     } catch (reason) {
-      if (!mine.signal.aborted) setExportError(exportFailure(reason));
+      if (!mine.signal.aborted) {
+        if (reason instanceof ApiError && reason.status === 401) lost();
+        setExportError(exportFailure(reason));
+      }
     } finally {
       if (control.current === mine) {
         control.current = null;
@@ -174,7 +190,7 @@ export default function MessagesScreen() {
             This period holds more messages than one page. Choose a narrower period to see all of
             them.
           </Refusal>
-          <Row gap={SPACE.sm}>
+          <Row gap={SPACE.sm} style={{ flexWrap: 'wrap' }}>
             {parts.map((part, index) => (
               <Button
                 key={`${part.from}-${part.to}`}
@@ -222,7 +238,14 @@ export default function MessagesScreen() {
                 disabled={exporting !== null}
                 onPress={() => void share(pending.series, pending.format, pending.window)}
               />
-              <Button label="Cancel export" kind="plain" onPress={() => setPending(null)} />
+              <Button
+                label="Cancel export"
+                kind="plain"
+                onPress={() => {
+                  cancelExport();
+                  setPending(null);
+                }}
+              />
             </Row>
           </View>
         ) : null}

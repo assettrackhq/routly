@@ -56,7 +56,7 @@ export function narrowerWindows(window: Window): [Window, Window] {
 }
 
 /** What a message's own parameters say about whether its position can be placed. */
-export type PositionState = 'fixed' | 'invalid' | 'no-fix' | 'none';
+export type PositionState = 'fixed' | 'invalid' | 'no-fix' | 'invalid-no-fix' | 'none';
 
 /**
  * `position.valid=false` is a message kept on the list but never drawn; `position.fix=false` is
@@ -64,8 +64,11 @@ export type PositionState = 'fixed' | 'invalid' | 'no-fix' | 'none';
  * with neither parameter and coordinates is placed as sent.
  */
 export function positionState(message: Pick<Message, 'position' | 'params'>): PositionState {
-  if (message.params['position.valid'] === false) return 'invalid';
-  if (message.params['position.fix'] === false) return 'no-fix';
+  const invalid = message.params['position.valid'] === false;
+  const noFix = message.params['position.fix'] === false;
+  if (invalid && noFix) return 'invalid-no-fix';
+  if (invalid) return 'invalid';
+  if (noFix) return 'no-fix';
   if (message.position === null) return 'none';
   return 'fixed';
 }
@@ -73,6 +76,7 @@ export function positionState(message: Pick<Message, 'position' | 'params'>): Po
 export const positionNote = (state: PositionState): string | null => {
   if (state === 'invalid') return 'Position not valid';
   if (state === 'no-fix') return 'Device reported no fix';
+  if (state === 'invalid-no-fix') return 'Position not valid · Device reported no fix';
   if (state === 'none') return 'No position captured';
   return null;
 };
@@ -114,6 +118,7 @@ export interface TelemetryRow {
   position: { latitude: number; longitude: number } | null;
   values: Record<string, number>;
   parameters: Record<string, number | string | boolean>;
+  alarms: string[];
 }
 
 export const exportRows = (series: Pick<SensorSeries, 'points'>): TelemetryRow[] =>
@@ -122,6 +127,7 @@ export const exportRows = (series: Pick<SensorSeries, 'points'>): TelemetryRow[]
     position: point.position ? { ...point.position } : null,
     values: { ...point.values },
     parameters: { ...point.params },
+    alarms: [...point.alarms],
   }));
 
 export type ExportFormat = 'csv' | 'json';
@@ -132,9 +138,9 @@ export const exportMime = (format: ExportFormat): string =>
 const csvCell = (value: string): string =>
   /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 
-/** The export file always carries time, position, values and parameters. */
+/** The export file always carries time, position, values, parameters and alarms. */
 export const telemetryCsv = (rows: readonly TelemetryRow[]): string => {
-  const lines = ['time,position,values,parameters'];
+  const lines = ['time,position,values,parameters,alarms'];
   for (const row of rows) {
     const position = row.position ? `${row.position.latitude},${row.position.longitude}` : '';
     lines.push(
@@ -143,6 +149,7 @@ export const telemetryCsv = (rows: readonly TelemetryRow[]): string => {
         csvCell(position),
         csvCell(JSON.stringify(row.values)),
         csvCell(JSON.stringify(row.parameters)),
+        csvCell(JSON.stringify(row.alarms)),
       ].join(','),
     );
   }

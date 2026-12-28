@@ -134,6 +134,18 @@ describe('message order and position state', () => {
     expect(mapPosition(positionless)).toBeNull();
   });
 
+  it('keeps both facts when the server marks invalid and the device reports no fix, whatever key order', () => {
+    const position = { ...messageAt('2026-01-07T10:00:05.900Z').position!, latitude: 0, longitude: 0 };
+    const both = { position, params: { 'position.valid': false, 'position.fix': false } };
+    const reversed = { position, params: { 'position.fix': false, 'position.valid': false } };
+    for (const message of [both, reversed]) {
+      expect(positionState(message)).toBe('invalid-no-fix');
+      expect(positionNote(positionState(message))).toContain('Position not valid');
+      expect(positionNote(positionState(message))).toContain('Device reported no fix');
+      expect(mapPosition(message)).toBeNull();
+    }
+  });
+
   it('places a late stored message at its device timestamp, not its server arrival', () => {
     const late = messageAt('2026-01-07T08:45:00.000Z');
     expect(late.receivedAt).toBe('2026-01-07T11:00:00.000Z');
@@ -142,7 +154,7 @@ describe('message order and position state', () => {
 });
 
 describe('telemetry export rows and file', () => {
-  it('maps every fixture point to time, position, values and parameters', () => {
+  it('maps every fixture point to time, position, values, parameters and alarms', () => {
     const rows = exportRows(TELEMETRY_SERIES);
     expect(rows).toEqual(
       TELEMETRY_SERIES.points.map((point) => ({
@@ -150,15 +162,17 @@ describe('telemetry export rows and file', () => {
         position: point.position,
         values: point.values,
         parameters: point.params,
+        alarms: point.alarms,
       })),
     );
+    expect(rows.some((row) => row.alarms.includes('overspeed'))).toBe(true);
   });
 
   it('writes CSV rows matching the fixture and JSON with the same fields', () => {
     const rows = exportRows(TELEMETRY_SERIES);
     const csv = telemetryCsv(rows);
     const lines = csv.trimEnd().split('\r\n');
-    expect(lines[0]).toBe('time,position,values,parameters');
+    expect(lines[0]).toBe('time,position,values,parameters,alarms');
     expect(lines).toHaveLength(rows.length + 1);
     expect(lines.slice(1).map(parseCsvLine)).toEqual(
       rows.map((row) => [
@@ -166,9 +180,22 @@ describe('telemetry export rows and file', () => {
         row.position ? `${row.position.latitude},${row.position.longitude}` : '',
         JSON.stringify(row.values),
         JSON.stringify(row.parameters),
+        JSON.stringify(row.alarms),
       ]),
     );
-    expect(JSON.parse(telemetryJson(rows))).toEqual(rows);
+    const parsed = JSON.parse(telemetryJson(rows));
+    expect(parsed).toEqual(rows);
+    expect(parsed[0].alarms).toEqual(['lateArrival']);
+    expect(parsed[2].alarms).toEqual(['overspeed', 'harshBrake']);
+    expect(parsed[2].parameters).toEqual(TELEMETRY_SERIES.points[2]!.params);
+  });
+
+  it('emits an alarm missing from the point instead of silently dropping it', () => {
+    const [point] = TELEMETRY_SERIES.points;
+    const missing = exportRows({ points: [{ ...point!, alarms: ['powerCut', 'lateArrival'] }] });
+    const csv = telemetryCsv(missing).trimEnd().split('\r\n');
+    expect(parseCsvLine(csv[1]!)[4]).toBe(JSON.stringify(['powerCut', 'lateArrival']));
+    expect(JSON.parse(telemetryJson(missing))[0].alarms).toEqual(['powerCut', 'lateArrival']);
   });
 
   it('names a truncated file incomplete before the extension', () => {

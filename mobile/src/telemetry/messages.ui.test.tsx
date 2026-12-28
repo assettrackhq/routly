@@ -15,6 +15,7 @@ import {
   TELEMETRY_WINDOW,
 } from '@/api/telemetry.fixture';
 import { dayLabel } from '@/lib/readerTime';
+import { FIXED, PALETTE } from '@/theme/tokens';
 import { exportRows, narrowerWindows, telemetryCsv, telemetryFilename } from './model';
 
 const probe = vi.hoisted(() => ({
@@ -69,13 +70,17 @@ vi.mock('@/api/session', () => ({
   }),
 }));
 vi.mock('@/media/handoff', () => ({
-  createHandoffFile: () => ({
-    uri: 'file:///cache/routly-shared/routly-1-1.csv',
-    write: async (bytes: Uint8Array) => {
-      probe.order.push('write');
-      probe.written = bytes;
-    },
-  }),
+  createHandoffFile: (extension: string, name?: string) => {
+    const filename = name ?? `routly-1-1${extension}`;
+    return {
+      name: filename,
+      uri: `file:///cache/routly-shared/${filename}`,
+      write: async (bytes: Uint8Array) => {
+        probe.order.push('write');
+        probe.written = bytes;
+      },
+    };
+  },
   handoffFile: async (...args: unknown[]) => {
     probe.order.push('share');
     await probe.handoff(...args);
@@ -134,6 +139,7 @@ vi.mock('react-native', () => ({
   },
 }));
 vi.mock('@/theme', () => ({
+  FIXED: { ground: '#000000', ink: '#ffffff' },
   GUTTER: 16,
   RADIUS: { md: 8 },
   SPACE: { xs: 2, sm: 4, md: 8, xl: 16 },
@@ -141,8 +147,12 @@ vi.mock('@/theme', () => ({
 }));
 vi.mock('@/ui', () => ({
   Inset: ({ children }: Children) => <div>{children}</div>,
-  Row: ({ children }: Children) => <div>{children}</div>,
-  Txt: ({ children }: Children) => <span>{children}</span>,
+  Row: ({ children, style }: Children & { style?: { flexWrap?: string } }) => (
+    <div data-wrap={style?.flexWrap}>{children}</div>
+  ),
+  Txt: ({ children, style }: Children & { style?: { color?: string } }) => (
+    <span data-color={style?.color}>{children}</span>
+  ),
   Busy: ({ label }: { label?: string }) => <span>{label}</span>,
   Empty: ({ children }: Children) => <div>{children}</div>,
   Refusal: ({ children }: Children) => <aside>{children}</aside>,

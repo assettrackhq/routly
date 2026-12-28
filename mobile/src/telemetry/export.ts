@@ -48,7 +48,7 @@ export async function shareTelemetrySeries(
   const text = format === 'csv' ? telemetryCsv(rows) : telemetryJson(rows);
   const truncated = series.truncated === true;
   const filename = telemetryFilename(id, window, format, truncated);
-  const destination = createHandoffFile(`.${format}`);
+  const destination = createHandoffFile(`.${format}`, filename);
   let handedOff = false;
   try {
     await destination.write(new TextEncoder().encode(text));
@@ -57,5 +57,5 @@ export async function shareTelemetrySeries(
   } finally {
     if (!handedOff) removeHandoffFile(destination);
   }
-  return { filename, truncated };
+  return { filename: destination.name, truncated };
 }

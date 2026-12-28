@@ -3,7 +3,7 @@
 import { Pressable, ScrollView, View } from 'react-native';
 import type { DayCount } from '@/api/schema';
 import { dayLabel } from '@/lib/format';
-import { GUTTER, RADIUS, SPACE, useTheme } from '@/theme';
+import { FIXED, GUTTER, RADIUS, SPACE, useTheme } from '@/theme';
 import { Txt } from '@/ui';
 
 export function DayStrip({
@@ -44,13 +44,27 @@ export function DayStrip({
               opacity: pressed ? 0.6 : 1,
             })}
           >
-            <Txt face="subhead" weight={on ? '600' : '500'}>
+            <Txt
+              face="subhead"
+              weight={on ? '600' : '500'}
+              style={on ? { color: FIXED.ground } : undefined}
+            >
               {dayLabel(day.day, zone)}
             </Txt>
-            <Txt face="caption" tone={on ? undefined : 'muted'} tabular>
+            <Txt
+              face="caption"
+              tone={on ? undefined : 'muted'}
+              tabular
+              style={on ? { color: FIXED.ground } : undefined}
+            >
               {`${day.messages} messages · ${day.trips} trips`}
             </Txt>
-            <Txt face="caption" tone={on ? undefined : 'muted'} tabular>
+            <Txt
+              face="caption"
+              tone={on ? undefined : 'muted'}
+              tabular
+              style={on ? { color: FIXED.ground } : undefined}
+            >
               {`${day.events} events · ${day.media} media`}
             </Txt>
           </Pressable>
