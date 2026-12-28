@@ -4,6 +4,7 @@
 import { TRIP_RANGES } from '@routly/contract';
 import { accessLimits } from './accessLimits.js';
 import { apiLimits } from './apiLimits.js';
+import { assistantLimits } from './assistantLimits.js';
 import { num, within } from './env.js';
 import { gatewayLimits } from './gatewayLimits.js';
 import { hotspotLimits } from './hotspotLimits.js';
@@ -36,6 +37,7 @@ export const limits = {
   ...intakeLimits,
   ...keepLimits,
   ...weatherLimits,
+  ...assistantLimits,
   /// What the board calls a unit, and when it gives up on one.
   units: {
     offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,

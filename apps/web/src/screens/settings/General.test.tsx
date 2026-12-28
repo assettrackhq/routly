@@ -17,16 +17,13 @@ const namesSwept = (html: string) => {
   for (const what of SWEPT) expect(html.toLowerCase()).toContain(what.toLowerCase());
 };
 
+const noop = async () => true;
+const props = { mayWrite: true, keep: () => {}, rename: noop, changeChallenge: noop };
+
 describe('GeneralForm', () => {
   const html = renderToStaticMarkup(
     <MemoryRouter>
-      <GeneralForm
-        data={settings}
-        mayWrite
-        keep={() => {}}
-        rename={async () => true}
-        changeChallenge={async () => true}
-      />
+      <GeneralForm {...props} data={settings} />
     </MemoryRouter>,
   );
 
@@ -37,7 +34,7 @@ describe('GeneralForm', () => {
     expect(html).toContain('Keep video for');
     expect(html).toContain(settings.installName);
     expect(html).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*>.*Name.*Demo fleet/);
-    expect(html).not.toContain('<input');
+    expect(html).not.toContain('type="text"');
     expect(html).toContain('max-w-[720px]');
     expect(html).not.toContain('aria-pressed');
   });
@@ -62,13 +59,7 @@ describe('GeneralForm', () => {
   it('says so while the organization has no time zone, and what then happens', () => {
     const unset = renderToStaticMarkup(
       <MemoryRouter>
-        <GeneralForm
-          data={{ ...settings, timezone: 'UTC', timezoneSet: false }}
-          mayWrite
-          keep={() => {}}
-          rename={async () => true}
-          changeChallenge={async () => true}
-        />
+        <GeneralForm {...props} data={{ ...settings, timezone: 'UTC', timezoneSet: false }} />
       </MemoryRouter>,
     );
     expect(unset).toContain('Not set');

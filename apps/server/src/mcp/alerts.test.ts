@@ -369,6 +369,15 @@ it('leaves alert destinations out of a read-only owner grant, and keeps them for
     actions: { result: Record<string, unknown> }[];
   };
   expect(writeFired.actions[0]?.result).toMatchObject({ to: ['dispatch@outside.test'] });
+
+  const assistant = {
+    key: null,
+    person: { id: 'owner', name: 'Owner', role: 'owner', orgId: 'org' },
+  } as Caller;
+  const concealed = rowsOf(await READS.alert_firings!.run({}, assistant));
+  expect(JSON.stringify(concealed.find((one) => one.id === 'firing-grant'))).not.toContain(
+    'dispatch@outside.test',
+  );
 });
 
 it('refuses a key a webhook url the alert does not hold, and footage without sd.request', async () => {

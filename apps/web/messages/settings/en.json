@@ -1,5 +1,9 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
+  "settings_text_audit_assistant_question": "Consented fleet question requested",
+  "settings_text_audit_assistant_read": "Assistant fleet read",
+  "settings_text_audit_assistant_question_refused": "Fleet question refused",
+
   "settings_command_tip": "Saved typed commands. A group run stores its members and reports every refusal separately.",
   "settings_command_empty": "No command templates yet.",
   "settings_command_empty_search": "No command template matches the name.",

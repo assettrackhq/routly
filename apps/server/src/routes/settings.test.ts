@@ -1,3 +1,4 @@
+import { settingsPatch } from '@routly/contract';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
@@ -39,6 +40,13 @@ const put = (body: unknown) =>
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   });
+
+it('keeps the assistant default out of unrelated settings patches', () => {
+  expect(settingsPatch.parse({ fleetName: 'Y' })).toEqual({ fleetName: 'Y' });
+  for (const assistantEnabled of [true, false]) {
+    expect(settingsPatch.parse({ assistantEnabled })).toEqual({ assistantEnabled });
+  }
+});
 
 it('answers every field the console asks for, before anything is written', async () => {
   const fresh = await get();

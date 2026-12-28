@@ -10,6 +10,7 @@ export const SETTINGS_FIXTURE: Settings = {
   retentionDays: 30,
   sharing: { defaultExpiryDays: 7, whoMayShare: ['operator'] },
   openAiChallenge: 'fixture-challenge',
+  assistantEnabled: false,
   camera: {
     host: 'camera.fixture.invalid',
     jt808: 6808,

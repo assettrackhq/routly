@@ -47,6 +47,7 @@ export async function openDeps(): Promise<Deps> {
     state: memoryState(),
     jobs: timerJobs((name, err) => failed(`${name} failed`, err)),
     media,
+    assistant: null,
     org: ORG,
   };
 }

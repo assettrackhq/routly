@@ -3,6 +3,7 @@ export * from './alerts.js';
 export * from './alertTest.js';
 export * from './apiRequests.js';
 export * from './appearance.js';
+export * from './assistant.js';
 export * from './brand.js';
 export * from './cards.js';
 export * from './commandAudit.js';

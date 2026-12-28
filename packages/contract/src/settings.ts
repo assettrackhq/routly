@@ -26,6 +26,7 @@ export const storedSettings = answer({
     .max(OPENAI_CHALLENGE_MOST)
     .regex(/^[\x21-\x7e]*$/)
     .describe("OpenAI's public domain verification token, or empty to keep the endpoint off."),
+  assistantEnabled: z.boolean().prefault(false).describe('Whether people may use the assistant.'),
 }).meta({ id: 'StoredSettings' });
 export type StoredSettings = z.infer<typeof storedSettings>;
 
@@ -73,6 +74,7 @@ const jsonRpcReply = z.object({
 export const settingsPatch = storedSettings
   .omit({ timezoneSet: true })
   .partial()
+  .extend({ assistantEnabled: storedSettings.shape.assistantEnabled.unwrap().optional() })
   .meta({ id: 'SettingsPatch' });
 export type SettingsPatch = z.infer<typeof settingsPatch>;
 

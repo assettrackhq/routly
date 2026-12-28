@@ -10,7 +10,7 @@ import { installZone } from '../domain/settings/index.js';
 import { failed } from '../infra/log.js';
 import { VERSION } from '../infra/version.js';
 import { deps } from '../ports/index.js';
-import { audited, type Caller, clientName, guard, isAgent } from './caller.js';
+import { assistantAllowed, audited, type Caller, clientName, guard, isAgent } from './caller.js';
 import { HANDLERS, SERVED } from './handlers.js';
 import { INSTRUCTIONS } from './instructions.js';
 import type { ToolShape } from './shapes.js';
@@ -89,7 +89,7 @@ async function attempt(
   const dry = spec.writes && asked.dryRun === true;
   let answer: Answer;
   try {
-    const refused = guard(spec.action, caller, spec.writes);
+    const refused = guard(spec.action, caller, spec.writes, spec.name);
     if (refused) answer = refused;
     else {
       const measurement = await measurementFor(caller);
@@ -108,7 +108,7 @@ async function attempt(
     failed('mcp tool', err, context);
     answer = refusedInside(spec.name);
   }
-  if ((spec.writes && !dry) || !isAgent(caller)) return answer;
+  if (!caller.person && ((spec.writes && !dry) || !isAgent(caller))) return answer;
   try {
     await askedOf(caller, spec.name, asked, answer);
   } catch (err) {
@@ -163,6 +163,9 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
   };
 
   for (const { spec, shape, config } of REGISTERED) {
+    // A denied tool reaches neither the catalog nor its forged-call guard.
+    const hidden = typeof who !== 'function' && who.person;
+    if (hidden && !assistantAllowed(spec, hidden)) continue;
     server.registerTool(
       spec.name,
       config,
@@ -247,9 +250,14 @@ async function askedOf(
   asked: Record<string, unknown>,
   answer: Answer | undefined,
 ) {
-  const about = ABOUT.map((field) => asked[field]).find((v) => typeof v === 'string');
-  await audited(caller, `agent.${tool}`, typeof about === 'string' ? about : '', {
-    ...scrub(asked),
+  // Provider-produced values can quote the question. An assistant audit therefore keeps its
+  // actor, tool and refusal only; neither `about` nor a detail argument is a validated
+  // fleet identity. Ordinary key and connected-app auditing retains its address and arguments.
+  const about = caller.person
+    ? ''
+    : (ABOUT.map((field) => asked[field]).find((v) => typeof v === 'string') ?? '');
+  return audited(caller, caller.person ? 'assistant.read' : `agent.${tool}`, about, {
+    ...(caller.person ? { tool } : scrub(asked)),
     ...(answer?.isError ? { refused: answer.structuredContent?.code ?? true } : {}),
   });
 }

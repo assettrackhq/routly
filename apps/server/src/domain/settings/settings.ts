@@ -19,6 +19,7 @@ const DEFAULTS = {
   retentionDays: env.retentionDays,
   timezone: 'UTC',
   openAiChallenge: '',
+  assistantEnabled: false,
   sharing: { defaultExpiryDays: limits.shares.defaultDays, whoMayShare: ['owner', 'operator'] },
 } as const;
 
@@ -45,6 +46,7 @@ export type Settings = {
   retentionDays: number;
   /// No token is served until an owner supplies OpenAI's verification value.
   openAiChallenge: string;
+  assistantEnabled: boolean;
   sharing: Sharing;
   brand: Brand;
   /// Written by whoever provides the install, never through a settings write: see fleet/locked.ts.
@@ -134,6 +136,7 @@ function settingsFrom(rows: { key: string; value: unknown }[]): Settings {
     timezoneSet: stored.has('timezone'),
     retentionDays: Number(stored.get('retentionDays') ?? DEFAULTS.retentionDays),
     openAiChallenge: String(stored.get('openAiChallenge') ?? DEFAULTS.openAiChallenge),
+    assistantEnabled: stored.get('assistantEnabled') === true,
     sharing: stored.has('sharing') ? sharingFrom(stored.get('sharing')) : NO_SHARING,
     brand: brandFrom(stored.get('brand')),
     unitsLocked: stored.get('unitsLocked') === true,
@@ -207,6 +210,9 @@ export async function changeSettings(
         error: `a verification token is printable ASCII, at most ${OPENAI_CHALLENGE_MOST} characters`,
       };
     writes.push(['openAiChallenge', checked.data]);
+  }
+  if (typeof body.assistantEnabled === 'boolean') {
+    writes.push(['assistantEnabled', body.assistantEnabled]);
   }
   if (typeof body.retentionDays === 'number') {
     if (body.retentionDays < 1 || body.retentionDays > limits.retention.mostDays) {

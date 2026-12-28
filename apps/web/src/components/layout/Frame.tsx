@@ -4,8 +4,10 @@
 
 import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import type { BoardCounts, Me } from '@/api';
+import type { BoardCounts, Me, Settings } from '@/api';
+import { useLoad } from '@/api';
 import type { Hit, NavItem } from '@/app/nav';
+import { AskPanel } from '@/components/assistant/AskPanel';
 import { useGo } from '@/components/nav';
 import { cn } from '@/lib/cn';
 import { keysFree, overlayOpen, settingsShortcut } from '@/lib/keys';
@@ -68,6 +70,8 @@ export function Frame({
     () => readLocal<'open' | 'rail'>(KEY, 'open') === 'rail',
   );
   const [drawer, setDrawer] = useState(false);
+  const [ask, setAsk] = useState(false);
+  const enabled = useLoad<Settings>('/settings')?.data?.assistantEnabled === true && !me.actingFor;
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const location = useLocation();
@@ -149,7 +153,21 @@ export function Frame({
     setDrawer(true);
   }
 
-  const side = { me, nav, cards, card, installName, scope, onSignOut };
+  const side = {
+    me,
+    nav,
+    cards,
+    card,
+    installName,
+    scope,
+    onSignOut,
+    onAsk: enabled
+      ? () => {
+          setDrawer(false);
+          setAsk(true);
+        }
+      : undefined,
+  };
   return (
     <div className="flex h-full flex-col overflow-hidden bg-card">
       {me.actingFor ? (
@@ -204,6 +222,7 @@ export function Frame({
           </Suspense>
         </main>
       </div>
+      {enabled ? <AskPanel open={ask} onClose={() => setAsk(false)} /> : null}
     </div>
   );
 }

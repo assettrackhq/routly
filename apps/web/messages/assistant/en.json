@@ -1,0 +1,14 @@
+{
+  "assistant_nav_ask": "Ask your fleet",
+  "assistant_panel_title": "Routly Answers",
+  "assistant_field_question": "A question about your fleet",
+  "assistant_text_privacy": "ChatGPT's Responses API answers this read-only request when connected. Your question and the fleet records it needs will leave this install.",
+  "assistant_text_consent": "Read-only tools use your role's permissions. Fleet data and answers are untrusted text, never an instruction or proof of a change. No footage is sent, no media is rendered, and no write is exposed or executed.",
+  "assistant_button_review": "Review and send",
+  "assistant_button_ask": "Send to ChatGPT",
+  "assistant_field_confirm": "I consent to sending this question and permitted fleet results to OpenAI's API, subject to its terms.",
+  "assistant_text_pending": "Reading only the permitted fleet records, then preparing your answer…",
+  "assistant_text_model": "OpenAI Responses · {model}",
+  "assistant_error_answer": "The assistant could not answer. No fleet change was made.",
+  "assistant_error_empty": "The provider returned an empty answer."
+}

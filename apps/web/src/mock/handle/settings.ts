@@ -24,6 +24,7 @@ export let settings: Settings = {
   sharing: { defaultExpiryDays: 7, whoMayShare: ['owner', 'operator'] },
   unitsLocked: false,
   unitsLeft: 0,
+  assistantEnabled: false,
   eventTypes: [...TYPES],
 };
 

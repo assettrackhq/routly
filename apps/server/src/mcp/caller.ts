@@ -6,6 +6,7 @@ import { type Action, can, type Role } from '../access/rbac.js';
 import type { ApiKey } from '../db/schema.js';
 import type { Actor } from '../domain/core/index.js';
 import { writeAudit } from '../infra/audit.js';
+import type { AssistantPerson } from '../ports/assistant.js';
 import { type Answer, fail, redact } from './wire.js';
 
 /// A connected app speaking over OAuth: the grant names the person it acts for and the access they
@@ -27,8 +28,14 @@ export interface GrantCaller {
 
 /// Whoever is calling. A key, a connected app's grant, or a person at a terminal through
 /// `routly mcp`, which is why the handler is handed a caller rather than reading a request.
+export interface PersonCaller extends AssistantPerson {
+  /// The server reads this person's role in this organisation before every call, not just on sign-in.
+  orgId: string;
+}
+
 export interface Caller {
   key: ApiKey | null;
+  person?: PersonCaller;
   /// Set when an OAuth access token at `/v1/mcp` opened a live grant.
   grant?: GrantCaller | null;
   /// Set when a token arrived but named no live key, which is a different mistake from sending none.
@@ -78,13 +85,11 @@ export function bearerChallenge(
 export const challengeError = (challenge: string): string | undefined =>
   /^Bearer error="([a-z_]+)"/.exec(challenge)?.[1];
 
-/// Whether the caller is an automated agent — a key or a connected app — rather than a person at a
-/// terminal. An agent acts with its owner's role, holds no private screens and reads no drivers.
-export const isAgent = (caller: Caller): boolean => caller.key !== null || caller.grant != null;
+export const isAgent = (caller: Caller): boolean =>
+  Boolean(caller.key ?? caller.grant ?? caller.person);
 
-/// The person an agent acts as: a key's owner, or the person who connected the app.
 export const ownerOf = (caller: Caller): string | undefined =>
-  caller.key?.ownerUserId ?? caller.grant?.userId ?? undefined;
+  caller.key?.ownerUserId ?? caller.grant?.userId ?? caller.person?.id;
 
 /// The role an agent carries at this call: its owner's role as it stands now.
 export const agentRole = (caller: Caller): Role | undefined =>
@@ -93,9 +98,6 @@ export const agentRole = (caller: Caller): Role | undefined =>
 /// The id a receipt or a log names an agent by; `local` for a caller that is neither key nor app.
 export const agentId = (caller: Caller): string => caller.key?.id ?? caller.grant?.id ?? 'local';
 
-/// What an agent may do right now: for a key its own set narrowed to the role; for an app the key
-/// ceiling narrowed to the person's role (its read/write access is checked on the call itself, not
-/// here). A person at a terminal has no agent ceiling, so true.
 export const agentMay = (caller: Caller, action: Action): boolean => {
   if (caller.key) return keyMay(caller.key, action);
   if (caller.grant) return appMay(caller.grant, action);
@@ -116,14 +118,19 @@ const appName = (grant: GrantCaller): string => `${grant.clientName || 'app'} (a
  * wants to know.
  */
 export const actorOf = (caller: Caller): Actor => ({
-  id: null,
-  name: caller.key ? `${caller.key.name} (key)` : caller.grant ? appName(caller.grant) : 'mcp',
+  id: caller.person?.id ?? null,
+  name: caller.key ? `${caller.key.name} (key)` : agentName(caller),
 });
 
 /// The agent's own name, as the audit page lists it next to the people. Text a person reads
 /// elsewhere (a comment, a saved report) says "(key)" instead, because there it stands alone.
-const agentName = (caller: Caller): string =>
-  caller.key ? caller.key.name : caller.grant ? appName(caller.grant) : 'mcp';
+export const agentName = (caller: Caller): string =>
+  caller.key?.name ??
+  (caller.grant
+    ? appName(caller.grant)
+    : caller.person
+      ? `${caller.person.name} (assistant)`
+      : 'mcp');
 
 /// An audit row naming the key or the grant rather than the token: a tool call is a deed like any
 /// other.
@@ -134,9 +141,9 @@ export async function audited(
   detail: Record<string, unknown>,
 ) {
   await writeAudit({
-    actorId: null,
+    actorId: caller.person?.id ?? null,
     actorName: agentName(caller),
-    actorKind: 'agent',
+    actorKind: caller.person ? 'person' : 'agent',
     action,
     target,
     detail: {
@@ -144,6 +151,7 @@ export async function audited(
       ...(caller.key ? { keyId: caller.key.id } : {}),
       ...(caller.key?.ownerUserId ? { owner: caller.key.ownerUserId } : {}),
       ...(caller.grant ? { grantId: caller.grant.id, owner: caller.grant.userId } : {}),
+      ...(caller.person ? { person: caller.person.id } : {}),
       ...(caller.client ? { client: caller.client } : {}),
     },
   });
@@ -154,8 +162,14 @@ export async function audited(
  * role may do — but a key or a connected app is still needed, because the endpoint is only
  * reachable with one. `writes` is the tool's own flag: a read-only grant may only call reads.
  */
-export function guard(action: Action | null, caller: Caller, writes = false): Answer | null {
+export function guard(
+  action: Action | null,
+  caller: Caller,
+  writes = false,
+  tool = '',
+): Answer | null {
   if (caller.key) return guardKey(action, caller.key);
+  if (caller.person) return guardPerson(action, writes, tool, caller.person);
   if (caller.grant) return guardGrant(action, writes, caller.grant, caller.metadata ?? null);
   if (caller.unresolved === 'revoked') return revoked();
   if (caller.unresolved === 'unknown') {
@@ -184,6 +198,39 @@ function signIn(metadata: string | null): Answer {
   );
   if (!metadata) return answer;
   return { ...answer, _meta: { [WWW_AUTHENTICATE]: [`Bearer resource_metadata="${metadata}"`] } };
+}
+
+const ASSISTANT_DENIED = new Set<string>(['audit.read', 'deployment.read', 'users.read']);
+export const NOT_FOR_PROVIDER = new Set(
+  'list_people get_settings show_player media_resources get_event list_trips list_events get_trip_thread list_commands list_alerts list_saved_reports read_device_log'.split(
+    ' ',
+  ),
+);
+export function assistantAllowed(
+  tool: { name: string; action: Action | null; writes: boolean },
+  person: PersonCaller,
+) {
+  const action = tool.action;
+  return (
+    !tool.writes &&
+    !NOT_FOR_PROVIDER.has(tool.name) &&
+    !(action && ASSISTANT_DENIED.has(action)) &&
+    (!action || can(person.role, action))
+  );
+}
+
+function guardPerson(
+  action: Action | null,
+  writes: boolean,
+  name: string,
+  person: PersonCaller,
+): Answer | null {
+  if (assistantAllowed({ name, action, writes }, person)) return null;
+  return fail(
+    'not_allowed',
+    'this assistant may not use that tool',
+    'Ask a read-only fleet question within your role. It cannot write, read private people or audit data, or run deployment actions.',
+  );
 }
 
 /// A key's own state and set, checked before its role: a dead key is told so, not "not allowed".

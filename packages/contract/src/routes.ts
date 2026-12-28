@@ -4,6 +4,7 @@ import { AUTH_ROUTES } from './access.js';
 import { ALERT_ROUTES } from './alerts.js';
 import { ALERT_TEST_ROUTES } from './alertTest.js';
 import { API_REQUEST_ROUTES } from './apiRequests.js';
+import { ASSISTANT_ROUTES } from './assistant.js';
 import { BRAND_ROUTES } from './brand.js';
 import { COMMAND_ROUTES } from './commands.js';
 import { COMMAND_TEMPLATE_ROUTES } from './commandTemplates.js';
@@ -46,6 +47,7 @@ import { ZONE_GROUP_ROUTES, ZONE_ROUTES } from './zones.js';
 export type { Route, RouteKind } from './route.js';
 
 export const ROUTES: Route[] = [
+  ...ASSISTANT_ROUTES,
   ...SYSTEM_ROUTES,
   ...OAUTH_ROUTES,
   ...AUTH_ROUTES,
