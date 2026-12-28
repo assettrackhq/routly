@@ -3,9 +3,34 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { runSaved } from './run';
 
 const saved = { id: 't1', command: 'reboot', revision: 4 } as CommandTemplate;
-const answer = (target: unknown) => {
+const targetBase = {
+  unitId: 'u1',
+  unitName: 'Van',
+  protocol: 'jt808',
+  compatible: true,
+  commandId: null,
+  state: null,
+  reply: null,
+  error: null,
+  refusal: null,
+};
+const answer = (target: Record<string, unknown>) => {
   const fetch = vi.fn(async (_path: string, _init?: RequestInit) =>
-    Response.json({ targets: [target] }),
+    Response.json({
+      id: 'r1',
+      templateId: saved.id,
+      templateName: 'Reboot',
+      templateRevision: saved.revision,
+      groupId: null,
+      unitIds: ['u1'],
+      actorId: null,
+      actorName: null,
+      command: 'reboot',
+      protocol: 'jt808',
+      profiles: ['Van'],
+      createdAt: '2026-01-01T00:00:00.000Z',
+      targets: [{ ...targetBase, ...target }],
+    }),
   );
   vi.stubGlobal('fetch', fetch);
   return fetch;

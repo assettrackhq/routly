@@ -1,14 +1,14 @@
-// Every call the console makes: one fetch helper, one load hook, one send hook.
+// Every call the console makes: one fetch helper and one load hook; the send hook is next door.
 // No data library. The shapes these calls answer with live next door in types.ts.
 
 import { SECOND_MS, TIME_ZONE_HEADER } from '@routly/contract/plain';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
 import { m } from '@/paraglide/messages.js';
 import { BROWSER_ZONE } from '@/readerZone';
+import { checksAnswer } from './checked';
 import { withDeadline } from './deadline';
 import { ApiError } from './error';
 import { pollWhileVisible } from './poll';
-import { say } from './receipt';
 import { answersOwn401, sessionLost } from './session';
 import { share } from './share';
 import { useShout } from './stream';
@@ -59,6 +59,12 @@ async function call<T>(
         const fault = typeof said.fault === 'string' ? said.fault : undefined;
         const code = typeof said.code === 'string' ? said.code : undefined;
         throw new ApiError(res.status, why, fault, code);
+      }
+      if (text !== '' && checksAnswer(path)) {
+        const { checkAnswer } = await import('./schemas');
+        if (!checkAnswer(init?.method ?? 'GET', path, res.status, body)) {
+          throw new ApiError(res.status, m.shell_error_bad_payload());
+        }
       }
       return body as T;
     }, options?.signal);
@@ -301,48 +307,4 @@ export function useLoad<T>(
   const data = shown.current?.data ?? null;
   const error = entry?.error ?? null;
   return { data, error, loading: path !== null && data === null && error === null, reload };
-}
-
-/** One in-flight write and its failure; its receipt goes to the bubble. `send` reports a refusal
- *  in the page's error line; `ask` rethrows it for a dialog and leaves the page's error alone. */
-export function useSend() {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Set on the way in as well as the way out: in development React mounts, unmounts and
-  // mounts again, and a flag only ever cleared would leave every later send unable to
-  // report it had finished — the button would stay disabled after the first click.
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  const ask = useCallback(
-    async <T>(run: () => Promise<T>, note?: string, undo?: () => void): Promise<T> => {
-      setBusy(true);
-      setError(null);
-      try {
-        const answer = await run();
-        if (note) say(note, undo ? { undo } : {});
-        return answer;
-      } finally {
-        if (alive.current) setBusy(false);
-      }
-    },
-    [],
-  );
-  const send = useCallback(
-    async <T>(run: () => Promise<T>, note?: string, undo?: () => void): Promise<T | undefined> => {
-      try {
-        return await ask(run, note, undo);
-      } catch (failed) {
-        if (alive.current) setError((failed as Error).message);
-        return undefined;
-      }
-    },
-    [ask],
-  );
-  const clear = useCallback(() => setError(null), []);
-  return { send, ask, busy, error, clear };
 }

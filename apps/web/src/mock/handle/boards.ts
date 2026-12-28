@@ -1,18 +1,68 @@
 import type {
   Dashboard,
   DashboardDefinitionIn,
+  ReportRecipientOutcome,
+  ReportSchedule,
+  ReportScheduleBody,
+  ReportScheduleRun,
   ReportTemplate,
   RunReportBody,
   SavedReport,
 } from '@/api';
 import { readIn, runScreen, screenShares, screens } from '../dashboards';
 import { catalog } from '../fields';
-import { back, DAY, me, saved, ymd } from '../fixtures';
+import { back, DAY, me, saved, users, ymd } from '../fixtures';
 import { page } from '../query';
 import { runReport } from '../reports';
 import { catalogue, templates } from '../templates';
 import type { Body } from './index.js';
 import { refusal, settings } from './settings.js';
+
+const schedules = new Map<string, ReportSchedule>();
+const scheduleRuns = new Map<string, ReportScheduleRun[]>();
+
+/// The boundary the demo records when a schedule is first enabled. The first recipient fails so the
+/// history and the retry path have something real to show.
+function seededRun(schedule: ReportSchedule): ReportScheduleRun {
+  const reason = 'The mail provider refused the message.';
+  const recipients: ReportRecipientOutcome[] = (schedule.recipientIds ?? []).map((id, index) => {
+    const user = users.find((one) => one.id === id);
+    const failed = index === 0;
+    return {
+      userId: id,
+      name: user?.name ?? 'Removed member',
+      email: user?.email ?? '',
+      role: user?.role ?? null,
+      status: failed ? 'failed' : 'sent',
+      providerAttempted: true,
+      outcome: { sent: !failed, attempted: true, ...(failed ? { detail: reason } : {}) },
+      ...(failed ? { error: reason } : {}),
+    };
+  });
+  const now = new Date().toISOString();
+  const wall = schedule.nextWall ?? `${ymd(0)}T${schedule.atTime}`;
+  return {
+    id: `${schedule.id}-run1`,
+    scheduleId: schedule.id,
+    reportId: schedule.reportId,
+    cadence: schedule.cadence,
+    zone: schedule.zone,
+    boundaryKey: `${wall}/${schedule.zone}`,
+    wall,
+    scheduledAt: now,
+    dst: 'normal',
+    from: back(DAY),
+    to: now,
+    status: recipients.some((one) => one.status === 'failed') ? 'partial' : 'sent',
+    error: null,
+    subject: `Scheduled report: ${saved.find((one) => one.id === schedule.reportId)?.name ?? schedule.reportId}`,
+    body: '# Scheduled report\n\nThis run was rendered by the demo fleet.',
+    recipients,
+    tries: 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
 
 export function handleBoards(
   root: string | undefined,
@@ -21,13 +71,119 @@ export function handleBoards(
   two: string | undefined,
   query: URLSearchParams,
   body: Body,
-  _seg: string[],
+  seg: string[],
 ): unknown {
   if (root === 'reports') {
     if (one === 'fields') return catalog;
     if (one === 'run') {
       const ran = runReport(body as unknown as RunReportBody);
       return 'error' in ran ? undefined : ran;
+    }
+    if (one === 'saved' && two && seg[3] === 'schedule') {
+      const at = saved.findIndex((row) => row.id === two);
+      const report = saved[at];
+      if (!report) return undefined;
+      const schedule = schedules.get(report.id);
+      if (seg[4] === 'runs') {
+        if (seg[5]) {
+          if (method === 'POST' && seg[6] === 'retry') {
+            const runs = scheduleRuns.get(report.id) ?? [];
+            const runAt = runs.findIndex((row) => row.id === seg[5]);
+            const run = runs[runAt];
+            if (!run || !schedule) return undefined;
+            if (run.status === 'sent')
+              return refusal('This run was already sent; it is never sent again.', 409);
+            const retried: ReportScheduleRun = {
+              ...run,
+              status: 'sent',
+              error: null,
+              recipients: run.recipients.map((one) =>
+                one.status === 'failed'
+                  ? {
+                      ...one,
+                      status: 'sent' as const,
+                      outcome: { sent: true, attempted: true },
+                      error: undefined,
+                    }
+                  : one,
+              ),
+              tries: run.tries + 1,
+              updatedAt: new Date().toISOString(),
+            };
+            runs[runAt] = retried;
+            const next: ReportSchedule = {
+              ...schedule,
+              lastStatus: retried.status,
+              lastError: null,
+              lastRunAt: retried.updatedAt,
+              lastRunId: retried.id,
+              updatedAt: new Date().toISOString(),
+            };
+            schedules.set(report.id, next);
+            return { run: retried, schedule: next };
+          }
+          return undefined;
+        }
+        if (method === 'GET') return { runs: scheduleRuns.get(report.id) ?? [] };
+        return undefined;
+      }
+      if (method === 'GET') return schedule ? { schedule } : undefined;
+      if (method === 'PUT') {
+        const input = body as unknown as ReportScheduleBody;
+        if (input.zone && input.zone !== settings.timezone)
+          return refusal('The schedule must use the organisation time zone.', 400);
+        const existing = schedule;
+        const now = new Date().toISOString();
+        const zone = input.zone || settings.timezone;
+        const enabled = input.enabled === true;
+        const wall = `${ymd(0)}T${input.atTime}`;
+        const made: ReportSchedule = {
+          id: existing?.id ?? `sch${schedules.size + 1}`,
+          reportId: report.id,
+          cadence: input.cadence,
+          atTime: input.atTime,
+          dayOfWeek: input.cadence === 'weekly' ? (input.dayOfWeek ?? 1) : null,
+          dayOfMonth: input.cadence === 'monthly' ? (input.dayOfMonth ?? 1) : null,
+          zone,
+          zoneSource: 'organization',
+          recipientIds:
+            input.recipientIds !== undefined
+              ? input.recipientIds
+              : (existing?.recipientIds ?? null),
+          enabled,
+          nextRunAt: enabled ? new Date(Date.parse(`${wall}:00Z`)).toISOString() : null,
+          nextWall: enabled ? wall : null,
+          nextDst: enabled ? 'normal' : null,
+          lastRunAt: existing?.lastRunAt ?? null,
+          lastStatus: existing?.lastStatus ?? null,
+          lastError: existing?.lastError ?? null,
+          lastRunId: existing?.lastRunId ?? null,
+          principalId: existing?.principalId ?? me.id,
+          principalName: existing?.principalName ?? me.name,
+          createdBy: existing?.createdBy ?? me.id,
+          createdByName: existing?.createdByName ?? me.name,
+          updatedBy: me.id,
+          updatedByName: me.name,
+          createdAt: existing?.createdAt ?? now,
+          updatedAt: now,
+        };
+        if (!existing && !scheduleRuns.has(report.id)) {
+          const run = seededRun(made);
+          scheduleRuns.set(report.id, [run]);
+          made.lastRunAt = run.createdAt;
+          made.lastStatus = run.status;
+          made.lastError = run.error;
+          made.lastRunId = run.id;
+        }
+        schedules.set(report.id, made);
+        return { schedule: made };
+      }
+      if (method === 'DELETE') {
+        schedules.delete(report.id);
+        scheduleRuns.delete(report.id);
+        return { ok: true };
+      }
+      return undefined;
     }
     if (one === 'saved' && method === 'POST') {
       const made: SavedReport = {

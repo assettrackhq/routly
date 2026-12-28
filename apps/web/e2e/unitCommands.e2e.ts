@@ -3,7 +3,7 @@
 // answered here, so nothing is sent to a device.
 import { expect, type Page, test } from '@playwright/test';
 import type { Units } from '@routly/contract';
-import { go, stand } from './commandStand.ts';
+import { go, runAnswer, stand } from './commandStand.ts';
 import { line } from './line.ts';
 import { read } from './read.ts';
 
@@ -180,7 +180,7 @@ test('a command asks first, from Cancel, and says Queue for a unit that is offli
     expectedRemovals: [],
   });
   const before = histories;
-  await run.fulfill({ json: { targets: [{ compatible: true, state: 'queued' }] } });
+  await run.fulfill({ json: runAnswer(unit, { id: 'b', name: 'Second' }) });
   await expect(check).toHaveCount(0);
   // What was just sent is looked for in the history at once.
   await expect.poll(() => histories, { timeout: 3_000 }).toBeGreaterThan(before);
@@ -205,7 +205,7 @@ test("a cancelled command's answer is told and never reaches the next question",
       .fulfill(
         refused
           ? { status: 409, json: { error: 'not today' } }
-          : { json: { targets: [{ compatible: true, state: 'queued' }] } },
+          : { json: runAnswer(unit, { id: 'a', name: 'First' }) },
       );
     await expect(
       page.getByText(
@@ -223,7 +223,7 @@ test("a cancelled command's answer is told and never reaches the next question",
 test('a refusal is shown in the question, and Escape closes that before the pane', async ({
   page,
 }) => {
-  const { runs, ask, pane } = await stand(page);
+  const { unit, runs, ask, pane } = await stand(page);
   let lists = 0;
   page.on('request', (r) => {
     if (r.url().includes('/commands/templates?')) lists += 1;
@@ -234,7 +234,7 @@ test('a refusal is shown in the question, and Escape closes that before the pane
   await expect.poll(() => runs.length).toBe(1);
   const before = lists;
   // Another order took its place: it never reached the device, so nobody is told that it did.
-  await runs.pop()!.fulfill({ json: { targets: [{ compatible: true, state: 'cancelled' }] } });
+  await runs.pop()!.fulfill({ json: runAnswer(unit, { id: 'a', name: 'First' }, 'cancelled') });
   await expect(check.getByText('The command did not go through. Try again.')).toBeVisible();
   // It may have been changed meanwhile: the next question is about the command as it is now.
   await expect.poll(() => lists).toBeGreaterThan(before);
