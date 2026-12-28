@@ -227,6 +227,31 @@ describe('typed recording ownership', () => {
     expect(fixture.arm).toHaveBeenCalledTimes(2);
   });
 
+  it('retires keyed channel state while its late compensation settles', async () => {
+    const screen = await mount();
+    await press(current.toggle);
+    const discarded = Promise.withResolvers<{ removed: number }>();
+    fixture.call.mockImplementationOnce(() => discarded.promise);
+    await act(async () => screen.update(<Probe channel={2} />));
+    await flush();
+    expect(callsTo(END).map((call) => call[3]?.params?.what)).toEqual(['discard']);
+    await act(async () => screen.update(<Probe channel={1} />));
+    expect(current.phase).toBe('idle');
+    expect(current.recording).toBeNull();
+    expect(current.since).toBeNull();
+    await act(async () => discarded.resolve({ removed: 1 }));
+    await act(async () => screen.update(<Probe channel={2} />));
+    await act(async () => screen.update(<Probe channel={1} />));
+    expect(current.phase).toBe('idle');
+    expect(current.recording).toBeNull();
+    fixture.call.mockImplementationOnce(async () => ({ ...ROW, id: 'recording-2' }));
+    await press(current.toggle);
+    expect(current.phase).toBe('recording');
+    expect(current.recording?.id).toBe('recording-2');
+    expect(callsTo(RECORDINGS)).toHaveLength(2);
+    expect(fixture.arm).toHaveBeenCalledTimes(2);
+    expect(callsTo(END).map((call) => call[3]?.params?.id)).toEqual(['recording-1']);
+  });
   it('keeps late old-owner cleanup away from the replacement channel and session', async () => {
     const screen = await mount();
     await press(current.toggle);
@@ -352,6 +377,56 @@ describe('typed recording ownership', () => {
     );
     expect(commandStops()).toHaveLength(1);
   });
+
+  it.each([
+    ['event', 'channel', 2, 'https://one.example.com', 'fs_session=one'],
+    ['event', 'session', 2, 'https://one.example.com', 'fs_session=new'],
+    ['event', 'install', 1, 'https://two.example.com', 'fs_session=one'],
+    ['discard', 'channel', 2, 'https://one.example.com', 'fs_session=one'],
+    ['discard', 'session', 2, 'https://one.example.com', 'fs_session=new'],
+    ['discard', 'install', 1, 'https://two.example.com', 'fs_session=one'],
+  ] as const)(
+    'keeps a replacement through delayed %s after a %s change',
+    async (action, _replacement, channel, base, cookie) => {
+      const screen = await mount();
+      await press(current.toggle);
+      await press(current.toggle);
+      const finalized = Promise.withResolvers<StoredEvent | { removed: number }>();
+      fixture.call.mockImplementationOnce(() => finalized.promise);
+      let finishing!: ReturnType<typeof current.event>;
+      await act(async () => {
+        finishing = current[action]();
+        await vi.waitFor(() => expect(callsTo(END)).toHaveLength(2));
+      });
+      fixture.base = base;
+      fixture.cookie = cookie;
+      await act(async () => screen.update(<Probe channel={channel} />));
+      fixture.call.mockImplementationOnce(async () => ({ ...ROW, id: 'recording-2' }));
+      await press(current.toggle);
+      expect(current.phase).toBe('recording');
+      expect(current.recording?.id).toBe('recording-2');
+      await act(async () => {
+        finalized.resolve(action === 'event' ? EVENT : { removed: 1 });
+        await finishing;
+      });
+      expect(current.phase).toBe('recording');
+      expect(current.recording?.id).toBe('recording-2');
+      expect(current.busy).toBe(false);
+      await press(current.toggle);
+      expect(current.phase).toBe('stopped');
+      expect(callsTo(END).map((call) => call[3]?.params)).toEqual([
+        { vehicleId: 'unit-1', id: 'recording-1', what: 'stop' },
+        { vehicleId: 'unit-1', id: 'recording-1', what: action },
+        { vehicleId: 'unit-1', id: 'recording-2', what: 'stop' },
+      ]);
+      expect(commandStops()).toHaveLength(2);
+      expect(fixture.arm.mock.calls.map((call) => call[2])).toEqual([
+        { channel: 1, record: true },
+        { channel, record: true },
+      ]);
+      expect(fixture.arm.mock.calls[1]?.[4]).toBe(cookie);
+    },
+  );
 
   it('serializes double taps and never lets cancellation overtake finalization', async () => {
     await mount();

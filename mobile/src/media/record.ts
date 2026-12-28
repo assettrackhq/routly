@@ -69,6 +69,13 @@ export function useRecord(vehicleId: string, channel: number) {
   const currentRef = useRef<Owner | null>(null);
   const at = allowed && held.key === key ? held : idle(key);
 
+  const withdraw = useCallback((owner: Owner) => {
+    // A retired row may finish its own request, but cannot clear its replacement's owner or state.
+    if (currentRef.current !== owner) return;
+    currentRef.current = null;
+    setHeld((was) => (was.key === owner.key ? idle(owner.key) : was));
+  }, []);
+
   const settle = useCallback(
     (owner: Owner, patch: Partial<State>) => {
       if (currentRef.current !== owner || owner.cancelled) return;
@@ -133,14 +140,14 @@ export function useRecord(vehicleId: string, channel: number) {
       if (entry.cancelled) return entry.stopping ?? entry.queue;
       entry.cancelled = true;
       entry.control.abort();
-      if (currentRef.current === entry) currentRef.current = null;
+      withdraw(entry);
       entry.stopping = commit(entry, async () => {
         await discard(entry);
         entry.release();
       });
       return entry.stopping;
     },
-    [discard],
+    [discard, withdraw],
   );
 
   useEffect(() => {
@@ -239,7 +246,8 @@ export function useRecord(vehicleId: string, channel: number) {
         settle(entry, { ...idle(key), error: text(reason) });
         // A failed start has no remaining action; its next tap may create a fresh recording.
         entry.cancelled = true;
-        currentRef.current = null;
+        // Retain this error, but never withdraw a replacement if ownership changed meanwhile.
+        if (currentRef.current === entry) currentRef.current = null;
         entry.release();
       }
     });
@@ -257,9 +265,8 @@ export function useRecord(vehicleId: string, channel: number) {
         // Even if departure already queued compensation, this row now has one final disposition.
         entry.finalized = true;
         entry.cancelled = true;
-        currentRef.current = null;
+        withdraw(entry);
         entry.release();
-        setHeld(idle(key));
         feel.done();
         return answer;
       } catch (reason) {
