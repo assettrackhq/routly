@@ -109,9 +109,17 @@ it('persists only the person, tool and refusal, never tool-argument values', asy
     authorization: 'Bearer sk-fixture-never-log',
   })) as { isError?: boolean };
   expect(answer.isError).not.toBe(true);
-  const [row] = await db.select().from(audit).where(eq(audit.action, 'assistant.read'));
-  expect(row).toMatchObject({ actorId: ACTOR.id, actorKind: 'person' });
+  const row = (await db.select().from(audit).where(eq(audit.action, 'assistant.read'))).at(-1);
+  expect(row).toMatchObject({
+    actorId: ACTOR.id,
+    actorKind: 'person',
+    detail: { tool: 'list_events' },
+  });
   expect(row!.detail).not.toHaveProperty('args');
+  await session.call('zone_visits', { zoneId: 'A fleet name from Question-TARGET-123' });
+  const calls = await db.select().from(audit).where(eq(audit.action, 'assistant.read'));
+  expect(JSON.stringify(calls)).not.toContain('Question-TARGET-123');
+  expect(calls.at(-1)).toMatchObject({ target: '', detail: { tool: 'zone_visits' } });
   for (const value of ['A fleet name quoted from the question', 'sk-fixture-never-log'])
     expect(JSON.stringify(row)).not.toContain(value);
 });

@@ -250,11 +250,14 @@ async function askedOf(
   asked: Record<string, unknown>,
   answer: Answer | undefined,
 ) {
-  const about = ABOUT.map((field) => asked[field]).find((v) => typeof v === 'string') ?? '';
+  // Provider-produced values can quote the question. An assistant audit therefore keeps its
+  // actor, tool and refusal only; neither `about` nor a detail argument is a validated
+  // fleet identity. Ordinary key and connected-app auditing retains its address and arguments.
+  const about = caller.person
+    ? ''
+    : (ABOUT.map((field) => asked[field]).find((v) => typeof v === 'string') ?? '');
   return audited(caller, caller.person ? 'assistant.read' : `agent.${tool}`, about, {
-    // Provider-produced values can quote the question, so an assistant audit keeps only its
-    // identity, tool, addressed fleet object and refusal. Ordinary agent audits keep their args.
-    ...(caller.person ? {} : scrub(asked)),
+    ...(caller.person ? { tool } : scrub(asked)),
     ...(answer?.isError ? { refused: answer.structuredContent?.code ?? true } : {}),
   });
 }
