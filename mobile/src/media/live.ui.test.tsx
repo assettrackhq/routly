@@ -351,16 +351,25 @@ describe('native live status', () => {
 });
 
 describe('bounded live starts', () => {
+  // Retry attempts cancel the refused answer's body, so every attempt needs its own response.
   it.each([
-    ['a gateway refusal', Response.json({ error: 'still dialling' }, { status: 502 })] as const,
+    [
+      'a gateway refusal',
+      () => Response.json({ error: 'still dialling' }, { status: 502 }),
+      502,
+      'The gateway could not start the camera. Try again.',
+    ] as const,
     [
       'an offline fault',
-      Response.json({ error: 'not attached', fault: 'offline' }, { status: 409 }),
+      () => Response.json({ error: 'not attached', fault: 'offline' }, { status: 409 }),
+      409,
+      'The camera is offline. Try again when it reconnects.',
     ] as const,
-  ])('bounds retries and preserves %s', async (_name, error) => {
-    native.send.mockResolvedValue(error);
+  ])('bounds retries and preserves %s', async (_name, answer, status, message) => {
+    native.send.mockImplementation(async () => answer());
     const pending = expect(openLive(native.base, 'unit-1', { channel: 1 })).rejects.toMatchObject({
-      status: error.status,
+      status,
+      message,
     });
     await advance(LIMITS.startAgainMs * LIMITS.startTries);
     await pending;
