@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { UnitView } from '@/api/schema';
-import { infoCard, mapCard, noteCard, reportCard, videoCard } from './fixtures';
+import { infoCard, mapCard, noteCard, reportCard, sensorCard, videoCard } from './fixtures';
 import { appliesToUnit, isReport, titleOf, viewsOf } from './model';
 
 describe('unit-view model', () => {
@@ -30,6 +30,7 @@ describe('unit-view model', () => {
       name: 'Stored Standard',
       version: 3,
       cards: [noteCard()],
+      shownOn: { unitId: 'u2' },
     };
     const all: UnitView = { id: 'all', name: 'Fleet', version: 1, cards: [] };
     const chosen = viewsOf([all, standard], 'u1', []);
@@ -41,7 +42,9 @@ describe('unit-view model', () => {
   it('uses report results for saved reports and notes, not native cards', () => {
     expect(isReport(reportCard())).toBe(true);
     expect(isReport(noteCard())).toBe(true);
-    for (const card of [mapCard(), infoCard(), videoCard()]) expect(isReport(card)).toBe(false);
+    for (const card of [mapCard(), infoCard(), videoCard(), sensorCard()])
+      expect(isReport(card)).toBe(false);
+    expect(isReport(sensorCard('inline', true))).toBe(true);
   });
   it('preserves configured titles and labels notes', () => {
     expect(titleOf(reportCard())).toBe('Seven-day trips');

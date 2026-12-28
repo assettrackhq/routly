@@ -4,7 +4,7 @@ const layout = { w: 4, h: 3 };
 export const mapCard = (key = 'map'): UnitCard => ({
   key,
   ...layout,
-  config: { show: 'map', data: 'map', fields: ['position'], only: {} },
+  config: { show: 'map', data: 'info', fields: ['position'], only: {} },
 });
 export const reportCard = (key = 'report'): UnitCard => ({
   key,
@@ -37,7 +37,19 @@ export const infoCard = (key = 'info'): UnitCard => ({
 export const videoCard = (key = 'video'): UnitCard => ({
   key,
   ...layout,
-  config: { show: 'video', data: 'video', fields: [], only: {} },
+  config: { show: 'live', data: 'video', fields: [], only: {} },
+});
+export const sensorCard = (key = 'sensor', query = false): UnitCard => ({
+  key,
+  ...layout,
+  config: {
+    show: 'line',
+    data: 'sensors',
+    fields: ['voltage'],
+    only: {},
+    title: 'Sensor voltage',
+    ...(query ? { widget: reportCard().config.widget! } : {}),
+  },
 });
 export const unsupportedCard = (key = 'stream'): UnitCard => ({
   key,

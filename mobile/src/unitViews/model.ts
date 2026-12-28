@@ -9,9 +9,11 @@ export const appliesToUnit = (view: UnitView, unitId: string, groups: UnitGroup[
 
 /** Standard is first, but a stored Standard has its own cards rather than the default journey. */
 export const viewsOf = (views: UnitView[], unitId: string, groups: UnitGroup[]): UnitView[] => {
-  const applicable = views.filter((view) => appliesToUnit(view, unitId, groups));
-  const standard = applicable.find((view) => view.id === 'standard');
-  return [...(standard ? [standard] : []), ...applicable.filter((view) => view.id !== 'standard')];
+  const standard = views.find((view) => view.id === 'standard');
+  return [
+    ...(standard ? [standard] : []),
+    ...views.filter((view) => view.id !== 'standard' && appliesToUnit(view, unitId, groups)),
+  ];
 };
 
 export const needsGroups = (views: UnitView[] | undefined, id: string): boolean => {
@@ -20,6 +22,7 @@ export const needsGroups = (views: UnitView[] | undefined, id: string): boolean 
 };
 
 export const isReport = (card: UnitCard): boolean =>
+  (card.config.data !== 'sensors' || Boolean(card.config.widget?.query)) &&
   Boolean(
     card.config.reportId || card.config.widget || card.config.data === 'note' || card.config.text,
   );

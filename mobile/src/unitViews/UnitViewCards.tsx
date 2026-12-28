@@ -75,14 +75,14 @@ export function UnitViewCard({
 }
 
 function NativeCard({ card, unit }: { card: UnitCard; unit: Unit }) {
-  if (card.config.data === 'map' && card.config.show === 'map') {
+  if (card.config.data === 'info' && card.config.show === 'map') {
     return (
       <View style={{ height: 240 }}>
         <FleetMap units={[unit]} selectedId={unit.id} fitLabel={`Centre ${unit.name}`} />
       </View>
     );
   }
-  if (card.config.data === 'video' && card.config.show === 'video') {
+  if (card.config.data === 'video' && card.config.show === 'live') {
     const first = usableChannels(unit)[0];
     if (!unit.connected || !first)
       return (

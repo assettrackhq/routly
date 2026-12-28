@@ -5,7 +5,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Unit, UnitGroup, UnitViews } from '@/api/schema';
 import { fixtureUnit } from '@/api/unit.fixture';
 import UnitScreen from '../../app/(app)/(fleet)/unit/[id]/index';
-import { infoCard, mapCard, noteCard, reportCard, unsupportedCard, videoCard } from './fixtures';
+import {
+  infoCard,
+  mapCard,
+  noteCard,
+  reportCard,
+  sensorCard,
+  unsupportedCard,
+  videoCard,
+} from './fixtures';
 import { UnitViewCards } from './UnitViewCards';
 
 const probe = vi.hoisted(() => ({
@@ -219,9 +227,9 @@ describe('UnitViewCards', () => {
         unit={probe.unit!}
       />,
     );
-    expect(html.indexOf('Seven-day trips')).toBeLessThan(html.indexOf('Location'));
-    expect(html.indexOf('Location')).toBeLessThan(html.indexOf('Live cameras'));
-    expect(html.indexOf('Live cameras')).toBeLessThan(html.indexOf('North gate'));
+    expect(html.indexOf('Seven-day trips')).toBeLessThan(html.indexOf('map:u1'));
+    expect(html.indexOf('map:u1')).toBeLessThan(html.indexOf('live:u1'));
+    expect(html.indexOf('live:u1')).toBeLessThan(html.indexOf('North gate'));
     expect(html).toContain('result:table:[{&quot;distance&quot;:42}]');
     expect(html).toContain('map:u1');
     expect(html).toContain('live:u1');
@@ -246,6 +254,19 @@ describe('UnitViewCards', () => {
     ).toBeGreaterThan(0);
     expect(screen.root.findAll((node) => node.children.includes('live:u1'))).toHaveLength(0);
     expect(probe.calls.at(-1)?.[3]).toBe(false);
+  });
+
+  it('makes sensor-only cards explicitly unavailable without running a report', () => {
+    probe.realRuns = true;
+    const html = renderToStaticMarkup(
+      <UnitViewCards
+        view={{ id: 'fleet', name: 'Fleet', version: 1, cards: [sensorCard()] }}
+        unit={probe.unit!}
+      />,
+    );
+    expect(html).toContain('Sensor voltage');
+    expect(html).toContain('available in the console');
+    expect(probe.requests).toEqual([]);
   });
 
   it('keeps a missing saved report isolated from the other cards', () => {
@@ -324,7 +345,7 @@ describe('UnitScreen saved views', () => {
           name: 'Weekend Summary',
           version: 2,
           cards: [noteCard()],
-          shownOn: { unitId: 'u1' },
+          shownOn: { unitId: 'u2' },
         },
       ],
       deleted: [],

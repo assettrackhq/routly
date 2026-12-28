@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { act, create } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UnitCard } from '@/api/schema';
-import { noteCard, reportCard } from './fixtures';
+import { noteCard, reportCard, sensorCard } from './fixtures';
 import { useUnitViewRun } from './useUnitViewRun';
 
 const probe = vi.hoisted(() => ({
@@ -137,6 +137,15 @@ describe('unit-view draft runner', () => {
     expect(screen.question().permission).toContain('report.run');
     expect(screen.question().answer).toBeNull();
     expect(probe.requests).toEqual([]);
+  });
+
+  it('skips sensor-only cards but runs an inline sensor report', async () => {
+    const local = await mounted(sensorCard());
+    expect(local.question()).toMatchObject({ answer: null, error: null, permission: null });
+    expect(probe.requests).toEqual([]);
+    await mounted(sensorCard('inline', true));
+    expect(probe.requests).toHaveLength(1);
+    expect(probe.requests[0]?.path).toBe('/v1/dashboards/run');
   });
 
   it('withdraws a loaded report and continues with a pending request when access returns', async () => {
