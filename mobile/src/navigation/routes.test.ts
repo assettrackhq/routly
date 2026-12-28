@@ -17,7 +17,9 @@ describe('destination registry', () => {
       for (const parameter of route.parameters) {
         expect(code).toContain('useLocalSearchParams');
         expect(code).toMatch(
-          new RegExp(`\\b${parameter}\\??:\\s*string|RouteParams\\[['"]${name}['"]\\]`),
+          new RegExp(
+            `\\b${parameter}\\??:\\s*string|['"]${parameter}['"]\\??:\\s*string|RouteParams\\[['"]${name}['"]\\]`,
+          ),
         );
       }
       const native = route.file
@@ -45,6 +47,10 @@ describe('destination registry', () => {
     expect(to('unit', { id: 'unit-7' })).toEqual({
       pathname: '/unit/[id]',
       params: { id: 'unit-7' },
+    });
+    expect(to('unit', { id: 'unit-7', native: '1' })).toEqual({
+      pathname: '/unit/[id]',
+      params: { id: 'unit-7', native: '1' },
     });
     expect(to('track', { id: 'unit-7', day: '2026-12-25' })).toEqual({
       pathname: '/unit/[id]/track',

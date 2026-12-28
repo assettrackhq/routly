@@ -37,7 +37,7 @@ export const ROUTES = {
   unit: {
     pathname: '/unit/[id]',
     file: '(app)/(fleet)/unit/[id]/index.tsx',
-    parameters: ['id'],
+    parameters: ['id', 'view-id', 'native'],
   },
   track: {
     pathname: '/unit/[id]/track',
@@ -232,7 +232,7 @@ export interface RouteParams {
   pull: { unit?: string };
   moreWalls: None;
   more: None;
-  unit: { id: string };
+  unit: { id: string; 'view-id'?: string; native?: '1' };
   track: { id: string; day: string };
   trip: { id: string; day: string; begin: string };
   live: { id: string; channel: string };

@@ -36,6 +36,8 @@ mobile/
     ui/                the primitives and the rows built from them; menu.tsx is a Link that a
                        long press opens, told its href and items
     map/               frame.tsx (the map and its camera), fleet.tsx, track.tsx, place.tsx
+    unitViews/         standard-view selection and read-only saved cards; the existing report
+                       renderer, fleet map and live view render the card answers
     media/             the clip player, live view, tiles, recording, SD pulls, share links
     lib/               format.ts, feel.ts (haptics), pull.ts (pull to refresh), pages.ts (a list
                        that appends its pages)

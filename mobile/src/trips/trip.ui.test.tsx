@@ -65,6 +65,7 @@ const reading = (data: unknown, overrides: Partial<Reading> = {}): Reading => {
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
   useLocalSearchParams: () => probe.params,
+  useRouter: () => ({ push: probe.push }),
   router: { push: probe.push, replace: probe.replace, setParams: probe.setParams },
 }));
 vi.mock('@/api/access', () => ({
