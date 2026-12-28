@@ -7,7 +7,7 @@ import { readFailure } from '@/api/failure';
 import { useLoad } from '@/api/hooks';
 import type { Measurement, Trip } from '@/api/schema';
 import { dateTime, timeSeconds } from '@/lib/readerTime';
-import { formatValue, pageOf } from '@/sensors/model';
+import { formatExactValue, formatValue, pageOf } from '@/sensors/model';
 import { Busy, Button, Empty, Group, Inset, ListRow, MultiChips, Refusal, Txt } from '@/ui';
 import { type ReplayWindow, windowOfTrip } from './replay';
 import { TripSensorChart } from './TripSensorChart';
@@ -85,7 +85,7 @@ function TripSensorCard({
               // biome-ignore lint/suspicious/noArrayIndexKey: a table row is its returned position
               key={`${sample.at}-${order}`}
               title={`${dateTime(sample.at, zone)} · ${timeSeconds(sample.at, zone)}`}
-              value={formatValue(sample.value, sensor.unit)}
+              value={formatExactValue(sample.value, sensor.unit)}
               chevron={false}
             />
           ))}

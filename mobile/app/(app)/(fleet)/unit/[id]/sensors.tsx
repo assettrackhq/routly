@@ -11,6 +11,7 @@ import { useSession } from '@/api/session';
 import { dateTime, timeSeconds } from '@/lib/readerTime';
 import { type CalibrationSave, useSensorEdits } from '@/sensors/editState';
 import {
+  formatExactValue,
   formatValue,
   pageOf,
   periodWindow,
@@ -232,11 +233,7 @@ export default function SensorsScreen() {
                       // biome-ignore lint/suspicious/noArrayIndexKey: a table row is its returned position
                       key={`${sample.at}-${at}`}
                       title={`${dateTime(sample.at, readerZone)} · ${timeSeconds(sample.at, readerZone)}`}
-                      value={
-                        sample.value === null
-                          ? 'Missing'
-                          : `${sample.value}${chart.unit ? ` ${chart.unit}` : ''}`
-                      }
+                      value={formatExactValue(sample.value, chart.unit)}
                       chevron={false}
                     />
                   ))}

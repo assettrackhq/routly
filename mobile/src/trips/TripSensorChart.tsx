@@ -60,17 +60,23 @@ export function TripSensorChart({
     if (Number.isFinite(width) && width > 0 && Number.isFinite(instant)) onSeek(instant);
   };
   return (
-    <View>
+    <View
+      testID={`trip-sensor-chart-${sensorKey}`}
+      onLayout={measure}
+      onStartShouldSetResponder={() => true}
+      onMoveShouldSetResponder={() => true}
+      onResponderGrant={seek}
+      onResponderMove={seek}
+      style={{ width: '100%' }}
+    >
+      {/* Every child is non-touchable so a tap on a segment, dot or label is hit-tested against
+          this view and locationX stays relative to the chart's full width. */}
       <View
-        testID={`trip-sensor-chart-${sensorKey}`}
+        testID={`trip-sensor-plot-${sensorKey}`}
         accessible
         accessibilityRole="image"
         accessibilityLabel={summary}
-        onLayout={measure}
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderGrant={seek}
-        onResponderMove={seek}
+        pointerEvents="none"
         style={{ height: CHART_HEIGHT, width: '100%' }}
       >
         {plot?.segments.map((segment, index) => {
@@ -85,6 +91,7 @@ export function TripSensorChart({
               // biome-ignore lint/suspicious/noArrayIndexKey: order is geometry
               key={`${segment.kind}-${index}`}
               testID={`trip-sensor-${sensorKey}-${segment.kind}`}
+              pointerEvents="none"
               style={{
                 position: 'absolute',
                 left: (segment.x1 + segment.x2) / 2 - length / 2,
@@ -105,6 +112,7 @@ export function TripSensorChart({
               // biome-ignore lint/suspicious/noArrayIndexKey: order is returned points
               key={`point-${index}`}
               testID={`trip-sensor-${sensorKey}-point`}
+              pointerEvents="none"
               style={{
                 position: 'absolute',
                 left: point.x - DOT / 2,
@@ -130,7 +138,7 @@ export function TripSensorChart({
           }}
         />
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+      <View pointerEvents="none" style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
         <Txt face="caption" tone="muted" tabular>
           {momentText(window.from, zone)}
         </Txt>
@@ -138,14 +146,16 @@ export function TripSensorChart({
           {momentText(window.to, zone)}
         </Txt>
       </View>
-      <Txt
-        face="footnote"
-        tone={cursor.value === null ? 'muted' : undefined}
-        tabular
-        style={{ paddingTop: SPACE.xs }}
-      >
-        {reading}
-      </Txt>
+      <View pointerEvents="none">
+        <Txt
+          face="footnote"
+          tone={cursor.value === null ? 'muted' : undefined}
+          tabular
+          style={{ paddingTop: SPACE.xs }}
+        >
+          {reading}
+        </Txt>
+      </View>
     </View>
   );
 }

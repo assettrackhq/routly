@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Measurement, SensorSeries, Trip } from '@/api/schema';
-import { timeSeconds } from '@/lib/readerTime';
+import { dateTime, timeSeconds } from '@/lib/readerTime';
 import { TRIP } from './fixtures';
 import { atFraction, fractionAt, windowOfTrip } from './replay';
 import { TripSensors } from './TripSensors';
@@ -194,6 +194,10 @@ function chart(sensor: string) {
   return probe.views.findLast((view) => view.testID === `trip-sensor-chart-${sensor}`);
 }
 
+function plot(sensor: string) {
+  return probe.views.findLast((view) => view.testID === `trip-sensor-plot-${sensor}`);
+}
+
 function cursor(sensor: string) {
   return probe.views.findLast((view) => view.testID === `trip-sensor-cursor-${sensor}`);
 }
@@ -262,6 +266,24 @@ describe('trip sensor charts', () => {
     expect(reads()).toHaveLength(1);
   });
 
+  it('keeps exact returned values in the trip table as the Sensors table does', async () => {
+    probe.series = {
+      sensors: SERIES.sensors,
+      points: [
+        point('2026-03-28T22:45:00.000Z', { fuel: 0.001, ignition: 1 }),
+        point('2026-03-29T01:15:00.000Z', { fuel: 12.345, ignition: 0 }),
+      ],
+    };
+    const screen = await mount();
+    await toggle('fuel');
+    expect(markup(screen)).toContain('0.001 L');
+    expect(markup(screen)).toContain('12.345 L');
+    const first = '2026-03-28T22:45:00.000Z';
+    const last = '2026-03-29T01:15:00.000Z';
+    expect(row(`${dateTime(first)} · ${timeSeconds(first)}`)?.value).toBe('0.001 L');
+    expect(row(`${dateTime(last)} · ${timeSeconds(last)}`)?.value).toBe('12.345 L');
+  });
+
   it('marks the replay cursor at the same moment, seeks on touch and never estimates', async () => {
     const first = await mount(TRIP, Date.parse('2026-03-28T23:15:00.000Z'));
     await toggle('fuel');
@@ -269,7 +291,7 @@ describe('trip sensor charts', () => {
     const sampleMark = fractionAt(windowOfTrip(TRIP), Date.parse('2026-03-28T23:15:00.000Z'));
     expect(markup(first)).toContain(`${sampleTime} · 20 L`);
     expect(cursor('fuel')?.style?.left).toBe(`${sampleMark * 100}%`);
-    expect(chart('fuel')?.accessibilityLabel).toContain(`20 L at ${sampleTime}`);
+    expect(plot('fuel')?.accessibilityLabel).toContain(`20 L at ${sampleTime}`);
 
     // Moving the cursor between returned points says there is no reading there.
     const between = Date.parse('2026-03-28T23:00:00.000Z');
@@ -278,7 +300,7 @@ describe('trip sensor charts', () => {
     const betweenMark = fractionAt(windowOfTrip(TRIP), between);
     expect(markup(widget as ReactTestRenderer)).toContain(`No reading at ${betweenTime}`);
     expect(cursor('fuel')?.style?.left).toBe(`${betweenMark * 100}%`);
-    expect(chart('fuel')?.accessibilityLabel).toContain(`no reading at ${betweenTime}`);
+    expect(plot('fuel')?.accessibilityLabel).toContain(`no reading at ${betweenTime}`);
 
     // Touching the chart seeks the replay clock to the same fraction of the trip.
     const target = chart('fuel');
@@ -294,7 +316,7 @@ describe('trip sensor charts', () => {
       laidOut?.onResponderMove?.({ nativeEvent: { locationX: 0 } });
     });
     expect(seek).toHaveBeenLastCalledWith(windowOfTrip(TRIP).from);
-    expect(chart('fuel')?.accessibilityLabel).toContain('chart over this trip');
+    expect(plot('fuel')?.accessibilityLabel).toContain('chart over this trip');
   });
 
   it('shows its own state for a unit without sensors, no readings in the trip and failure', async () => {
