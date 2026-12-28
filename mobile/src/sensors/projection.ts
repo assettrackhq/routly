@@ -52,11 +52,13 @@ export function chartColumns(
     const next = positions[at + 1];
     const left = previous === undefined ? 0 : previous / 2 + position / 2;
     const right = next === undefined ? 1 : position / 2 + next / 2;
+    // Coincident timestamps share a one-ULP column inside their midpoint boundaries.
+    const width = right - left || Number.EPSILON;
     return {
       id: at,
       sample,
-      left,
-      width: right - left,
+      left: Math.min(1 - width, left),
+      width,
       height:
         typeof sample.value === 'number' && Number.isFinite(sample.value)
           ? boundedHeight(sample.value, lowest, highest, height)

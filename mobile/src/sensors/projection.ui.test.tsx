@@ -30,15 +30,24 @@ it('uses finite heights for extreme finite values and timestamps rather than sam
   expect(columns.every((column) => column.height !== null && column.height <= 120)).toBe(true);
   const zeroWidth = chartColumns(
     [
-      { at: window.to, value: -1 },
+      { at: window.from, value: 1 },
+      { at: window.from, value: 2 },
+      { at: '2026-01-01T00:00:30.000Z', value: 3 },
+      { at: '2026-01-01T00:00:30.000Z', value: 4 },
+      { at: '2026-01-01T00:00:30.000Z', value: 5 },
+      { at: window.to, value: 6 },
       { at: window.to, value: null },
-      { at: window.to, value: Number.MAX_VALUE },
     ],
     120,
-    { from: window.to, to: window.to },
+    window,
   );
-  expect(zeroWidth.every((column) => Number.isFinite(column.left) && column.width > 0)).toBe(true);
-  expect(zeroWidth[1]?.height).toBeNull();
+  expect(
+    zeroWidth.every(
+      (column) =>
+        Number.isFinite(column.left) && column.width > 0 && column.left + column.width <= 1,
+    ),
+  ).toBe(true);
+  expect(zeroWidth[6]?.height).toBeNull();
   const irregular = chartColumns(
     [
       { at: window.from, value: 1 },
@@ -109,7 +118,13 @@ it('passes finite, time-positioned styles and reader-zone bounds to the actual c
       <SensorChart
         label="Fuel"
         unit="L"
-        samples={extreme}
+        samples={[
+          extreme[0]!,
+          { at: window.from, value: 1 },
+          extreme[1]!,
+          extreme[2]!,
+          { at: window.to, value: 2 },
+        ]}
         window={window}
         readerTimezone="Pacific/Auckland"
       />,
@@ -122,7 +137,8 @@ it('passes finite, time-positioned styles and reader-zone bounds to the actual c
       typeof node.props.style?.left === 'string' &&
       typeof node.props.style?.width === 'string',
   );
-  expect(columns).toHaveLength(3);
+  expect(columns).toHaveLength(5);
+  expect(columns.every((node) => Number.parseFloat(node.props.style.width) > 0)).toBe(true);
   expect(columns[0]?.props.style.left).toBe('0%');
   const heights = chart.root
     .findAll((node) => typeof node.props.style?.backgroundColor === 'string')
