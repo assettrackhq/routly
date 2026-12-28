@@ -2,7 +2,7 @@
 // and what became of each command.
 import { expect, type Page, type Route, test } from '@playwright/test';
 import type { UnitCommand } from '@routly/contract';
-import { go, stand } from './commandStand.ts';
+import { go, runAnswer, stand } from './commandStand.ts';
 
 /** The unit's history, answered from `rows`: what waits is its queued ones, the oldest first. */
 async function history(page: Page, unitId: string, rows: UnitCommand[]) {
@@ -109,7 +109,7 @@ test('a full queue names the command that goes before one more is sent', async (
   expect(runs).toEqual([]);
   await check.getByRole('button', { name: go }).click();
   await expect.poll(() => runs.length).toBe(1);
-  await runs.pop()!.fulfill({ json: { targets: [{ compatible: true, state: 'queued' }] } });
+  await runs.pop()!.fulfill({ json: runAnswer(unit, { id: 'a', name: 'First' }) });
   await expect(check).toHaveCount(0);
 });
 

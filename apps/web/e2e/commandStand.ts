@@ -1,10 +1,47 @@
 // Saved commands for the first unit of the stand, answered by the test, so nothing is sent to a device.
 import { expect, type Page, type Route } from '@playwright/test';
-import type { Units } from '@routly/contract';
+import type { CommandTemplateRun, Units } from '@routly/contract';
 import { read } from './read.ts';
 
 /** The button that answers a command's question with yes. */
 export const go = /^(Send|Queue)$/;
+
+/** A complete contract answer for one saved command sent to one unit. */
+export function runAnswer(
+  unit: Units['vehicles'][number],
+  template: { id: string; name: string },
+  state: NonNullable<CommandTemplateRun['targets'][number]['state']> = 'queued',
+): CommandTemplateRun {
+  const protocol = unit.protocol ?? unit.expectedProtocol ?? 'jt808';
+  return {
+    id: `run-${template.id}`,
+    templateId: template.id,
+    templateName: template.name,
+    templateRevision: 3,
+    groupId: null,
+    unitIds: [unit.id],
+    actorId: null,
+    actorName: null,
+    command: 'config.get',
+    protocol,
+    profiles: [unit.model],
+    properties: { keys: ['0x0029'] },
+    createdAt: '2026-01-15T10:00:00.000Z',
+    targets: [
+      {
+        unitId: unit.id,
+        unitName: unit.name,
+        protocol,
+        compatible: true,
+        commandId: null,
+        state,
+        reply: null,
+        error: null,
+        refusal: null,
+      },
+    ],
+  };
+}
 
 /** Two saved commands that fit the first unit, on two pages, and one for another model; a run waits
  *  in `runs` until the test answers it. */
