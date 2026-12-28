@@ -21,11 +21,13 @@ export const needsGroups = (views: UnitView[] | undefined, id: string): boolean 
   return shownOn == null || 'groupId' in shownOn;
 };
 
-export const isReport = (card: UnitCard): boolean =>
-  (card.config.data !== 'sensors' || Boolean(card.config.widget?.query)) &&
-  Boolean(
+export const isReport = (card: UnitCard): boolean => {
+  // The report engine deliberately omits every sensor card, even one saved with a query.
+  if (card.config.data === 'sensors') return false;
+  return Boolean(
     card.config.reportId || card.config.widget || card.config.data === 'note' || card.config.text,
   );
+};
 
 export const titleOf = (card: UnitCard): string => {
   const title = card.config.title?.trim() || card.config.widget?.title?.trim();

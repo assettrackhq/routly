@@ -139,13 +139,12 @@ describe('unit-view draft runner', () => {
     expect(probe.requests).toEqual([]);
   });
 
-  it('skips sensor-only cards but runs an inline sensor report', async () => {
+  it('skips sensor cards, including those saved with an inline query', async () => {
     const local = await mounted(sensorCard());
     expect(local.question()).toMatchObject({ answer: null, error: null, permission: null });
     expect(probe.requests).toEqual([]);
     await mounted(sensorCard('inline', true));
-    expect(probe.requests).toHaveLength(1);
-    expect(probe.requests[0]?.path).toBe('/v1/dashboards/run');
+    expect(probe.requests).toEqual([]);
   });
 
   it('withdraws a loaded report and continues with a pending request when access returns', async () => {

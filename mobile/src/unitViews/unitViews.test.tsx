@@ -256,16 +256,22 @@ describe('UnitViewCards', () => {
     expect(probe.calls.at(-1)?.[3]).toBe(false);
   });
 
-  it('makes sensor-only cards explicitly unavailable without running a report', () => {
+  it('makes sensor cards explicitly unavailable through the real runner, even with queries', () => {
     probe.realRuns = true;
     const html = renderToStaticMarkup(
       <UnitViewCards
-        view={{ id: 'fleet', name: 'Fleet', version: 1, cards: [sensorCard()] }}
+        view={{
+          id: 'fleet',
+          name: 'Fleet',
+          version: 1,
+          cards: [sensorCard(), sensorCard('inline', true)],
+        }}
         unit={probe.unit!}
       />,
     );
-    expect(html).toContain('Sensor voltage');
-    expect(html).toContain('available in the console');
+    expect(html.match(/Sensor voltage/g)).toHaveLength(4);
+    expect(html.match(/available in the console/g)).toHaveLength(2);
+    expect(html).not.toContain('result:');
     expect(probe.requests).toEqual([]);
   });
 

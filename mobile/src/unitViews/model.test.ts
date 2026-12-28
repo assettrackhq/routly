@@ -42,9 +42,8 @@ describe('unit-view model', () => {
   it('uses report results for saved reports and notes, not native cards', () => {
     expect(isReport(reportCard())).toBe(true);
     expect(isReport(noteCard())).toBe(true);
-    for (const card of [mapCard(), infoCard(), videoCard(), sensorCard()])
+    for (const card of [mapCard(), infoCard(), videoCard(), sensorCard(), sensorCard('inline', true)])
       expect(isReport(card)).toBe(false);
-    expect(isReport(sensorCard('inline', true))).toBe(true);
   });
   it('preserves configured titles and labels notes', () => {
     expect(titleOf(reportCard())).toBe('Seven-day trips');
