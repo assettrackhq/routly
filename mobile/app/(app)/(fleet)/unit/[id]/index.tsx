@@ -79,7 +79,13 @@ export default function UnitScreen() {
         params: { id, ...(next === STANDARD_VIEW && standard ? {} : { 'view-id': next }) },
       });
   };
-  const { data: loaded, error, cause, loading, pending } = usePoll('/v1/vehicles/{id}', {
+  const {
+    data: loaded,
+    error,
+    cause,
+    loading,
+    pending,
+  } = usePoll('/v1/vehicles/{id}', {
     params: { id },
   });
   const router = useRouter();
@@ -123,12 +129,7 @@ export default function UnitScreen() {
   const wrong = cameraLine(unit, since);
   const camera = CAMERA_STATUS[unit.cameraHealth.status];
   const actions: { label: string; icon: SFSymbol; href: Href; off?: boolean }[] = [
-    {
-      label: 'Live',
-      icon: 'video.fill',
-      href: goLive(id, first?.n),
-      off: !live,
-    },
+    { label: 'Live', icon: 'video.fill', href: goLive(id, first?.n), off: !live },
     {
       label: 'Trips',
       icon: 'point.topleft.down.to.point.bottomright.curvepath',

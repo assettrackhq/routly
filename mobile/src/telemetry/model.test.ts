@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  TELEMETRY_DAYS,
   TELEMETRY_DAY,
+  TELEMETRY_DAYS,
   TELEMETRY_MESSAGES,
   TELEMETRY_SERIES,
   TELEMETRY_STRIP,
@@ -163,7 +163,11 @@ describe('message order and position state', () => {
   });
 
   it('keeps both facts when the server marks invalid and the device reports no fix, whatever key order', () => {
-    const position = { ...messageAt('2026-01-07T10:00:05.900Z').position!, latitude: 0, longitude: 0 };
+    const position = {
+      ...messageAt('2026-01-07T10:00:05.900Z').position!,
+      latitude: 0,
+      longitude: 0,
+    };
     const both = { position, params: { 'position.valid': false, 'position.fix': false } };
     const reversed = { position, params: { 'position.fix': false, 'position.valid': false } };
     for (const message of [both, reversed]) {
