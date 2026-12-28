@@ -6,7 +6,7 @@ import { columns, db, type Tx } from '../../db/client.js';
 import { acrossOrgs, currentOrg } from '../../db/org.js';
 import { oauthGrant, organization, setting, vehicle } from '../../db/schema.js';
 import { writeAudit } from '../../infra/audit.js';
-import { defaultInstallName } from './settings.js';
+import { defaultInstallName } from './defaults.js';
 
 export const ORGANIZATION_NAME = 'Type the organization name exactly as it is shown';
 

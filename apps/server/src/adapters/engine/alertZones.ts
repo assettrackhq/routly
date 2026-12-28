@@ -2,20 +2,12 @@
 // covers, whatever units a zone is scoped to on the map: the zone's scope says where it is drawn,
 // the alert's units say who it watches.
 
-import type { AlertZone } from '@routly/contract';
 import type { EngineGeofenceShape } from 'fleet-telematics-engine';
 import type { AlertRow, ZoneRow } from '../../db/schema.js';
+import { type Place, placeIds } from './alertPlaces.js';
 import { alertsFor } from './alerts.js';
 import type { Transition } from './message.js';
 import { geofenceOf, zoneMembers, zoneRows, zonesFor } from './zones.js';
-
-type Place = Pick<AlertZone, 'zoneIds' | 'groupIds'>;
-
-/// The zones a trigger or filter names, its groups read as their zones now: each once, its own
-/// zones first.
-export function placeIds(place: Place, members: Map<string, string[]>): string[] {
-  return [...new Set([...place.zoneIds, ...place.groupIds.flatMap((g) => members.get(g) ?? [])])];
-}
 
 /// The zone trigger and zone filters of an alert.
 export const placesOf = (row: Pick<AlertRow, 'trigger' | 'filters'>): Place[] => [

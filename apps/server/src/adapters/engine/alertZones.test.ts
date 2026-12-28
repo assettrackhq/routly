@@ -3,8 +3,9 @@ import type { AlertCondition, AlertFilter } from '@routly/contract';
 import { resolveProfile } from 'fleet-telematics-engine';
 import { expect, it } from 'vitest';
 import type { AlertRow, ZoneRow } from '../../db/schema.js';
+import { placeIds } from './alertPlaces.js';
 import { alertCalculator } from './alerts.js';
-import { partitionOf, placeIds, withAlertZones } from './alertZones.js';
+import { partitionOf, withAlertZones } from './alertZones.js';
 import { CALCULATORS_LAYER } from './calculators.js';
 
 const row = (

@@ -10,9 +10,8 @@ import { columns, db } from '../../db/client.js';
 import { event, setting } from '../../db/schema.js';
 import { deps } from '../../ports/index.js';
 import { brandFrom } from './brand.js';
+import { defaultInstallName } from './defaults.js';
 import { lockLiveOrganization } from './organization.js';
-
-export const defaultInstallName = 'Routly Core';
 
 const DEFAULTS = {
   installName: defaultInstallName,
