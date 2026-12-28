@@ -48,11 +48,6 @@ export function Pulled() {
   const acting = useRef(false);
   const mayAct = can('sd.request');
 
-  const readPage = (scoped: PullRequestFilters, page: number) =>
-    call(base, 'get', '/v1/sd/requests', {
-      query: pullRequestQuery(scoped, page, LIMITS.pageSize),
-    });
-
   // A 409 names no state, so read the queue until the row is found: the page on screen first,
   // then every remaining page under the same filter, then the unfiltered queue for a row the
   // filter no longer holds. Newer pulls move an older pull later in the queue, so reading only
@@ -67,7 +62,9 @@ export function Pulled() {
         let pages = Number.POSITIVE_INFINITY;
         while (at <= pages && !seen.has(at)) {
           seen.add(at);
-          const answer = await readPage(scope, at);
+          const answer = await call(base, 'get', '/v1/sd/requests', {
+            query: pullRequestQuery(scope, at, LIMITS.pageSize),
+          });
           const found = answer.requests.find((request) => request.id === id);
           if (found) return found;
           pages = Math.max(1, Math.ceil(answer.total / Math.max(1, answer.pageSize)));
@@ -144,7 +141,6 @@ export function Pulled() {
 
   const choose = (request: SdRequest) => {
     const first = firstPullMedia(request);
-    const subject = request.vehicleName;
     const picks = [
       ...(first
         ? [{ label: 'Watch', run: go({ pathname: '/media/[id]', params: { id: first } }) }]
@@ -163,7 +159,7 @@ export function Pulled() {
         : []),
     ];
     ask(
-      subject,
+      request.vehicleName,
       picks,
       (at) => (at === null ? undefined : picks[at]?.run()),
       pullStateDetail(request),

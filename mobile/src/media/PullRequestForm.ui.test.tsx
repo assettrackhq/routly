@@ -86,7 +86,6 @@ vi.mock('@/ui', () => ({
     return (
       <div>
         <span>{props.title}</span>
-        <span>{props.subtitle}</span>
       </div>
     );
   },
@@ -142,6 +141,16 @@ async function edit(label: string, value: string) {
 async function choose(title: string) {
   await act(async () => row(title)?.onPress?.());
 }
+async function period(fromDay: string, fromTime: string, toDay: string, toTime: string) {
+  await edit('From day', fromDay);
+  await edit('From time', fromTime);
+  await edit('To day', toDay);
+  await edit('To time', toTime);
+}
+async function pickUnit(title: string, channel: string) {
+  await choose(title);
+  await choose(channel);
+}
 async function pressRequest(times = 1) {
   const button = probe.buttons.findLast((one) => one.label === 'Request the pull');
   expect(button).toBeDefined();
@@ -149,15 +158,20 @@ async function pressRequest(times = 1) {
     for (let at = 0; at < times; at += 1) button?.onPress?.();
   });
 }
+async function release() {
+  await act(async () => {
+    probe.release?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+async function close(widget: ReactTestRenderer) {
+  await act(async () => widget.unmount());
+}
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  probe.rows.length = 0;
-  probe.fields.length = 0;
-  probe.segments.length = 0;
-  probe.buttons.length = 0;
-  probe.refusals.length = 0;
-  probe.missing.length = 0;
+  probe.rows.length = probe.fields.length = probe.segments.length = 0;
+  probe.buttons.length = probe.refusals.length = probe.missing.length = probe.posts.length = 0;
   probe.allowed = ['sd.request'];
   probe.vehicles = [
     {
@@ -173,7 +187,6 @@ beforeEach(() => {
   ];
   probe.longest = 120;
   probe.zone = 'Europe/Berlin';
-  probe.posts.length = 0;
   probe.release = null;
   probe.postAnswer = { id: 'pull-1' };
   vi.clearAllMocks();
@@ -196,19 +209,14 @@ beforeEach(() => {
 describe('SD pull request form', () => {
   it('sends one exact body from a double tap and opens the queue', async () => {
     const widget = await mount();
-    await choose('Van One');
-    await choose('Front');
-    await edit('From day', '2026-12-24');
-    await edit('From time', '10:00');
-    await edit('To day', '2026-12-24');
-    await edit('To time', '10:05');
+    await pickUnit('Van One', 'Front');
+    await period('2026-12-24', '10:00', '2026-12-24', '10:05');
     await act(async () => segment('Mode')?.onChoose('now'));
     await act(async () => segment('Quality')?.onChoose('hd'));
     expect(field('Card note')).toBeUndefined();
 
     await pressRequest(2);
     await until(() => probe.posts.length === 1);
-    expect(probe.posts).toHaveLength(1);
     expect(probe.posts[0]).toEqual({
       vehicleId: 'unit-7',
       channels: [1],
@@ -217,27 +225,20 @@ describe('SD pull request form', () => {
       mode: 'now',
       quality: 'hd',
     });
-    await act(async () => {
-      probe.release?.();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await release();
     expect(probe.posts).toHaveLength(1);
     expect(probe.replace).toHaveBeenCalledWith({
       pathname: '/videos',
       params: { shelf: 'pulled' },
     });
-    await act(async () => widget.unmount());
+    await close(widget);
   });
 
   it('offers the card note and sends card only when card.write is also allowed', async () => {
     probe.allowed = ['sd.request', 'card.write'];
     const widget = await mount();
-    await choose('Van One');
-    await choose('Rear');
-    await edit('From day', '2026-12-24');
-    await edit('From time', '10:00');
-    await edit('To day', '2026-12-24');
-    await edit('To time', '10:05');
+    await pickUnit('Van One', 'Rear');
+    await period('2026-12-24', '10:00', '2026-12-24', '10:05');
     await edit('Card note', '  Check the tail lift  ');
     await pressRequest();
     await until(() => probe.posts.length === 1);
@@ -247,27 +248,20 @@ describe('SD pull request form', () => {
         card: { at: '2026-12-24T09:00:00.000Z', note: 'Check the tail lift' },
       }),
     );
-    await act(async () => {
-      probe.release?.();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    await act(async () => widget.unmount());
+    await release();
+    await close(widget);
   });
 
   it('checks the period against the signed-in pullLongestMinutes across a clock change', async () => {
     probe.longest = 60;
     const widget = await mount();
-    await choose('Van One');
-    await choose('Front');
-    await edit('From day', '2026-10-25');
-    await edit('From time', '02:55');
-    await edit('To day', '2026-10-25');
-    await edit('To time', '03:05');
+    await pickUnit('Van One', 'Front');
+    await period('2026-10-25', '02:55', '2026-10-25', '03:05');
     await pressRequest();
     await settle();
     expect(probe.posts).toHaveLength(0);
     expect(probe.refusals).toContain('At most 60 minutes in one pull.');
-    await act(async () => widget.unmount());
+    await close(widget);
   });
 
   it('denies a direct route without sd.request before showing the form', async () => {
@@ -279,6 +273,6 @@ describe('SD pull request form', () => {
     await settle();
     expect(JSON.stringify(probe.missing)).toContain('needs sd.request');
     expect(probe.buttons).toHaveLength(0);
-    await act(async () => widget.unmount());
+    await close(widget);
   });
 });

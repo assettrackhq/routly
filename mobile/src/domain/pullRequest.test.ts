@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { SdRequest } from '@/api/schema';
 import {
   defaultPullDraft,
   type PullDraft,
@@ -22,6 +23,7 @@ const draft = (over: Partial<PullDraft> = {}): PullDraft => ({
   ...over,
 });
 const limits = { longestMinutes: 5, zone, cardNoteAllowed: false };
+const STATES = ['queued', 'waiting', 'running', 'done', 'failed'] as const;
 
 describe('SD pull request body', () => {
   it('sends one exact body with all six fields and only real channels', () => {
@@ -98,6 +100,12 @@ describe('SD pull request body', () => {
       fromMs: Date.parse('2026-03-29T00:55:00.000Z'),
       toMs: Date.parse('2026-03-29T01:05:00.000Z'),
     });
+    expect(pullRequestBody(spring, { ...limits, longestMinutes: 70, zone: 'UTC' }).body).toEqual(
+      expect.objectContaining({
+        from: '2026-03-29T01:55:00.000Z',
+        to: '2026-03-29T03:05:00.000Z',
+      }),
+    );
   });
 
   it('measures a period in elapsed time across a fall-back clock change', () => {
@@ -131,21 +139,6 @@ describe('SD pull request body', () => {
       'clock change does not exist',
     );
   });
-
-  it('keeps the same local window distinct in another zone', () => {
-    const spring = draft({
-      fromDay: '2026-03-29',
-      fromClock: '01:55',
-      toDay: '2026-03-29',
-      toClock: '03:05',
-    });
-    expect(pullRequestBody(spring, { ...limits, longestMinutes: 70, zone: 'UTC' }).body).toEqual(
-      expect.objectContaining({
-        from: '2026-03-29T01:55:00.000Z',
-        to: '2026-03-29T03:05:00.000Z',
-      }),
-    );
-  });
 });
 
 describe('SD pull draft defaults', () => {
@@ -168,47 +161,32 @@ describe('SD pull draft defaults', () => {
 
 describe('SD pull queue explanations', () => {
   const facts = {
-    status: 'queued' as const,
+    status: 'queued' as SdRequest['status'],
     mode: 'now' as const,
     mediaIds: [] as string[],
-    error: null,
+    error: null as string | null,
     attempts: 0,
     progress: 0,
   };
+  const detail = (over: Partial<typeof facts>) => pullStateDetail({ ...facts, ...over });
 
   it('says the server progress as a bounded percentage while running', () => {
-    expect(pullProgress(-1)).toBe(0);
-    expect(pullProgress(0.42)).toBe(0.42);
-    expect(pullProgress(2)).toBe(1);
+    expect([pullProgress(-1), pullProgress(0.42), pullProgress(2)]).toEqual([0, 0.42, 1]);
     expect(pullProgress(Number.NaN)).toBe(0);
-    expect(pullStateDetail({ ...facts, status: 'running', progress: 0.42 })).toContain('42%');
+    expect(detail({ status: 'running', progress: 0.42 })).toContain('42%');
   });
 
   it('shows error and attempts for a failed pull and media presence for a done one', () => {
-    expect(
-      pullStateDetail({
-        ...facts,
-        status: 'failed',
-        error: 'the camera never sent it',
-        attempts: 3,
-      }),
-    ).toBe('Failed after 3 attempts: the camera never sent it');
-    expect(pullStateDetail({ ...facts, status: 'failed', attempts: 1 })).toBe(
-      'Failed after 1 attempt.',
+    expect(detail({ status: 'failed', error: 'the camera never sent it', attempts: 3 })).toBe(
+      'Failed after 3 attempts: the camera never sent it',
     );
-    expect(pullStateDetail({ ...facts, status: 'done', mediaIds: ['m1'] })).toContain(
-      '1 file is in the library',
-    );
-    expect(pullStateDetail({ ...facts, status: 'done', mediaIds: [] })).toBe(
-      'Pulled, but no stored media is attached yet.',
-    );
+    expect(detail({ status: 'failed', attempts: 1 })).toBe('Failed after 1 attempt.');
+    expect(detail({ status: 'done', mediaIds: ['m1'] })).toContain('1 file is in the library');
+    expect(detail({ status: 'done' })).toBe('Pulled, but no stored media is attached yet.');
   });
 
   it('gives every state its own explanation', () => {
-    const details = (
-      Object.keys({ ...facts, status: 'queued' }) &&
-      (['queued', 'waiting', 'running', 'done', 'failed'] as const)
-    ).map((status) => pullStateDetail({ ...facts, status }));
+    const details = STATES.map((status) => detail({ status }));
     expect(new Set(details).size).toBe(details.length);
     expect(details.every((text) => text.length > 0)).toBe(true);
   });

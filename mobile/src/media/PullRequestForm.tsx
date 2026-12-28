@@ -26,6 +26,12 @@ const QUALITY_LABEL: Record<PullQuality, string> = { sd: 'SD', hd: 'HD' };
 
 const modeChoices = PULL_MODES.map((value) => ({ value, label: MODE_LABEL[value] }));
 const qualityChoices = PULL_QUALITIES.map((value) => ({ value, label: QUALITY_LABEL[value] }));
+const PERIOD_FIELDS = [
+  ['From day', 'fromDay', 'YYYY-MM-DD'],
+  ['From time', 'fromClock', 'HH:MM'],
+  ['To day', 'toDay', 'YYYY-MM-DD'],
+  ['To time', 'toClock', 'HH:MM'],
+] as const;
 
 export function PullRequestForm({ initialUnit }: { initialUnit?: string }) {
   const { base, phase, me, readerTimezone, lost } = useSession();
@@ -160,30 +166,15 @@ export function PullRequestForm({ initialUnit }: { initialUnit?: string }) {
             title="Period"
             note={`A pull is at most ${longest} minutes by elapsed time in ${zone ?? 'your local time zone'}. A clock change can make a wall-clock window longer or shorter.`}
           >
-            <RowField
-              label="From day"
-              value={draft.fromDay}
-              onChangeText={(fromDay) => change({ fromDay })}
-              placeholder="YYYY-MM-DD"
-            />
-            <RowField
-              label="From time"
-              value={draft.fromClock}
-              onChangeText={(fromClock) => change({ fromClock })}
-              placeholder="HH:MM"
-            />
-            <RowField
-              label="To day"
-              value={draft.toDay}
-              onChangeText={(toDay) => change({ toDay })}
-              placeholder="YYYY-MM-DD"
-            />
-            <RowField
-              label="To time"
-              value={draft.toClock}
-              onChangeText={(toClock) => change({ toClock })}
-              placeholder="HH:MM"
-            />
+            {PERIOD_FIELDS.map(([label, field, placeholder]) => (
+              <RowField
+                key={field}
+                label={label}
+                value={draft[field]}
+                onChangeText={(text) => change({ [field]: text } as Partial<PullDraft>)}
+                placeholder={placeholder}
+              />
+            ))}
           </Group>
           <Group
             title="Mode"
