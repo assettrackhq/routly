@@ -17,6 +17,7 @@ import { MediaHold } from '@/media/holdControl';
 import { PackageSave } from '@/media/packageSave';
 import { mediaFiles } from '@/media/retention';
 import { ShareOptions } from '@/media/shareOptions';
+import { StoryEvent } from '@/media/storyEvent';
 import { useBack } from '@/navigation/back';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { to } from '@/navigation/routes';
@@ -42,10 +43,12 @@ function Item({
   id,
   item,
   onItem,
+  onRefresh,
 }: {
   id: string;
   item: MediaItem;
   onItem: (item: MediaItem) => void;
+  onRefresh: () => void;
 }) {
   const files = mediaFiles(item);
   const shareable = files.filter((file) => file.status !== 'gone');
@@ -155,6 +158,7 @@ function Item({
           />
         ) : null}
       </Group>
+      <StoryEvent id={id} item={item} canRecord={access.can('video.record')} onMade={onRefresh} />
       {chosen && access.can('media.download') ? <PackageSave file={chosen} /> : null}
       {access.can('media.hold') ? (
         <MediaHold id={id} item={item} zone={zone} onItem={onItem} />
@@ -191,6 +195,7 @@ export default function MediaScreen() {
         id={id}
         item={result?.base === base ? result.item : base}
         onItem={(returned) => setResult({ base, item: returned })}
+        onRefresh={item.reload}
       />
     );
   }
