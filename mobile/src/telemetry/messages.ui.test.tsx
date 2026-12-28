@@ -5,13 +5,15 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '@/api/client';
 import type { Messages } from '@/api/schema';
 import {
   TELEMETRY_DAYS,
   TELEMETRY_MESSAGES,
   TELEMETRY_SERIES,
   TELEMETRY_SERIES_COMPLETE,
+  TELEMETRY_STRIP,
   TELEMETRY_WINDOW,
 } from '@/api/telemetry.fixture';
 import { dayLabel } from '@/lib/readerTime';
@@ -25,6 +27,7 @@ const probe = vi.hoisted(() => ({
   series: null as typeof TELEMETRY_SERIES | null,
   holdMessages: false,
   holdSeries: false,
+  seriesStatus: 200,
   requests: [] as Array<{
     method: string;
     path: string;
@@ -32,10 +35,14 @@ const probe = vi.hoisted(() => ({
     signal: AbortSignal | null;
   }>,
   buttons: [] as Array<ComponentProps<typeof import('@/ui')['Button']>>,
-  pressables: [] as Array<{ label?: string; onPress?: () => void }>,
+  pressables: [] as Array<{ label?: string; hint?: string; onPress?: () => void }>,
   flatLists: [] as Array<{ count: number }>,
   pushes: [] as unknown[],
   setParams: [] as unknown[],
+  created: [] as Array<{ extension: string; name?: string }>,
+  availability: Promise.resolve() as Promise<void>,
+  handoffStarted: 0,
+  focusCleanups: [] as Array<() => void>,
   handoff: vi.fn(),
   write: vi.fn(),
   remove: vi.fn(),
@@ -50,7 +57,16 @@ type Children = { children?: ReactNode };
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => probe.params,
   useFocusEffect: (effect: () => undefined | (() => void)) => {
-    useEffect(() => effect(), [effect]);
+    useEffect(() => {
+      const cleanup = effect();
+      if (typeof cleanup !== 'function') return undefined;
+      probe.focusCleanups.push(cleanup);
+      return () => {
+        const at = probe.focusCleanups.indexOf(cleanup);
+        if (at >= 0) probe.focusCleanups.splice(at, 1);
+        cleanup();
+      };
+    }, [effect]);
   },
   Stack: { Screen: () => null },
   router: {
@@ -70,7 +86,11 @@ vi.mock('@/api/session', () => ({
   }),
 }));
 vi.mock('@/media/handoff', () => ({
+  HandoffError: class HandoffError extends Error {
+    name = 'HandoffError';
+  },
   createHandoffFile: (extension: string, name?: string) => {
+    probe.created.push({ extension, name });
     const filename = name ?? `routly-1-1${extension}`;
     return {
       name: filename,
@@ -82,12 +102,17 @@ vi.mock('@/media/handoff', () => ({
     };
   },
   handoffFile: async (...args: unknown[]) => {
+    probe.handoffStarted += 1;
+    await probe.availability;
+    const signal = args[3] as AbortSignal | undefined;
+    if (signal?.aborted) throw new ApiError(0, 'The request was cancelled.', true);
     probe.order.push('share');
     await probe.handoff(...args);
   },
   removeHandoffFile: probe.remove,
 }));
 vi.mock('react-native', () => ({
+  StyleSheet: { hairlineWidth: 1 },
   AppState: {
     currentState: 'active',
     addEventListener: () => ({ remove: vi.fn() }),
@@ -98,10 +123,20 @@ vi.mock('react-native', () => ({
     children,
     onPress,
     accessibilityLabel,
-  }: Children & { onPress?: () => void; accessibilityLabel?: string }) => {
-    probe.pressables.push({ label: accessibilityLabel, onPress });
+    accessibilityHint,
+  }: Children & {
+    onPress?: () => void;
+    accessibilityLabel?: string;
+    accessibilityHint?: string;
+  }) => {
+    probe.pressables.push({ label: accessibilityLabel, hint: accessibilityHint, onPress });
     return (
-      <button type="button" aria-label={accessibilityLabel} onClick={onPress}>
+      <button
+        type="button"
+        aria-label={accessibilityLabel}
+        aria-description={accessibilityHint}
+        onClick={onPress}
+      >
         {children}
       </button>
     );
@@ -195,13 +230,23 @@ async function pressButton(label: string) {
   await settle();
 }
 
-const pressable = (label: string) => {
-  const found = probe.pressables.findLast((one) => one.label === label);
-  if (!found) throw new Error(`missing pressable ${label}`);
+const pressable = (prefix: string) => {
+  const found = probe.pressables.findLast((one) => one.label?.startsWith(prefix));
+  if (!found) throw new Error(`missing pressable ${prefix}`);
   return found;
 };
 
+const blur = async () => {
+  const cleanups = probe.focusCleanups.splice(0);
+  await act(async () => {
+    for (const cleanup of cleanups) cleanup();
+  });
+  await settle();
+};
+
 const MessagesScreen = (await import('../../app/(app)/(fleet)/unit/[id]/messages')).default;
+
+afterEach(() => vi.useRealTimers());
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -211,12 +256,17 @@ beforeEach(() => {
   probe.series = TELEMETRY_SERIES_COMPLETE;
   probe.holdMessages = false;
   probe.holdSeries = false;
+  probe.seriesStatus = 200;
   probe.requests.length = 0;
   probe.buttons.length = 0;
   probe.pressables.length = 0;
   probe.flatLists.length = 0;
   probe.pushes.length = 0;
   probe.setParams.length = 0;
+  probe.created.length = 0;
+  probe.availability = Promise.resolve();
+  probe.handoffStarted = 0;
+  probe.focusCleanups.length = 0;
   probe.handoff.mockClear();
   probe.write.mockClear();
   probe.remove.mockClear();
@@ -240,6 +290,12 @@ beforeEach(() => {
     }
     if (url.pathname === '/v1/vehicles/unit-1/sensors/series') {
       if (probe.holdSeries) return new Promise<Response>(() => {});
+      if (probe.seriesStatus !== 200) {
+        return Response.json(
+          { error: probe.seriesStatus === 401 ? 'session ended' : 'forbidden' },
+          { status: probe.seriesStatus },
+        );
+      }
       return Response.json(probe.series ?? TELEMETRY_SERIES_COMPLETE);
     }
     return Response.json({ error: `Unexpected ${method} ${url.pathname}` }, { status: 500 });
@@ -248,10 +304,12 @@ beforeEach(() => {
 
 describe('raw telemetry messages screen', () => {
   it('shows every day count, reads the exact local day and lists every field newest first', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-01-11T12:00:00.000Z'));
     const widget = await mount();
     const stripRead = probe.requests.find(({ path }) => path.endsWith('/days'));
-    expect(stripRead?.query.to).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(stripRead?.query.from).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(stripRead?.query).toEqual(TELEMETRY_STRIP);
+    expect(stripRead?.query).toEqual({ from: '2025-12-29', to: '2026-01-11' });
     const messagesRead = probe.requests.find(({ path }) => path.endsWith('/messages'));
     expect(messagesRead?.query).toEqual({
       from: TELEMETRY_WINDOW.from,
@@ -269,12 +327,26 @@ describe('raw telemetry messages screen', () => {
     expect(text).toContain('Device reported no fix');
     expect(text).toContain('No position captured');
     expect(text).toContain('custom.flag=\\"kept\\"');
+    expect(text).toContain('"data-color":"#000000"');
     expect(text.indexOf('2026-01-07T10:00:05.900Z')).toBeLessThan(
       text.indexOf('2026-01-07T09:30:00.000Z'),
     );
 
+    const row = pressable('Message at 2026-01-07T10:00:05.900Z');
+    expect(row.hint).toBe('Open replay at this time');
+    expect(row.label).toContain(
+      'Position: 36.721, -4.421 · 48.5 km/h · 32 m · 120° · 9 satellites',
+    );
+    expect(row.label).toContain('Alarms: overspeed, harshBrake');
+    expect(row.label).toContain(
+      'Parameters: position.valid=true · position.fix=true · jt808.alarm=1024 · source="live"',
+    );
+    expect(row.label).toContain('Sensors: fuel-1=42.5 · ignition=1');
+    expect(pressable('Message at 2026-01-07T09:15:00.000Z').label).toContain(
+      'Position: Device reported no fix',
+    );
     await act(async () => {
-      pressable('Message at 2026-01-07T10:00:05.900Z, open replay at this time').onPress?.();
+      row.onPress?.();
     });
     expect(probe.pushes).toEqual([
       {
@@ -293,6 +365,7 @@ describe('raw telemetry messages screen', () => {
     const widget = await mount();
     const text = JSON.stringify(widget.toJSON());
     expect(text).toContain('This period holds more messages than one page.');
+    expect(text).toContain('"data-wrap":"wrap"');
     const [first] = narrowerWindows(TELEMETRY_WINDOW);
     const firstButton = probe.buttons.find(({ label }) => label.startsWith('First half'));
     const secondButton = probe.buttons.find(({ label }) => label.startsWith('Second half'));
@@ -328,6 +401,10 @@ describe('raw telemetry messages screen', () => {
       to: TELEMETRY_WINDOW.to,
       every: '1',
     });
+    expect(probe.created.at(-1)).toEqual({
+      extension: '.csv',
+      name: telemetryFilename('unit-1', TELEMETRY_WINDOW, 'csv', false),
+    });
     expect(probe.handoff).toHaveBeenCalledWith(
       expect.anything(),
       'text/csv',
@@ -357,6 +434,11 @@ describe('raw telemetry messages screen', () => {
       telemetryFilename('unit-1', TELEMETRY_WINDOW, 'csv', true),
       expect.anything(),
     );
+    expect(probe.created).toContainEqual({
+      extension: '.csv',
+      name: telemetryFilename('unit-1', TELEMETRY_WINDOW, 'csv', true),
+    });
+    expect(probe.created.at(-1)?.name).toContain('-incomplete.csv');
     const filename = probe.handoff.mock.calls[0]?.[2] as string;
     expect(filename).toContain('-incomplete.csv');
     await act(async () => widget.unmount());
@@ -397,5 +479,93 @@ describe('raw telemetry messages screen', () => {
     expect(seriesRead?.signal?.aborted).toBe(false);
     await act(async () => widget.unmount());
     expect(seriesRead?.signal?.aborted).toBe(true);
+  });
+
+  it('ends the session on a 401 export read and keeps other refusals in the screen', async () => {
+    probe.seriesStatus = 401;
+    let widget = await mount();
+    await pressButton('Export CSV');
+    expect(probe.lost).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(widget.toJSON())).toContain('Your session has ended. Sign in again.');
+    await act(async () => widget.unmount());
+
+    probe.seriesStatus = 403;
+    probe.lost.mockClear();
+    widget = await mount();
+    await pressButton('Export CSV');
+    expect(probe.lost).not.toHaveBeenCalled();
+    const page = JSON.stringify(widget.toJSON());
+    expect(page).toContain('Forbidden');
+    expect(page).not.toContain('Your session has ended');
+    await act(async () => widget.unmount());
+  });
+
+  it('cancels an active share before the export controls hide and drops a pending export on blur', async () => {
+    probe.series = TELEMETRY_SERIES;
+    let release!: () => void;
+    probe.availability = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let widget = await mount();
+    await pressButton('Export CSV');
+    expect(JSON.stringify(widget.toJSON())).toContain('Share incomplete CSV');
+    await act(async () => {
+      probe.buttons.findLast((one) => one.label === 'Share incomplete CSV')?.onPress?.();
+    });
+    await settle();
+    expect(probe.handoffStarted).toBe(1);
+    expect(probe.handoff).not.toHaveBeenCalled();
+    expect(probe.order).toEqual(['write']);
+    await pressButton('Cancel export');
+    expect(JSON.stringify(widget.toJSON())).not.toContain('Share incomplete CSV');
+    release();
+    await settle();
+    expect(probe.handoff).not.toHaveBeenCalled();
+    expect(probe.remove).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(widget.toJSON())).not.toContain('Export cancelled');
+    await act(async () => widget.unmount());
+
+    probe.availability = Promise.resolve();
+    probe.created.length = 0;
+    probe.remove.mockClear();
+    widget = await mount();
+    await pressButton('Export CSV');
+    expect(JSON.stringify(widget.toJSON())).toContain('Share incomplete CSV');
+    await blur();
+    expect(JSON.stringify(widget.toJSON())).not.toContain('Share incomplete CSV');
+    await act(async () => widget.unmount());
+  });
+
+  it('aborts the export read when the route blurs without unmounting', async () => {
+    probe.holdSeries = true;
+    const widget = await mount();
+    await pressButton('Export CSV');
+    const seriesRead = probe.requests.filter(({ path }) => path.endsWith('/sensors/series')).at(-1);
+    expect(seriesRead?.signal?.aborted).toBe(false);
+    await blur();
+    expect(seriesRead?.signal?.aborted).toBe(true);
+    await act(async () => widget.unmount());
+  });
+});
+
+describe('raw telemetry day strip contrast', () => {
+  const channel = (value: number): number => {
+    const scaled = value / 255;
+    return scaled <= 0.03928 ? scaled / 12.92 : ((scaled + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = (hex: string): number =>
+    0.2126 * channel(Number.parseInt(hex.slice(1, 3), 16)) +
+    0.7152 * channel(Number.parseInt(hex.slice(3, 5), 16)) +
+    0.0722 * channel(Number.parseInt(hex.slice(5, 7), 16));
+  const contrast = (one: string, other: string): number => {
+    const first = luminance(one);
+    const second = luminance(other);
+    return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+  };
+
+  it('keeps the selected capsule text at WCAG AA contrast in both appearances', () => {
+    for (const mode of ['light', 'dark'] as const) {
+      expect(contrast(FIXED.ground, PALETTE[mode].accent), mode).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

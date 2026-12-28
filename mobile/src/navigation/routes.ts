@@ -10,11 +10,7 @@ export const ROUTES = {
     file: '(app)/(queue)/events.tsx',
     parameters: EVENT_FILTER_NAMES,
   },
-  find: {
-    pathname: '/find',
-    file: '(app)/(find)/find.tsx',
-    parameters: ['unit', 'state'],
-  },
+  find: { pathname: '/find', file: '(app)/(find)/find.tsx', parameters: ['unit', 'state'] },
   videos: { pathname: '/videos', file: '(app)/(videos)/videos.tsx', parameters: ['shelf'] },
   walls: { pathname: '/walls', file: '(app)/(videos)/walls.tsx', parameters: [] },
   wall: {
@@ -74,17 +70,9 @@ export const ROUTES = {
     file: '(app)/(fleet)/unit/[id]/messages.tsx',
     parameters: ['id', 'day'],
   },
-  event: {
-    pathname: '/event/[id]',
-    file: '(app)/(queue)/event/[id].tsx',
-    parameters: ['id'],
-  },
+  event: { pathname: '/event/[id]', file: '(app)/(queue)/event/[id].tsx', parameters: ['id'] },
   firings: { pathname: '/firings', file: '(app)/(queue)/firings.tsx', parameters: [] },
-  media: {
-    pathname: '/media/[id]',
-    file: '(app)/(videos)/media/[id].tsx',
-    parameters: ['id'],
-  },
+  media: { pathname: '/media/[id]', file: '(app)/(videos)/media/[id].tsx', parameters: ['id'] },
   zones: { pathname: '/more/zones', file: '(app)/(more)/more/zones.tsx', parameters: [] },
   unitGroups: {
     pathname: '/more/unit-groups',

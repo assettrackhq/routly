@@ -451,3 +451,70 @@ it('prunes generic and legacy timestamps by age while protecting unrelated files
   expect(native.files.has(protectedName)).toBe(true);
   expect(native.files.has(outside)).toBe(true);
 });
+
+it('creates and shares a named handoff file with that exact basename', async () => {
+  const name = 'telemetry-unit-1-20260107000000-20260107235959-incomplete.csv';
+  const file = createHandoffFile('.csv', name);
+  expect(file.uri).toBe(`file:///cache/routly-shared/${name}`);
+  native.files.set(file.uri, new Uint8Array([1, 2]));
+  await handoffFile(file, 'text/csv', name);
+  expect(native.share).toHaveBeenCalledWith(file.uri, {
+    mimeType: 'text/csv',
+    dialogTitle: name,
+  });
+  expect(native.files.has(file.uri)).toBe(true);
+  await vi.advanceTimersByTimeAsync(LIMITS.shareFileRetentionMs);
+  expect(native.files.has(file.uri)).toBe(false);
+});
+
+it('never overwrites a named handoff file already in the namespace', () => {
+  const name = 'telemetry-unit-1-20260107000000-20260107235959.csv';
+  const first = createHandoffFile('.csv', name);
+  native.files.set(first.uri, new Uint8Array([1]));
+  const second = createHandoffFile('.csv', name);
+  expect(first.uri).toBe(`file:///cache/routly-shared/${name}`);
+  expect(second.uri).toBe(
+    'file:///cache/routly-shared/telemetry-unit-1-20260107000000-20260107235959-2.csv',
+  );
+  expect(second.exists).toBe(true);
+  expect(native.files.get(first.uri)).toEqual(new Uint8Array([1]));
+});
+
+it('prunes a named handoff source at its recorded deadline after a restart', async () => {
+  const name = 'telemetry-unit-7-20260107000000-20260107235959.csv';
+  const file = createHandoffFile('.csv', name);
+  native.files.set(file.uri, new Uint8Array([7]));
+  await handoffFile(file, 'text/csv', name);
+  const expiresAt = Number(new TextDecoder().decode(native.files.get(`${file.uri}-expiry`)));
+  expect(expiresAt).toBe(Date.now() + LIMITS.shareFileRetentionMs);
+  vi.clearAllTimers();
+  pruneHandoffFiles(expiresAt - 1);
+  expect(native.files.has(file.uri)).toBe(true);
+  pruneHandoffFiles(expiresAt);
+  expect(native.files.has(file.uri)).toBe(false);
+  expect(native.files.has(`${file.uri}-expiry`)).toBe(false);
+});
+
+it('recovers a named handoff pending marker after a cold restart', () => {
+  const name = 'telemetry-unit-9-20260107000000-20260107235959-incomplete.json';
+  const uri = `file:///cache/routly-shared/${name}`;
+  const expiresAt = Date.now() + LIMITS.shareFileRetentionMs;
+  native.directories.add('file:///cache/routly-shared');
+  native.files.set(uri, new Uint8Array([9]));
+  native.files.set(`${uri}.${expiresAt}.expiry.pending`, new Uint8Array());
+  pruneHandoffFiles();
+  expect(native.files.get(uri)).toEqual(new Uint8Array([9]));
+  expect(new TextDecoder().decode(native.files.get(`${uri}-expiry`))).toBe(String(expiresAt));
+  pruneHandoffFiles(expiresAt - 1);
+  expect(native.files.has(uri)).toBe(true);
+  pruneHandoffFiles(expiresAt);
+  expect(native.files.has(uri)).toBe(false);
+  expect(native.files.has(`${uri}-expiry`)).toBe(false);
+});
+
+it('rejects a named handoff outside the plain filename with the matching extension', () => {
+  expect(() => createHandoffFile('.csv', '../other/report.csv')).toThrow('handoff name');
+  expect(() => createHandoffFile('.csv', 'report.json')).toThrow('handoff name');
+  expect(() => createHandoffFile('.csv', 'missing-extension')).toThrow('handoff name');
+  expect(native.files.size).toBe(0);
+});

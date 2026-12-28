@@ -166,7 +166,7 @@ export function telemetryFilename(
   format: ExportFormat,
   truncated: boolean,
 ): string {
-  const unit = unitId.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 40) || 'unit';
+  const unit = unitId.replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 40) || 'unit';
   const stamp = (iso: string) => iso.replace(/[^0-9]/g, '').slice(0, 14);
   const incomplete = truncated ? '-incomplete' : '';
   return `telemetry-${unit}-${stamp(window.from)}-${stamp(window.to)}${incomplete}.${format}`;

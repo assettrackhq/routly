@@ -79,13 +79,7 @@ export default function UnitScreen() {
         params: { id, ...(next === STANDARD_VIEW && standard ? {} : { 'view-id': next }) },
       });
   };
-  const {
-    data: loaded,
-    error,
-    cause,
-    loading,
-    pending,
-  } = usePoll('/v1/vehicles/{id}', {
+  const { data: loaded, error, cause, loading, pending } = usePoll('/v1/vehicles/{id}', {
     params: { id },
   });
   const router = useRouter();

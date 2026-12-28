@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  TELEMETRY_DAYS,
   TELEMETRY_DAY,
   TELEMETRY_MESSAGES,
   TELEMETRY_SERIES,
+  TELEMETRY_STRIP,
+  TELEMETRY_TODAY,
   TELEMETRY_WINDOW,
+  telemetryReads,
 } from '@/api/telemetry.fixture';
+import { LIMITS } from '@/config/limits';
+import { dayStamp } from '@/lib/format';
 import {
   daySpan,
   exportRows,
@@ -72,6 +78,28 @@ describe('raw telemetry windows', () => {
       from: '2026-01-05',
       to: '2026-01-07',
     });
+  });
+
+  it('pins the strip fixture clock to its fourteen-day query and every listed day', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-01-11T12:00:00.000Z'));
+      const today = dayStamp(0, 'UTC');
+      expect(today).toBe(TELEMETRY_TODAY);
+      const query = stripQuery(today, 'UTC', LIMITS.telemetryDays);
+      expect(query).toEqual({ from: '2025-12-29', to: '2026-01-11' });
+      expect(TELEMETRY_STRIP).toEqual(query);
+      const days = telemetryReads.find((read) => read.path === '/v1/vehicles/{id}/days');
+      expect(days?.query).toEqual([
+        ['from', query.from],
+        ['to', query.to],
+      ]);
+      for (const day of TELEMETRY_DAYS.days) {
+        expect(day.day >= query.from && day.day <= query.to, day.day).toBe(true);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('splits a window into two narrower halves with both edges included and no overlap', () => {

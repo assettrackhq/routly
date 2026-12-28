@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { dayLabel, dayOf, dayWindow } from '@/lib/readerTime';
 import Track from '../../app/(app)/(fleet)/unit/[id]/track';
 import { TRIP } from './fixtures';
+import { clearReplays } from './replayMemory';
 
 type Reading = {
   data: unknown;
@@ -17,10 +18,14 @@ type Reading = {
 type Row = { title: string; onPress?: () => void };
 const probe = vi.hoisted(() => ({
   day: '2026-03-29',
+  at: undefined as string | undefined,
   reads: {} as Record<string, Reading>,
   loads: [] as Array<{ path: string; options?: Record<string, unknown> }>,
   rows: [] as Row[],
-  maps: [] as Array<{ points: unknown[] }>,
+  maps: [] as Array<{
+    points: unknown[];
+    cursor?: { at: string; coordinate: number[] } | null;
+  }>,
   keyed: {} as Record<string, Record<string, Reading>>,
   chips: [] as Array<{
     chosen: string | null;
@@ -42,8 +47,15 @@ const reading = (data: unknown, overrides: Partial<Reading> = {}): Reading => ({
 
 vi.mock('expo-router', () => ({
   Stack: { Screen: () => null },
-  useLocalSearchParams: () => ({ id: 'unit-1', day: probe.day }),
-  router: { push: probe.push, setParams: probe.setParams },
+  useLocalSearchParams: () => ({ id: 'unit-1', day: probe.day, at: probe.at }),
+  router: {
+    push: probe.push,
+    setParams: (params: Record<string, string | undefined>) => {
+      probe.setParams(params);
+      if (params.day !== undefined) probe.day = params.day;
+      if ('at' in params) probe.at = params.at;
+    },
+  },
 }));
 vi.mock('@/api/hooks', () => ({
   useWatching: () => true,
@@ -60,7 +72,10 @@ vi.mock('@/api/session', () => ({
   }),
 }));
 vi.mock('@/map', () => ({
-  TrackMap: (props: { points: unknown[] }) => {
+  TrackMap: (props: {
+    points: unknown[];
+    cursor?: { at: string; coordinate: number[] } | null;
+  }) => {
     probe.maps.push(props);
     return null;
   },
@@ -145,6 +160,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date('2026-03-30T12:00:00.000Z'));
   probe.day = '2026-03-29';
+  probe.at = undefined;
+  clearReplays();
   probe.loads.length = 0;
   probe.rows.length = 0;
   probe.maps.length = 0;
@@ -240,6 +257,71 @@ describe('trip day navigation and states', () => {
       screen.update(<Track />);
     });
     expect(probe.chips.at(-1)?.chosen).toBe('2026-03-29');
+    await act(async () => screen.unmount());
+  });
+
+  it('restores a message handoff at its exact moment for the linked day', async () => {
+    const first = {
+      at: '2026-03-29T10:00:00.000Z',
+      position: { latitude: 52.5, longitude: 13.4, speed: 37 },
+    };
+    const second = {
+      at: '2026-03-29T10:00:30.000Z',
+      position: { latitude: 52.51, longitude: 13.41, speed: 44 },
+    };
+    probe.reads[TRACK] = reading({ points: [first, second] });
+    probe.at = second.at;
+    let screen!: ReactTestRenderer;
+    await act(async () => {
+      screen = create(<Track />);
+    });
+    expect(probe.maps.at(-1)?.cursor).toEqual({
+      at: second.at,
+      coordinate: [13.41, 52.51],
+    });
+    expect(probe.setParams).not.toHaveBeenCalled();
+    await act(async () => screen.unmount());
+  });
+
+  it('drops the handoff on a day change so that day restores on its own', async () => {
+    const linked = {
+      at: '2026-03-29T10:00:30.000Z',
+      position: { latitude: 52.51, longitude: 13.41, speed: 44 },
+    };
+    probe.reads[TRACK] = reading({
+      points: [
+        {
+          at: '2026-03-29T10:00:00.000Z',
+          position: { latitude: 52.5, longitude: 13.4, speed: 37 },
+        },
+        linked,
+      ],
+    });
+    probe.at = linked.at;
+    const nextFirst = {
+      at: '2026-03-28T10:00:00.000Z',
+      position: { latitude: 52.5, longitude: 13.4, speed: 20 },
+    };
+    const nextSecond = {
+      at: '2026-03-28T10:00:30.000Z',
+      position: { latitude: 52.6, longitude: 13.5, speed: 30 },
+    };
+    probe.keyed['2026-03-28'] = { [TRIPS]: reading({ trips: [TRIP] }) };
+    probe.keyed[dayWindow('2026-03-28', 'Europe/Berlin').from] = {
+      [TRACK]: reading({ points: [nextFirst, nextSecond] }),
+    };
+    let screen!: ReactTestRenderer;
+    await act(async () => {
+      screen = create(<Track />);
+    });
+    expect(probe.maps.at(-1)?.cursor?.at).toBe(linked.at);
+    await act(async () => probe.chips.at(-1)?.onChoose('2026-03-28'));
+    expect(probe.setParams).toHaveBeenCalledWith({ day: '2026-03-28', at: undefined });
+    expect(probe.chips.at(-1)?.chosen).toBe('2026-03-28');
+    expect(probe.maps.at(-1)?.cursor).toEqual({
+      at: nextFirst.at,
+      coordinate: [13.4, 52.5],
+    });
     await act(async () => screen.unmount());
   });
 

@@ -58,10 +58,11 @@ export default function MessagesScreen() {
     useCallback(() => {
       setExporting(null);
       return () => {
-        control.current?.abort();
-        control.current = null;
+        cancelExport();
+        setPending(null);
+        setExportError(null);
       };
-    }, []),
+    }, [cancelExport]),
   );
 
   useEffect(() => {
@@ -207,7 +208,7 @@ export default function MessagesScreen() {
           Export
         </Txt>
         <Txt face="footnote" tone="muted">
-          {`Every message from ${time(range.from, zone)} to ${time(range.to, zone)}, with time, position, values and parameters.`}
+          {`Every message from ${time(range.from, zone)} to ${time(range.to, zone)}, with time, position, values, parameters and alarms.`}
         </Txt>
         <Row gap={SPACE.sm}>
           <Button

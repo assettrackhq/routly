@@ -2,11 +2,17 @@
 // page with valid, invalid, no-fix, neither-parameter and positionless messages, and a truncated
 // every-message series. The contract test validates every answer against the wire schemas.
 
+import { LIMITS } from '../config/limits';
+import { stripQuery } from '../telemetry/model';
 import type { FixtureRead } from './fixtures';
 import type { DayCounts, Messages, SensorSeries } from './schema';
 
 export const TELEMETRY_UNIT = 'fixture-1';
 export const TELEMETRY_DAY = '2026-01-07';
+// The strip fixture's clock and window: tests pin the clock to this day, and the screen's own
+// stripQuery call builds the exact same fourteen local days.
+export const TELEMETRY_TODAY = '2026-01-11';
+export const TELEMETRY_STRIP = stripQuery(TELEMETRY_TODAY, 'UTC', LIMITS.telemetryDays);
 export const TELEMETRY_WINDOW = {
   from: '2026-01-07T00:00:00.000Z',
   to: '2026-01-07T23:59:59.999Z',
@@ -167,8 +173,8 @@ export const telemetryReads: readonly FixtureRead[] = [
     path: '/v1/vehicles/{id}/days',
     params: { id: TELEMETRY_UNIT },
     query: [
-      ['from', '2026-01-05'],
-      ['to', '2026-01-11'],
+      ['from', TELEMETRY_STRIP.from],
+      ['to', TELEMETRY_STRIP.to],
     ],
     answer: TELEMETRY_DAYS,
   },
