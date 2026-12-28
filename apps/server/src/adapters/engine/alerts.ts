@@ -8,7 +8,7 @@ import type { ProfileLayer } from 'fleet-telematics-engine';
 import { columns, db, rowsOf } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
 import { type AlertRow, alert } from '../../db/schema.js';
-import { placeIds } from './alertZones.js';
+import { placeIds } from './alertPlaces.js';
 import type { CalculatorDocument } from './calculators.js';
 import { groupIdsOf } from './zones.js';
 

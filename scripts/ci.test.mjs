@@ -105,7 +105,12 @@ const LANE = {
 };
 // What runs whatever the scope says, the traces of a run that failed, and the evidence a finished
 // console run produced. The latter's hash is false without a console step, so GitHub skips it too.
-const UNGATED = ['node scripts/doc-paths.mjs', 'sh scripts/max-lines.sh'];
+const UNGATED = [
+  'node scripts/doc-paths.mjs',
+  'sh scripts/max-lines.sh',
+  'node scripts/import-cycles.mjs',
+  'node --test scripts/import-cycles.test.mjs',
+];
 // Each evidence upload also holds its own console gate and file hash; without files none is empty.
 const isEvidence = (step) =>
   ['command-template-evidence', 'report-schedule-evidence'].includes(step.with?.name);

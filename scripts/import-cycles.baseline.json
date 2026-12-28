@@ -1,0 +1,68 @@
+{
+  "domain/alerts/act.ts": ["domain/alerts/deeds.ts"],
+  "domain/alerts/deeds.ts": ["domain/alerts/media.ts"],
+  "domain/alerts/fire.ts": [
+    "domain/alerts/late.ts",
+    "domain/alerts/media.ts",
+    "domain/alerts/promote.ts",
+    "domain/alerts/status.ts"
+  ],
+  "domain/alerts/forget.ts": ["domain/alerts/act.ts"],
+  "domain/alerts/history.ts": [
+    "domain/alerts/fire.ts",
+    "domain/alerts/moments.ts",
+    "domain/alerts/store.ts"
+  ],
+  "domain/alerts/index.ts": [
+    "domain/alerts/act.ts",
+    "domain/alerts/fire.ts",
+    "domain/alerts/forget.ts",
+    "domain/alerts/history.ts",
+    "domain/alerts/moments.ts",
+    "domain/alerts/store.ts"
+  ],
+  "domain/alerts/late.ts": ["domain/alerts/status.ts"],
+  "domain/alerts/media.ts": ["domain/media/index.ts"],
+  "domain/alerts/moments.ts": ["domain/alerts/fire.ts"],
+  "domain/alerts/promote.ts": ["domain/alerts/late.ts", "domain/alerts/status.ts"],
+  "domain/alerts/rejudge.ts": ["domain/alerts/fire.ts"],
+  "domain/alerts/status.ts": ["domain/alerts/rejudge.ts"],
+  "domain/alerts/store.ts": ["domain/alerts/act.ts"],
+  "domain/events/eventThread.ts": ["domain/ingest/index.ts", "domain/media/index.ts"],
+  "domain/events/index.ts": ["domain/events/eventThread.ts"],
+  "domain/ingest/deviceLog.ts": ["domain/ingest/ingestRows.ts"],
+  "domain/ingest/feedEngine.ts": ["domain/alerts/index.ts", "domain/ingest/keptReadings.ts"],
+  "domain/ingest/health.ts": ["domain/ingest/ingestRows.ts"],
+  "domain/ingest/index.ts": ["domain/ingest/ingest.ts", "domain/ingest/queue.ts"],
+  "domain/ingest/ingest.ts": [
+    "domain/alerts/index.ts",
+    "domain/ingest/deviceLog.ts",
+    "domain/ingest/feedEngine.ts",
+    "domain/ingest/health.ts",
+    "domain/ingest/ingestRows.ts",
+    "domain/ingest/positions.ts",
+    "domain/media/index.ts"
+  ],
+  "domain/ingest/ingestRows.ts": ["domain/media/index.ts"],
+  "domain/ingest/keptReadings.ts": ["domain/alerts/index.ts"],
+  "domain/ingest/positions.ts": ["domain/ingest/ingestRows.ts"],
+  "domain/ingest/queue.ts": ["domain/ingest/ingest.ts"],
+  "domain/media/footage.ts": ["domain/ingest/index.ts"],
+  "domain/media/incident.ts": ["domain/events/index.ts"],
+  "domain/media/index.ts": [
+    "domain/media/footage.ts",
+    "domain/media/incident.ts",
+    "domain/media/media.ts",
+    "domain/media/recordings.ts",
+    "domain/media/share/index.ts",
+    "domain/media/stories.ts",
+    "domain/media/storyComments.ts"
+  ],
+  "domain/media/media.ts": ["domain/media/stories.ts", "domain/media/trash.ts"],
+  "domain/media/recordings.ts": ["domain/events/index.ts", "domain/media/trash.ts"],
+  "domain/media/share/clip.ts": ["domain/ingest/index.ts", "domain/media/stories.ts"],
+  "domain/media/share/index.ts": ["domain/media/share/clip.ts"],
+  "domain/media/stories.ts": ["domain/media/recordings.ts"],
+  "domain/media/storyComments.ts": ["domain/events/index.ts", "domain/media/stories.ts"],
+  "domain/media/trash.ts": ["domain/media/recordings.ts"]
+}
