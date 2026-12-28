@@ -182,11 +182,14 @@ const mount = async (child: ReactElement): Promise<ReactTestRenderer> => {
   return screen!;
 };
 
-const press = (screen: ReactTestRenderer, label: string) => {
-  const button = screen.root.findAllByType('button').find((entry) => {
+const findButton = (screen: ReactTestRenderer, label: string) =>
+  screen.root.findAllByType('button').find((entry) => {
     const children = entry.props.children;
     return Array.isArray(children) ? children.includes(label) : children === label;
   });
+
+const press = (screen: ReactTestRenderer, label: string) => {
+  const button = findButton(screen, label);
   if (!button) throw new Error(`No button labelled ${label}`);
   return button;
 };
@@ -216,12 +219,13 @@ afterEach(() => {
 });
 
 describe('tachograph evidence export screen', () => {
-  it('explains MISSING.txt and exports the chosen period and scope over the whole zip', async () => {
+  it('explains MISSING.txt and exports the chosen period and vehicle over the whole zip', async () => {
     const screen = await mount(<TachoExport />);
     expect(text(screen)).toContain('MISSING.txt');
     expect(text(screen)).toContain('uncovered days');
     expect(text(screen)).toContain('originals the server no longer holds');
     expect(probe.groups.some((group) => group.note === MISSING_NOTE)).toBe(true);
+    expect(text(screen)).toContain('Pick one vehicle or one driver');
 
     probe.exportTacho.mockResolvedValue({
       filename: 'tachograph_2026-12-01_2026-12-28.zip',
@@ -246,21 +250,17 @@ describe('tachograph evidence export screen', () => {
     await act(async () => then(1));
 
     await act(async () => {
-      row('Driver').onPress?.();
-    });
-    expect(probe.pickers.at(-1)?.visible).toBe(true);
-    await act(async () => {
-      probe.pickers.at(-1)?.onChoose({ id: 'driver-1', name: 'Ada Driver' });
-    });
-
-    await act(async () => {
       press(screen, 'Export zip').props.onClick();
     });
     await vi.waitFor(() => expect(probe.exportTacho).toHaveBeenCalledOnce());
     const [base, query, options] = probe.exportTacho.mock.calls[0] as [
       string,
       Record<string, string | undefined>,
-      { signal?: AbortSignal; progress?: (received: number) => void },
+      {
+        signal?: AbortSignal;
+        progress?: (received: number) => void;
+        onPhase?: (phase: string) => void;
+      },
     ];
     expect(base).toBe('https://fleet.test');
     const expected = complianceWindow('7', 'UTC');
@@ -268,15 +268,73 @@ describe('tachograph evidence export screen', () => {
       from: expected.from,
       to: expected.to,
       vehicleId: 'fixture-1',
-      driverId: 'driver-1',
+      driverId: undefined,
     });
     expect(options.signal).toBeInstanceOf(AbortSignal);
     expect(options.progress).toBeTypeOf('function');
+    expect(options.onPhase).toBeTypeOf('function');
     await vi.waitFor(() =>
       expect(text(screen)).toContain(
         'Handed tachograph_2026-12-01_2026-12-28.zip to the system sheet',
       ),
     );
+    await act(async () => screen.unmount());
+  });
+
+  it('keeps vehicle and driver scope exclusive because the server unions them', async () => {
+    probe.exportTacho.mockResolvedValue({
+      filename: 'tachograph_2026-12-01_2026-12-28.zip',
+      received: 1,
+      total: 1,
+    });
+    const screen = await mount(<TachoExport />);
+    await act(async () => {
+      row('Driver').onPress?.();
+    });
+    await act(async () => {
+      probe.pickers.at(-1)?.onChoose({ id: 'driver-1', name: 'Ada Driver' });
+    });
+    expect(row('Driver').value).toBe('Ada Driver');
+
+    await act(async () => {
+      row('Vehicle').onPress?.();
+    });
+    const [, , then] = probe.ask.mock.calls[0] as [
+      string,
+      Array<{ label: string }>,
+      (at: number | null) => void,
+    ];
+    await act(async () => then(1));
+    expect(row('Vehicle').value).toBe('Van 7 · AB-123');
+    expect(row('Driver').value).toBe('Any driver');
+
+    await act(async () => {
+      press(screen, 'Export zip').props.onClick();
+    });
+    await vi.waitFor(() => expect(probe.exportTacho).toHaveBeenCalledOnce());
+    const vehicleQuery = probe.exportTacho.mock.calls[0]?.[1] as Record<string, string | undefined>;
+    expect(vehicleQuery.vehicleId).toBe('fixture-1');
+    expect(vehicleQuery.driverId).toBeUndefined();
+
+    await vi.waitFor(() =>
+      expect(text(screen)).toContain('Handed tachograph_2026-12-01_2026-12-28.zip'),
+    );
+    await act(async () => {
+      row('Driver').onPress?.();
+    });
+    await act(async () => {
+      probe.pickers.at(-1)?.onChoose({ id: 'driver-2', name: 'Grace Driver' });
+    });
+    expect(row('Driver').value).toBe('Grace Driver');
+    expect(row('Vehicle').value).toBe('Any vehicle');
+
+    await act(async () => {
+      press(screen, 'Export zip').props.onClick();
+    });
+    await vi.waitFor(() => expect(probe.exportTacho).toHaveBeenCalledTimes(2));
+    const driverQuery = probe.exportTacho.mock.calls[1]?.[1] as Record<string, string | undefined>;
+    expect(driverQuery.vehicleId).toBeUndefined();
+    expect(driverQuery.driverId).toBe('driver-2');
     await act(async () => screen.unmount());
   });
 
@@ -364,6 +422,39 @@ describe('tachograph evidence export screen', () => {
       ),
     );
     expect(text(screen)).not.toContain('Handed ');
+    await act(async () => screen.unmount());
+  });
+
+  it('hides cancel once handing off and never claims nothing was shared', async () => {
+    let phaseCallback: ((phase: string) => void) | undefined;
+    let finish: (file: { filename: string; received: number; total: number }) => void = () => {};
+    probe.exportTacho.mockImplementation(
+      (_base: string, _query: unknown, options: { onPhase?: (phase: string) => void }) => {
+        phaseCallback = options.onPhase;
+        options.onPhase?.('download');
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      },
+    );
+    const screen = await mount(<TachoExport />);
+    await act(async () => {
+      press(screen, 'Export zip').props.onClick();
+    });
+    expect(findButton(screen, 'Cancel export')).toBeDefined();
+    await act(async () => {
+      phaseCallback?.('handoff');
+    });
+    expect(findButton(screen, 'Cancel export')).toBeUndefined();
+    expect(text(screen)).toContain('Opening the system sheet');
+    await act(async () => {
+      finish({ filename: 'tachograph_2026-12-01_2026-12-28.zip', received: 8, total: 8 });
+    });
+    await vi.waitFor(() =>
+      expect(text(screen)).toContain('Handed tachograph_2026-12-01_2026-12-28.zip'),
+    );
+    expect(text(screen)).not.toContain('Export cancelled');
+    expect(text(screen)).not.toContain('Nothing was saved or shared');
     await act(async () => screen.unmount());
   });
 

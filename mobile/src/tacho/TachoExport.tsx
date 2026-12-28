@@ -13,7 +13,7 @@ import { bytes } from '@/lib/format';
 import { GUTTER } from '@/theme';
 import { ask, Button, Group, Inset, ListRow, Page, Refusal, Segments, Txt, unitTitle } from '@/ui';
 import { DriverPicker, type PickedDriver } from './DriverPicker';
-import { exportTacho, MISSING_NOTE, tachoExportFailure } from './export';
+import { exportTacho, MISSING_NOTE, type TachoExportPhase, tachoExportFailure } from './export';
 import {
   COMPLIANCE_PERIODS,
   calendarDay,
@@ -35,10 +35,12 @@ export function TachoExport() {
   const [driver, setDriver] = useState<PickedDriver | null>(null);
   const [pickingDriver, setPickingDriver] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<TachoExportPhase | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exported, setExported] = useState<string | null>(null);
   const active = useRef<AbortController | null>(null);
+  const phaseRef = useRef<TachoExportPhase | null>(null);
   const zone = organizationTimezone;
   const range = complianceWindow(period, zone);
   const canExport = decision.state === 'ready';
@@ -61,8 +63,16 @@ export function TachoExport() {
     const picks = [{ label: 'Any vehicle' }, ...fleet.map((unit) => ({ label: unitTitle(unit) }))];
     ask('Vehicle', picks, (at) => {
       if (at === null) return;
-      setVehicleId(at === 0 ? null : (fleet[at - 1]?.id ?? null));
+      const picked = at === 0 ? null : (fleet[at - 1]?.id ?? null);
+      setVehicleId(picked);
+      // The server ORs vehicle and driver scope, so the two selections stay exclusive.
+      if (picked !== null) setDriver(null);
     });
+  };
+
+  const pickDriver = (picked: PickedDriver | null) => {
+    setDriver(picked);
+    if (picked !== null) setVehicleId(null);
   };
 
   const start = async () => {
@@ -73,6 +83,8 @@ export function TachoExport() {
     setProgress(null);
     setError(null);
     setExported(null);
+    phaseRef.current = 'download';
+    setPhase('download');
     try {
       const file = await exportTacho(
         base,
@@ -87,6 +99,10 @@ export function TachoExport() {
           progress: (received) => {
             if (!mine.signal.aborted) setProgress(received);
           },
+          onPhase: (next) => {
+            phaseRef.current = next;
+            setPhase(next);
+          },
         },
       );
       if (mine.signal.aborted) return;
@@ -100,6 +116,8 @@ export function TachoExport() {
     } finally {
       if (active.current === mine) {
         active.current = null;
+        phaseRef.current = null;
+        setPhase(null);
         setBusy(false);
         setProgress(null);
       }
@@ -107,8 +125,12 @@ export function TachoExport() {
   };
 
   const cancel = () => {
+    // An abort cannot stop an in-flight system sheet, so cancel applies to the download only.
+    if (phaseRef.current !== 'download') return;
     active.current?.abort();
     active.current = null;
+    phaseRef.current = null;
+    setPhase(null);
     setBusy(false);
     setProgress(null);
     setExported(null);
@@ -148,7 +170,10 @@ export function TachoExport() {
           onChoose={setPeriod}
         />
       </Inset>
-      <Group title="Scope" note="Leave both empty to export every tracked vehicle unit and driver.">
+      <Group
+        title="Scope"
+        note="Pick one vehicle or one driver, or leave both empty to export every tracked vehicle unit and driver."
+      >
         <ListRow title="Vehicle" value={chosenVehicle} onPress={pickVehicle} />
         {canPickDrivers ? (
           <ListRow title="Driver" value={chosenDriver} onPress={() => setPickingDriver(true)} />
@@ -170,8 +195,15 @@ export function TachoExport() {
             busy={busy}
             onPress={() => void start()}
           />
-          {busy ? <Button label="Cancel export" kind="plain" onPress={cancel} /> : null}
-          {busy && progress !== null ? (
+          {busy && phase !== 'handoff' ? (
+            <Button label="Cancel export" kind="plain" onPress={cancel} />
+          ) : null}
+          {busy && phase === 'handoff' ? (
+            <Txt face="footnote" tone="muted" style={{ paddingHorizontal: GUTTER }}>
+              Opening the system sheet. The zip is ready and can no longer be cancelled.
+            </Txt>
+          ) : null}
+          {busy && phase === 'download' && progress !== null ? (
             <Txt face="footnote" tone="muted" style={{ paddingHorizontal: GUTTER }} tabular>
               {`Downloading ${bytes(progress)}…`}
             </Txt>
@@ -189,7 +221,7 @@ export function TachoExport() {
           visible={pickingDriver}
           chosenId={driver?.id ?? null}
           onClose={() => setPickingDriver(false)}
-          onChoose={setDriver}
+          onChoose={pickDriver}
         />
       ) : null}
     </Page>

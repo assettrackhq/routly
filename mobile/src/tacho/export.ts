@@ -14,9 +14,14 @@ export interface TachoExportFile {
   total: number | null;
 }
 
+export type TachoExportPhase = 'download' | 'handoff';
+
 export interface TachoExportOptions {
   signal?: AbortSignal;
   progress?: (received: number, total: number | null) => void;
+  // The download can be cancelled cleanly; the system sheet cannot, so the screen hides cancel
+  // once handoff starts and never claims the shared copy was withdrawn.
+  onPhase?: (phase: TachoExportPhase) => void;
 }
 
 export const MISSING_NOTE =
@@ -43,6 +48,7 @@ export async function exportTacho(
 ): Promise<TachoExportFile> {
   // The server names this attachment from the same two days it was asked for.
   const filename = `tachograph_${query.from}_${query.to}.zip`;
+  options.onPhase?.('download');
   const destination = await local(() => createHandoffFile('.zip'));
   const writer = createHandoffWriter(destination, local);
   let handedOff = false;
@@ -63,6 +69,9 @@ export async function exportTacho(
     if ((await local(() => destination.size)) !== done.received) {
       throw new Error(INCOMPLETE);
     }
+    // Past this point an abort cannot stop shareAsync. The handoff either resolves and keeps the
+    // file for retention or fails; it never turns into a cancelled download message.
+    options.onPhase?.('handoff');
     await handoffFile(destination, MIME, filename, options.signal);
     handedOff = true;
     return { filename, received: done.received, total: done.total };

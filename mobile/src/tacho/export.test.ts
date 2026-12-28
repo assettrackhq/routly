@@ -70,11 +70,13 @@ afterEach(() => {
 describe('tachograph export download and handoff', () => {
   it('streams the whole zip into the handoff file unchanged and hands it over', async () => {
     const progress = vi.fn();
+    const phases: string[] = [];
     const result = await exportTacho(
       BASE,
       { ...QUERY, vehicleId: 'vehicle-1', driverId: 'driver-1' },
-      { progress },
+      { progress, onPhase: (phase) => phases.push(phase) },
     );
+    expect(phases).toEqual(['download', 'handoff']);
 
     expect(fake.download).toHaveBeenCalledOnce();
     const [base, path, options] = fake.download.mock.calls[0] as unknown as [
@@ -186,6 +188,28 @@ describe('tachograph export download and handoff', () => {
     expect(fake.removeHandoffFile).toHaveBeenCalledWith(
       expect.objectContaining({ uri: 'file:///cache/routly-shared/routly-1.zip' }),
     );
+  });
+
+  it('keeps the handoff file when an abort lands while the system sheet is open', async () => {
+    const owner = new AbortController();
+    let finish: () => void = () => {};
+    fake.handoffFile.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const pending = exportTacho(BASE, QUERY, { signal: owner.signal });
+    await vi.waitFor(() => expect(handoffFile).toHaveBeenCalledOnce());
+    owner.abort();
+    finish();
+    await expect(pending).resolves.toMatchObject({
+      filename: 'tachograph_2026-12-01_2026-12-28.zip',
+      received: 8,
+      total: 8,
+    });
+    // The shared copy stays for retention; an abort past shareAsync cannot withdraw it.
+    expect(fake.removeHandoffFile).not.toHaveBeenCalled();
   });
 
   it('removes the handoff file and shows the handoff failure when the sheet refuses', async () => {
