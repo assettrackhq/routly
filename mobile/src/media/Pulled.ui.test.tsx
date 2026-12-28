@@ -68,7 +68,15 @@ vi.mock('@/api/hooks', () => ({
   },
   useSend: () => ({ send: vi.fn(), error: null }),
 }));
-vi.mock('@/api/session', () => ({ useSession: () => ({ readerTimezone: 'UTC' }) }));
+vi.mock('@/api/session', () => ({
+  useSession: () => ({
+    base: 'https://fleet.test',
+    phase: 'in',
+    lost: vi.fn(),
+    readerTimezone: 'UTC',
+  }),
+}));
+vi.mock('@/api/access', () => ({ useAccess: () => ({ can: () => true }) }));
 vi.mock('@/flows/go', () => ({ go: vi.fn() }));
 vi.mock('@/lib/format', () => ({
   dateTime: (value: string) => value,
@@ -113,6 +121,6 @@ it('uses an actual unit id in a new page-one query and does not offer absent med
     'Pulled van',
     [expect.objectContaining({ label: 'Remove from the list' })],
     expect.any(Function),
-    'No stored media is attached yet; this pull cannot be watched.',
+    'Pulled, but no stored media is attached yet.',
   );
 });
