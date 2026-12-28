@@ -24,6 +24,10 @@ export interface FrameProps {
   /** Refitting on a new set, which a freshly asked-for track wants and the fleet does not. */
   refit?: boolean;
   fitLabel?: string;
+  /** Called once the native map is ready to accept camera commands. */
+  onReady?: () => void;
+  /** An explicit tap on Fit, which may end a mode the map takes over from a person. */
+  onFit?: () => void;
   /** Where the finger landed, on screen for a hit test and on the earth for a place. */
   onPress?: (press: { point: [number, number]; lngLat: LngLat }) => void;
   mapRef?: React.Ref<MapRef>;
@@ -47,6 +51,8 @@ function ModeFrame({
   seats = [],
   refit = false,
   fitLabel = 'Fit the map',
+  onReady,
+  onFit,
   onPress,
   mapRef,
   cameraRef,
@@ -107,7 +113,10 @@ function ModeFrame({
         // The tiles stay attributed, as their terms ask; the button moves to the opposite corner,
         // because the one it starts in is where this frame puts its own.
         attributionPosition={{ bottom: SPACE.md, left: SPACE.md }}
-        onDidFinishLoadingMap={() => setReady(true)}
+        onDidFinishLoadingMap={() => {
+          setReady(true);
+          onReady?.();
+        }}
         onDidFailLoadingMap={() => setFailed(true)}
         onPress={(event) => onPress?.(event.nativeEvent)}
         style={{ flex: 1 }}
@@ -116,7 +125,10 @@ function ModeFrame({
         {children}
       </MapLibre>
       <Tap
-        onPress={() => requestFit(400)}
+        onPress={() => {
+          onFit?.();
+          requestFit(400);
+        }}
         label={fitLabel}
         style={{ position: 'absolute', right: SPACE.md, bottom: SPACE.md, ...LIFT }}
       >
