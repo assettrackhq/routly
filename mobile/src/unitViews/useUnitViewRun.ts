@@ -53,8 +53,19 @@ export function useUnitViewRun(
           signal: controller.signal,
         });
         if (own !== serial.current) return;
-        const answer = screen.widgets[0] ?? null;
-        setState({ key: question, answer, error: answer?.error ?? null, pending: false });
+        const answer = screen.widgets.find((widget) => widget.id === card.key);
+        if (!answer || answer.error) {
+          setState({
+            key: question,
+            answer: null,
+            error:
+              answer?.error ??
+              'The install returned no answer for this card. Check its saved report in the console.',
+            pending: false,
+          });
+          return;
+        }
+        setState({ key: question, answer, error: null, pending: false });
       } catch (error) {
         if (own !== serial.current || (error instanceof ApiError && error.cancelled)) return;
         setState({

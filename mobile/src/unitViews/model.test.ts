@@ -51,6 +51,46 @@ describe('unit-view model', () => {
     ])
       expect(isReport(card)).toBe(false);
   });
+  it('keeps native presets and mismatched cards out of the report runner', () => {
+    expect(
+      isReport({
+        ...videoCard(),
+        config: { ...videoCard().config, widget: reportCard().config.widget },
+      }),
+    ).toBe(false);
+    for (const card of [
+      { ...reportCard(), config: { ...reportCard().config, data: 'events', show: 'list' } },
+      { ...reportCard(), config: { ...reportCard().config, widget: undefined } },
+    ])
+      expect(isReport(card)).toBe(false);
+    for (const show of [
+      'number',
+      'line',
+      'bars',
+      'pie',
+      'stack',
+      'meter',
+      'rank',
+      'spread',
+      'grid',
+      'delta',
+      'column',
+      'area',
+      'spark',
+      'calendar',
+      'lanes',
+      'uptime',
+    ])
+      expect(
+        isReport({ ...reportCard(), config: { ...reportCard().config, data: 'events', show } }),
+      ).toBe(true);
+    expect(
+      isReport({
+        ...reportCard(),
+        config: { ...reportCard().config, reportId: 'trips', widget: undefined },
+      }),
+    ).toBe(true);
+  });
   it('preserves configured titles and labels notes', () => {
     expect(titleOf(reportCard())).toBe('Seven-day trips');
     expect(titleOf(noteCard())).toBe('Unit information');

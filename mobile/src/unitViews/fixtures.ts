@@ -10,8 +10,8 @@ export const reportCard = (key = 'report'): UnitCard => ({
   key,
   ...layout,
   config: {
-    show: 'graph',
-    data: 'path',
+    show: 'line',
+    data: 'report',
     fields: ['distance'],
     only: {},
     title: 'Seven-day trips',

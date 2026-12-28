@@ -21,11 +21,34 @@ export const needsGroups = (views: UnitView[] | undefined, id: string): boolean 
   return shownOn == null || 'groupId' in shownOn;
 };
 
+export type Card = UnitCard;
+// Mirrors widgetOfCard in packages/contract/src/plain/cards.ts, whose pure helper is outside
+// Mobile's npm workspace: native shows stay native even if a query survives an earlier chart.
+const CHART_SHOWS = new Set([
+  'number',
+  'line',
+  'bars',
+  'pie',
+  'stack',
+  'meter',
+  'rank',
+  'spread',
+  'grid',
+  'delta',
+  'column',
+  'area',
+  'spark',
+  'calendar',
+  'lanes',
+  'uptime',
+]);
 export const isReport = (card: UnitCard): boolean => {
-  // The report engine deliberately omits every sensor card, even one saved with a query.
-  if (card.config.data === 'sensors') return false;
+  const { config } = card;
+  if (config.data === 'note' || config.show === 'text' || config.reportId) return true;
   return Boolean(
-    card.config.reportId || card.config.widget || card.config.data === 'note' || card.config.text,
+    config.widget?.query &&
+      config.data !== 'sensors' &&
+      (config.data === 'report' || CHART_SHOWS.has(config.show)),
   );
 };
 

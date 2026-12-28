@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { act, create } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UnitCard } from '@/api/schema';
-import { noteCard, reportCard, sensorCard } from './fixtures';
+import { noteCard, reportCard, sensorCard, videoCard } from './fixtures';
 import { useUnitViewRun } from './useUnitViewRun';
 
 const probe = vi.hoisted(() => ({
@@ -118,16 +118,53 @@ describe('unit-view draft runner', () => {
     ).toBe(true);
   });
 
-  it('does not confuse a card omission with a successful empty report', async () => {
-    const { ApiError } = await import('@/api/client');
+  it('reports the card’s own missing saved report', async () => {
     const screen = await mounted(reportCard());
     await act(async () => {
-      probe.requests[0]?.reject(new ApiError(404, 'Saved report gone is missing.'));
+      probe.requests[0]?.resolve({
+        widgets: [
+          {
+            id: 'report',
+            view: { kind: 'table' },
+            answer: null,
+            error: 'Saved report gone is missing.',
+          },
+        ],
+      });
       await Promise.resolve();
     });
     expect(screen.question()).toMatchObject({
       answer: null,
       error: 'Saved report gone is missing.',
+    });
+  });
+
+  it('reports an omitted card rather than leaving an empty successful result', async () => {
+    const screen = await mounted(reportCard());
+    await act(async () => {
+      probe.requests[0]?.resolve({
+        widgets: [{ id: 'another-card', view: { kind: 'table' }, answer: null }],
+      });
+      await Promise.resolve();
+    });
+    expect(screen.question().answer).toBeNull();
+    expect(screen.question().error).toBe(
+      'The install returned no answer for this card. Check its saved report in the console.',
+    );
+    expect(screen.question().loading).toBe(false);
+  });
+
+  it('isolates an HTTP report failure without replacing it with a native card', async () => {
+    const { ApiError } = await import('@/api/client');
+    const screen = await mounted(reportCard());
+    await act(async () => {
+      probe.requests[0]?.reject(new ApiError(500, 'The report service is unavailable.'));
+      await Promise.resolve();
+    });
+    expect(screen.question()).toMatchObject({
+      answer: null,
+      error: 'The report service is unavailable.',
+      loading: false,
     });
   });
 
@@ -139,11 +176,15 @@ describe('unit-view draft runner', () => {
     expect(probe.requests).toEqual([]);
   });
 
-  it('skips sensor cards, including those saved with an inline query', async () => {
+  it('skips sensor and retained-query native cards without probing the report service', async () => {
     const local = await mounted(sensorCard());
     expect(local.question()).toMatchObject({ answer: null, error: null, permission: null });
     expect(probe.requests).toEqual([]);
-    await mounted(sensorCard('inline', true));
+    await mounted(sensorCard('query', true));
+    await mounted({
+      ...videoCard(),
+      config: { ...videoCard().config, widget: reportCard().config.widget },
+    });
     expect(probe.requests).toEqual([]);
   });
 

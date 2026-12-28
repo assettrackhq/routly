@@ -264,7 +264,7 @@ describe('UnitViewCards', () => {
           id: 'fleet',
           name: 'Fleet',
           version: 1,
-          cards: [sensorCard(), sensorCard('inline', true)],
+          cards: [sensorCard(), sensorCard('query', true)],
         }}
         unit={probe.unit!}
       />,
@@ -273,6 +273,48 @@ describe('UnitViewCards', () => {
     expect(html.match(/available in the console/g)).toHaveLength(2);
     expect(html).not.toContain('result:');
     expect(probe.requests).toEqual([]);
+  });
+
+  it('retains the native camera for a video card with a leftover query', () => {
+    probe.realRuns = true;
+    const html = renderToStaticMarkup(
+      <UnitViewCards
+        view={{
+          id: 'fleet',
+          name: 'Fleet',
+          version: 1,
+          cards: [
+            {
+              ...videoCard(),
+              config: { ...videoCard().config, widget: reportCard().config.widget },
+            },
+          ],
+        }}
+        unit={probe.unit!}
+      />,
+    );
+    expect(html).toContain('live:u1');
+    expect(html).not.toContain('available in the console');
+    expect(probe.requests).toEqual([]);
+  });
+
+  it('shows a real no-answer failure in its own card', async () => {
+    probe.realRuns = true;
+    let screen!: ReturnType<typeof create>;
+    await act(async () => {
+      screen = create(
+        <UnitViewCards
+          view={{ id: 'fleet', name: 'Fleet', version: 1, cards: [reportCard()] }}
+          unit={probe.unit!}
+        />,
+      );
+    });
+    expect(JSON.stringify(screen.toJSON())).toContain(
+      'The install returned no answer for this card',
+    );
+    expect(JSON.stringify(screen.toJSON())).not.toContain('result:');
+    expect(probe.requests).toHaveLength(1);
+    await act(async () => screen.unmount());
   });
 
   it('keeps a missing saved report isolated from the other cards', () => {
