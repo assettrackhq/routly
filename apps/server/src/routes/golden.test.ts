@@ -322,6 +322,7 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     commands: firstId(bodyOf(answers['/v1/commands/templates'])),
     'command-runs': firstId(bodyOf(answers['/v1/commands/templates/results'])),
     zones: firstId(bodyOf(answers['/v1/zones'])),
+    'unit-groups': firstId(bodyOf(answers['/v1/unit-groups'])),
     alerts: firstId(bodyOf(answers['/v1/alerts'])),
     drivers: firstId(bodyOf(answers['/v1/drivers'])),
     tacho: firstId(bodyOf(answers['/v1/tacho/files'])),

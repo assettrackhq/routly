@@ -8,6 +8,7 @@ import {
   COMMANDS_BY_PROTOCOL,
   type CommandName,
   expectedRemovals,
+  unitCommand,
   unitCommandBody,
 } from './commands.js';
 import type { DeviceProtocol } from './ingest.js';
@@ -34,6 +35,7 @@ export const modelKey = (model: string) => model.trim().toLowerCase();
 /** Whether a unit of this model is one the template is for. */
 export const coversModel = (profiles: string[], model: string) =>
   profiles.some((one) => modelKey(one) === modelKey(model));
+
 const profiles = z
   .array(title)
   .min(1, 'choose at least one model')
@@ -111,12 +113,14 @@ export const commandTemplateRunBody = z
   .meta({ id: 'CommandTemplateRunBody' });
 export type CommandTemplateRunBody = z.infer<typeof commandTemplateRunBody>;
 
+const protocolAnswer = z
+  .enum(Object.keys(COMMANDS_BY_PROTOCOL) as [DeviceProtocol, ...DeviceProtocol[]])
+  .nullable();
+
 export const commandTemplateTarget = answer({
   unitId: z.string(),
   unitName: z.string(),
-  protocol: z
-    .enum(Object.keys(COMMANDS_BY_PROTOCOL) as [DeviceProtocol, ...DeviceProtocol[]])
-    .nullable(),
+  protocol: protocolAnswer,
   compatible: z.boolean(),
   commandId: z.string().nullable(),
   state: z.enum(COMMAND_STATES).nullable(),
@@ -125,6 +129,55 @@ export const commandTemplateTarget = answer({
   refusal: z.string().nullable(),
 }).meta({ id: 'CommandTemplateTarget' });
 export type CommandTemplateTarget = z.infer<typeof commandTemplateTarget>;
+
+/** One unit as a read-only check sees it; `removed` is dropped by a full queue, `replaced` by a newer switch. */
+export const commandTemplateCheckUnit = answer({
+  unitId: z.string(),
+  unitName: z.string(),
+  protocol: protocolAnswer,
+  refusal: z.string().nullable(),
+  removed: unitCommand
+    .nullable()
+    .describe('The oldest waiting command a full queue would remove; null when none is removed.'),
+  replaced: z
+    .array(unitCommand)
+    .describe('Open commands of the same output this send replaces; empty when none is replaced.'),
+}).meta({ id: 'CommandTemplateCheckUnit' });
+export type CommandTemplateCheckUnit = z.infer<typeof commandTemplateCheckUnit>;
+
+/** What running the template on a target would do, split into disjoint unit lists; nothing is sent. */
+export const commandTemplateCheck = answer({
+  templateId: z.string(),
+  templateName: z.string(),
+  templateRevision,
+  groupId: z.string().nullable(),
+  ...questionShape,
+  receivesNow: z.array(commandTemplateCheckUnit),
+  queued: z
+    .array(commandTemplateCheckUnit)
+    .describe('Units that will take it later: offline, or behind what already waits.'),
+  refused: z
+    .array(commandTemplateCheckUnit)
+    .describe('Units that will not receive it, each with the refusal the run would record.'),
+}).meta({ id: 'CommandTemplateCheck' });
+export type CommandTemplateCheck = z.infer<typeof commandTemplateCheck>;
+
+/** A template offered for one group's action, with how many of that group's units can take it. */
+export const groupCommandTemplate = answer({
+  ...commandTemplate.shape,
+  canTake: z
+    .number()
+    .int()
+    .nonnegative()
+    .describe('How many units of the group this template can take.'),
+}).meta({ id: 'GroupCommandTemplate' });
+export type GroupCommandTemplate = z.infer<typeof groupCommandTemplate>;
+
+export const groupCommandTemplates = answer({
+  templates: z.array(groupCommandTemplate),
+  units: z.number().int().nonnegative().describe('How many units the group has.'),
+}).meta({ id: 'GroupCommandTemplates' });
+export type GroupCommandTemplates = z.infer<typeof groupCommandTemplates>;
 
 export const commandTemplateRun = answer({
   id: z.string(),
@@ -219,6 +272,29 @@ export const COMMAND_TEMPLATE_ROUTES: Route[] = [
     action: 'unit.control',
     body: commandTemplateRunBody,
     answers: { 201: commandTemplateRun, ...failures, 409: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/commands/templates/{id}/check',
+    summary:
+      'What running a saved command against one unit or a unit group would do for every unit; nothing is written, queued or audited.',
+    action: 'unit.control',
+    body: commandTemplateRunBody,
+    answers: { 200: commandTemplateCheck, ...failures, 409: apiError },
+  },
+  {
+    method: 'get',
+    path: '/v1/unit-groups/{id}/command-templates',
+    summary:
+      'Command templates at least one unit of the group can take and this person may send, each with how many units can take it.',
+    action: 'unit.control',
+    answers: {
+      200: groupCommandTemplates,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+    },
   },
 ];
 

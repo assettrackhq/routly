@@ -6648,6 +6648,13 @@
     },
     "status": 200
   },
+  "/v1/unit-groups/{id}/command-templates": {
+    "body": {
+      "templates": [],
+      "units": 1
+    },
+    "status": 200
+  },
   "/v1/unit-views": {
     "body": {
       "deleted": [],

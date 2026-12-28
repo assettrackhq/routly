@@ -1,11 +1,31 @@
-import { displacedBy, type UnitCommand, type UnitCommands } from '@routly/contract';
-import { expect, it } from 'vitest';
+import {
+  type CommandTemplateCheck,
+  type CommandTemplateRun,
+  displacedBy,
+  type UnitCommand,
+  type UnitCommands,
+} from '@routly/contract';
+import { expect, it, vi } from 'vitest';
 import { units } from '../fixtures';
 import { handleCommands } from './commands.js';
 
 const ask = (method: string, body = {}, unit = 'demo') =>
   handleCommands('vehicles', method, unit, 'commands', new URLSearchParams(), body, []);
 const list = (unit?: string) => ask('GET', {}, unit) as UnitCommands;
+const template = (id: string, action: string, body = {}) =>
+  handleCommands('commands', 'POST', 'templates', id, new URLSearchParams(), body, [
+    'commands',
+    'templates',
+    id,
+    action,
+  ]);
+const result = (id: string) =>
+  handleCommands('commands', 'GET', 'templates', 'results', new URLSearchParams(), {}, [
+    'commands',
+    'templates',
+    'results',
+    id,
+  ]) as CommandTemplateRun | undefined;
 
 it('removes the oldest waiting command of a full queue, as the server does', () => {
   const first = ask('POST', { name: 'position.request' }) as UnitCommand;
@@ -31,4 +51,60 @@ it('starts one unit with a full queue, whose oldest goes when one more is sent',
   expect(list(id).waiting).toHaveLength(waitingLimit);
   expect(list(id).waiting).not.toContain(waiting[0]);
   expect(list(id).commands.at(-1)).toMatchObject({ id: waiting[0]!.id, error: 'queue full' });
+});
+
+it('orders waiting commands by insertion when their send times match, as a run removes them', () => {
+  const fixed = Date.parse('2026-02-01T00:00:00.000Z');
+  const now = vi.spyOn(Date, 'now').mockReturnValue(fixed);
+  try {
+    let fillers = 0;
+    while (true) {
+      const filler = ask('POST', { name: 'reboot' }, 'v4') as UnitCommand;
+      const number = Number(filler.id.slice(1).split('-')[0]);
+      fillers += 1;
+      if (/^9+$/.test(String(number + 1))) break;
+      if (fillers > 2000) throw new Error('could not reach an id width boundary');
+    }
+    const { waitingLimit } = list('v9');
+    const waiting = Array.from(
+      { length: waitingLimit },
+      () => ask('POST', { name: 'reboot' }, 'v9') as UnitCommand,
+    );
+    expect(waiting[0]!.id > waiting[1]!.id).toBe(true);
+
+    const checked = template('ct1', 'check', {
+      kind: 'unit',
+      unitId: 'v9',
+    }) as CommandTemplateCheck;
+    const target = checked.queued.find((one) => one.unitId === 'v9')!;
+    expect(target.removed?.id).toBe(waiting[0]!.id);
+
+    template('ct1', 'run', { kind: 'unit', unitId: 'v9' });
+    expect(list('v9').commands.find((one) => one.id === waiting[0]!.id)).toMatchObject({
+      state: 'cancelled',
+      error: 'queue full',
+    });
+  } finally {
+    now.mockRestore();
+  }
+});
+
+it('gives each demo run its own id within the same millisecond', () => {
+  const fixed = Date.parse('2026-02-01T00:00:00.000Z');
+  const now = vi.spyOn(Date, 'now').mockReturnValue(fixed);
+  try {
+    const first = template('ct1', 'run', {
+      kind: 'unit',
+      unitId: 'v12',
+    }) as CommandTemplateRun;
+    const second = template('ct1', 'run', {
+      kind: 'unit',
+      unitId: 'v15',
+    }) as CommandTemplateRun;
+    expect(second.id).not.toBe(first.id);
+    expect(result(first.id)?.unitIds).toEqual(['v12']);
+    expect(result(second.id)?.unitIds).toEqual(['v15']);
+  } finally {
+    now.mockRestore();
+  }
 });

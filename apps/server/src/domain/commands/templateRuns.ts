@@ -1,90 +1,19 @@
 // Submit the immutable target snapshot first. Only compatible targets enter the existing command
 // queue; an incompatible target is an outcome in its own right and never stops the other units.
-import {
-  COMMAND_ACTION,
-  COMMANDS_BY_PROTOCOL,
-  type CommandName,
-  type CommandState,
-  coversModel,
-  type DeviceProtocol,
-  type Role,
-  type UnitCommandBody,
-} from '@routly/contract';
+import type { CommandState, DeviceProtocol, Role } from '@routly/contract';
 import { count, desc, eq, inArray, or } from 'drizzle-orm';
-import { can } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
-import type { Tx } from '../../db/client.js';
 import { db } from '../../db/client.js';
-import {
-  commandTemplateRun,
-  commandTemplateTarget,
-  unitCommand,
-  unitGroup,
-  unitGroupMember,
-  vehicle,
-} from '../../db/schema.js';
+import { commandTemplateRun, commandTemplateTarget, unitCommand } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { enqueueCommand } from './queue.js';
-import {
-  type Actor,
-  lockedTemplate,
-  TemplateConflictError,
-  TemplatePermissionError,
-  TemplateTargetLimitError,
-  templateBody,
-} from './templates.js';
+import { compatibility, decideTemplate, refusalSentence, type Target } from './templateDecision.js';
+import { type Actor, lockedTemplate, TemplateConflictError } from './templates.js';
 
-type Target = ({ kind: 'unit'; unitId: string } | { kind: 'group'; groupId: string }) & {
-  expectedRemovals?: string[];
-};
-type Unit = {
-  id: string;
-  name: string;
-  protocol: DeviceProtocol | null;
-  expectedProtocol: DeviceProtocol | null;
-  model: string;
-};
+export { compatibility } from './templateDecision.js';
+
 type RunRow = typeof commandTemplateRun.$inferSelect;
 type TargetRow = typeof commandTemplateTarget.$inferSelect;
-
-const EITHER = new Intl.ListFormat('en', { type: 'disjunction' });
-
-export function compatibility(
-  unit: Unit,
-  command: UnitCommandBody['name'],
-  protocol: DeviceProtocol,
-  profiles: string[],
-) {
-  if (!COMMANDS_BY_PROTOCOL[protocol].includes(command))
-    return `${unit.name} expects ${protocol}, which does not take ${command}. No command was sent.`;
-  const spoken = unit.protocol ?? unit.expectedProtocol;
-  if (spoken !== protocol)
-    return `${unit.name} speaks ${spoken ?? 'an unknown protocol'}, not ${protocol}. No command was sent.`;
-  if (!COMMANDS_BY_PROTOCOL[spoken].includes(command))
-    return `${unit.name} speaks ${spoken}, which does not take ${command}. No command was sent.`;
-  if (!coversModel(profiles, unit.model))
-    return `${unit.name} is model ${unit.model || '(not recorded)'}, not ${EITHER.format(profiles)}. No command was sent.`;
-  return null;
-}
-
-const unitColumns = {
-  id: vehicle.id,
-  name: vehicle.name,
-  protocol: vehicle.protocol,
-  expectedProtocol: vehicle.expectedProtocol,
-  model: vehicle.model,
-};
-async function targetsOf(tx: Tx, target: Target): Promise<Unit[]> {
-  if (target.kind === 'unit')
-    return tx.select(unitColumns).from(vehicle).where(eq(vehicle.id, target.unitId));
-  return tx
-    .select(unitColumns)
-    .from(unitGroupMember)
-    .innerJoin(vehicle, eq(vehicle.id, unitGroupMember.unitId))
-    .where(eq(unitGroupMember.groupId, target.groupId))
-    .orderBy(vehicle.name, vehicle.id)
-    .limit(limits.commandTemplateGroup + 1);
-}
 
 export async function runTemplate(
   templateId: string,
@@ -93,29 +22,10 @@ export async function runTemplate(
   actor: Actor & { role: Role },
 ) {
   const prepared = await db.transaction(async (tx) => {
-    const template = await lockedTemplate(tx, templateId);
-    if (!template) return { error: 'missing' as const };
-    const action = COMMAND_ACTION[template.command as CommandName];
-    if (!can(actor.role, action)) throw new TemplatePermissionError(action);
-    if (template.revision !== revision) return { error: 'conflict' as const };
-    const body = templateBody(template);
-    const missing =
-      target.kind === 'unit'
-        ? !(
-            await tx.select({ id: vehicle.id }).from(vehicle).where(eq(vehicle.id, target.unitId))
-          )[0]
-        : !(
-            await tx
-              .select({ id: unitGroup.id })
-              .from(unitGroup)
-              .where(eq(unitGroup.id, target.groupId))
-          )[0];
-    if (missing) return { error: 'missing' as const };
-    const members = await targetsOf(tx, target);
-    if (members.length > limits.commandTemplateGroup)
-      throw new TemplateTargetLimitError(
-        `A command template submits at most ${limits.commandTemplateGroup} units at once. Choose a smaller group.`,
-      );
+    const current = await lockedTemplate(tx, templateId);
+    const decided = await decideTemplate(tx, current, target, revision, actor.role);
+    if ('error' in decided) return decided;
+    const { template, body, members } = decided;
     const runId = newId();
     await tx.insert(commandTemplateRun).values({
       id: runId,
@@ -132,15 +42,15 @@ export async function runTemplate(
       properties: template.properties,
     });
     const targets = members.map((unit) => {
-      const refusal = compatibility(unit, template.command, template.protocol, template.profiles);
+      const reason = compatibility(unit, template.command, template.protocol, template.profiles);
       return {
         id: newId(),
         runId,
         unitId: unit.id,
         unitName: unit.name,
         protocol: unit.protocol ?? unit.expectedProtocol,
-        compatible: refusal === null,
-        refusal,
+        compatible: reason === null,
+        refusal: reason === null ? null : refusalSentence(unit.name, reason),
       };
     });
     if (targets.length) await tx.insert(commandTemplateTarget).values(targets);
