@@ -19,6 +19,10 @@ export default function FleetStack() {
       <Stack.Screen name="unit/[id]/trip" options={{ title: 'Trip', headerLeft: back }} />
       <Stack.Screen name="unit/[id]/settings" options={{ title: 'Settings', headerLeft: back }} />
       <Stack.Screen name="unit/[id]/sensors" options={{ title: 'Sensors', headerLeft: back }} />
+      <Stack.Screen
+        name="unit/[id]/commands"
+        options={{ title: 'Command history', headerLeft: back }}
+      />
       <Stack.Screen name="unit/new" options={{ title: 'Add unit', headerLeft: back }} />
       {/* Live is the whole screen, black edge to edge: it is watched, not read. */}
       <Stack.Screen

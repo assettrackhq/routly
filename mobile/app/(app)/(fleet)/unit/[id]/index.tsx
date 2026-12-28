@@ -6,6 +6,7 @@ import { readFailure } from '@/api/failure';
 import { usePoll } from '@/api/hooks';
 import type { UnitView } from '@/api/schema';
 import { useSession } from '@/api/session';
+import { UnitCommandsEntry } from '@/commands/UnitCommandsEntry';
 import { CAMERA_STATUS, cameraLine } from '@/domain/camera';
 import { usableChannels } from '@/domain/channels';
 import { SD_STATUS, UNIT_STATUS } from '@/domain/meta';
@@ -341,6 +342,7 @@ export default function UnitScreen() {
                 onPress={go(goRecordings(id, dayStamp(0, zone)))}
               />
             </Group>
+            <UnitCommandsEntry id={id} />
             <TownsCredit />
           </>
         ) : null}

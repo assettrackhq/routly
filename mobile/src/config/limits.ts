@@ -70,6 +70,19 @@ export const LIMITS = {
    *  to cover. A person asks for the shorter and longer periods offered around it. */
   tachoComplianceDays: num(process.env.EXPO_PUBLIC_FS_TACHO_COMPLIANCE_DAYS, 28),
 
+  /** Mirrors the server's default FS_TACHO_FILE_MB (16 MB) so a huge pick is refused before its
+   *  bytes are read into memory; the server still answers 413 for any other limit. */
+  tachoUploadBytes: num(process.env.EXPO_PUBLIC_FS_TACHO_FILE_MB, 16) * 1024 * 1024,
+
+  /** The server trims an upload name and keeps at most this many characters; reconciliation
+   *  compares the same stored name the install would have kept. */
+  tachoFileNameChars: num(process.env.EXPO_PUBLIC_FS_LONGEST_NAME, 80),
+
+  /** Pages read while snapshotting and re-reading the list around an upload. This protects the
+   *  server from an unbounded scan, and reaching it leaves the result undecided rather than
+   *  claiming a side. */
+  tachoReconcilePages: num(process.env.EXPO_PUBLIC_FS_TACHO_RECONCILE_PAGES, 10),
+
   /** Units compared on one replay clock. Each is another track read, and three keeps one person's
    *  comparison legible on a phone; a further unit is refused with this reason. */
   replayUnits: num(process.env.EXPO_PUBLIC_FS_REPLAY_UNITS, 3),

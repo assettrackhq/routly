@@ -13,6 +13,7 @@ import type {
   TachoFile,
   TachoInfringement,
   Unit,
+  UnitCommand,
 } from '@/api/schema';
 import type { Tone } from '@/theme/tokens';
 
@@ -67,6 +68,21 @@ export const PULL_STATUS: Record<SdRequest['status'], Meta> = {
   done: { label: 'Pulled', tone: 'success', icon: 'checkmark.circle.fill' },
   failed: { label: 'Failed', tone: 'danger', icon: 'exclamationmark.triangle.fill' },
 };
+
+export const COMMAND_STATUS: Record<UnitCommand['state'], Meta> = {
+  queued: { label: 'Queued', tone: 'neutral', icon: 'hourglass' },
+  sent: { label: 'Sent', tone: 'info', icon: 'paperplane' },
+  answered: { label: 'Answered', tone: 'success', icon: 'checkmark.circle.fill' },
+  failed: { label: 'Failed', tone: 'danger', icon: 'exclamationmark.triangle.fill' },
+  expired: { label: 'Expired', tone: 'warning', icon: 'clock.badge.exclamationmark' },
+  cancelled: { label: 'Cancelled', tone: 'warning', icon: 'xmark.circle' },
+};
+
+const UNKNOWN_COMMAND: Meta = { label: 'Unknown', tone: 'quiet', icon: 'questionmark.circle' };
+
+/** A state the contract does not name is still shown, as unknown, rather than dropped. */
+export const commandStatus = (state: UnitCommand['state']): Meta =>
+  (COMMAND_STATUS as Record<string, Meta>)[state] ?? UNKNOWN_COMMAND;
 
 export const MEDIA_FILE_STATUS: Record<MediaRow['status'], Meta> = {
   pending: { label: 'Arriving', tone: 'quiet', icon: 'hourglass' },

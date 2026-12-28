@@ -6,16 +6,36 @@ import { useSession } from '@/api/session';
 import { feel } from '@/lib/feel';
 import { downloadFailure, prepareFile } from './file';
 
-type PrepareDownload = (
+type PrepareDownload<F> = (
   base: string,
-  file: MediaRow,
+  file: F,
   signal?: AbortSignal,
   progress?: (received: number, total: number | null) => void,
   handoff?: () => void,
 ) => Promise<number>;
 
+export interface DownloadState<F> {
+  start: (file: F) => Promise<void>;
+  cancel: () => void;
+  busy: boolean;
+  sheetOpen: boolean;
+  received: number;
+  total: number | null;
+  error: string | null;
+  done: number | null;
+}
+
+// The non-generic signature stays last so `Parameters<typeof useDownload>[0]` keeps reading MediaRow.
+export function useDownload<F>(
+  prepare: PrepareDownload<F>,
+  failure?: (reason: unknown) => string,
+): DownloadState<F>;
 export function useDownload(
-  prepare: PrepareDownload,
+  prepare: PrepareDownload<MediaRow>,
+  failure?: (reason: unknown) => string,
+): DownloadState<MediaRow>;
+export function useDownload<F = MediaRow>(
+  prepare: PrepareDownload<F>,
   failure: (reason: unknown) => string = downloadFailure,
 ) {
   const { base, lost } = useSession();
@@ -34,7 +54,7 @@ export function useDownload(
     [],
   );
 
-  const start = async (file: MediaRow) => {
+  const start = async (file: F) => {
     active.current?.abort();
     const mine = new AbortController();
     active.current = mine;
