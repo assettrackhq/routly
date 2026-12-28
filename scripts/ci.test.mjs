@@ -110,6 +110,7 @@ const UNGATED = [
   'sh scripts/max-lines.sh',
   'node scripts/import-cycles.mjs',
   'node --test scripts/import-cycles.test.mjs',
+  'test "$DUPLICATES" = success',
 ];
 // Each evidence upload also holds its own console gate and file hash; without files none is empty.
 const isEvidence = (step) =>
@@ -213,8 +214,13 @@ test('a scoped job skips step by step and never as a whole', () => {
   );
   assert.deepEqual(scoped.map(([id]) => id).sort(), Object.keys(LANE).sort());
   for (const [id, job] of scoped) {
-    assert.equal(job.if, 'github.event.pull_request.draft != true', id);
-    assert.equal(job.needs, undefined, id);
+    if (id === 'check') {
+      assert.deepEqual(job.needs, ['duplicates'], id);
+      assert.equal(job.if, 'always() && github.event.pull_request.draft != true', id);
+    } else {
+      assert.equal(job.if, 'github.event.pull_request.draft != true', id);
+      assert.equal(job.needs, undefined, id);
+    }
     assert.equal(job['continue-on-error'], undefined, id);
     const [checkout, scope, ...rest] = job.steps;
     assert.match(checkout.uses, /^actions\/checkout@/, id);
@@ -412,6 +418,30 @@ test('both Playwright projects gate the required e2e check', () => {
   assert.equal(jobs.e2e.needs, 'playwright');
   assert.match(jobs.e2e.if, /^always\(\) && /);
   assert.equal(jobs.e2e.steps[0].run, `test "\${{ needs.playwright.result }}" = success`);
+});
+
+test('the duplicate scan refuses new copies and fails the required check', () => {
+  const duplicates = jobs.duplicates;
+  assert.equal(duplicates.if, 'github.event.pull_request.draft != true');
+  assert.equal(duplicates['continue-on-error'], undefined);
+  for (const step of duplicates.steps) {
+    assert.equal(step['continue-on-error'], undefined);
+    assert.doesNotMatch(step.run ?? '', /::warning::|if !|\|\| true/);
+  }
+  const scan = duplicates.steps.find((step) => step.run);
+  assert.equal(scan.run, 'pnpm duplicates');
+  assert.equal(scan.env, undefined);
+
+  assert.deepEqual(jobs.check.needs, ['duplicates']);
+  assert.match(jobs.check.if, /^always\(\) && /);
+  const verdict = jobs.check.steps.find((step) => step.env?.DUPLICATES !== undefined);
+  assert.ok(verdict, 'the required check carries the duplicate verdict');
+  const firstPnpm = jobs.check.steps.findIndex((step) => step.if?.includes('steps.scope'));
+  assert.ok(jobs.check.steps.indexOf(verdict) < firstPnpm);
+  assert.equal(verdict.run, 'test "$DUPLICATES" = success');
+  const passes = (result) => run(verdict.run, { DUPLICATES: result }).status === 0;
+  assert.equal(passes('success'), true);
+  for (const bad of ['failure', 'cancelled', 'skipped']) assert.equal(passes(bad), false, bad);
 });
 
 test('max-lines counts the mobile client', () => {
