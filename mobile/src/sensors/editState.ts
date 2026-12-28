@@ -11,6 +11,7 @@ export function useSensorEdits(id: string, read: number, withdrawn: boolean) {
   const [editing, setEditing] = useState<EditSession | null>(null);
   const [updated, setUpdated] = useState<Record<string, Override>>({});
   const unit = useRef(id);
+  const accepted = useRef<Record<string, { unitId: string; write: number }>>({});
   const blocked = useRef(0);
   if (unit.current !== id) {
     unit.current = id;
@@ -51,6 +52,9 @@ export function useSensorEdits(id: string, read: number, withdrawn: boolean) {
     onSaving: () => ++writes.current,
     onSaved: (save: CalibrationSave, answer: SensorDef) => {
       if (save.unitId !== id || save.write <= blocked.current) return;
+      // A read retirement forgets the preview, never the write sequence already accepted.
+      if ((accepted.current[answer.id]?.write ?? -1) >= save.write) return;
+      accepted.current[answer.id] = { unitId: save.unitId, write: save.write };
       setUpdated((held) => {
         const previous = held[answer.id];
         return previous && previous.write > save.write

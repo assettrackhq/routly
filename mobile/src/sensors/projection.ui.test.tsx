@@ -76,6 +76,16 @@ it('keeps a lower sample finite when its adjacent upper midpoint rounds down', (
     { from, to },
   );
   expect(columns.map((column) => column.height)).toEqual([2, 120]);
+  expect(
+    chartColumns(
+      [from, to, from, to].map((at, index) => ({
+        at,
+        value: index * Number.MIN_VALUE - Number.MIN_VALUE,
+      })),
+      120,
+      { from, to },
+    ).map(({ height }) => height),
+  ).toEqual([2, 40, 80, 120]);
 });
 
 it('keeps opposite-signed subnormal heights finite through the actual chart', async () => {

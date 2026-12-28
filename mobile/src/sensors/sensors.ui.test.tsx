@@ -576,13 +576,16 @@ describe('calibration access and narrow writes', () => {
   });
 
   it('resumes an offline draft after access recovery and sends its signed finite points', async () => {
-    await mount();
+    const widget = await mount();
     await press('Edit calibration of Tank');
     await type('Point 1 x', '-15');
     probe.failures.set('/v1/vehicles/unit-1/sensors/config', { after: 0, status: 400 });
     await press('Refresh sensors');
     probe.accessFailure = true;
+    await act(async () => widget.update(<SensorsScreen />));
+    expect(button('Retry permission')).toBeDefined();
     await press('Retry permission');
+    expect(JSON.stringify(widget.toJSON())).not.toContain('Offline');
     expect(field('Point 1 x')?.value).toBe('-15');
     probe.failures.delete('/v1/vehicles/unit-1/sensors/config');
     await press('Refresh sensors');
@@ -599,12 +602,13 @@ describe('calibration access and narrow writes', () => {
     const widget = await mount();
     await press('Edit calibration of Tank');
     await type('Point 1 x', '2.5');
-    await press('Save calibration');
     const path = '/v1/vehicles/unit-1/sensors/config';
     probe.failures.set(path, { after: Number.POSITIVE_INFINITY, status: 400 });
-    await press('Refresh sensors');
+    await press('Save calibration');
+    await vi.waitFor(() =>
+      expect(JSON.stringify(probe.refusals)).toContain('The install could not be reached'),
+    );
     expect(row('Calibration')?.value).toBe('(2.5, 1), (10, 21)');
-    expect(JSON.stringify(probe.refusals)).toContain('The install could not be reached');
     probe.failures.delete(path);
     probe.sensors = [sensor({ calibration: [{ x: 3.5, y: 4.5 }] })];
     await press('Refresh sensors');
@@ -697,6 +701,43 @@ describe('calibration access and narrow writes', () => {
     ];
     await press('Refresh sensors');
     expect(row('Calibration')?.value).toBe('(8, 9), (10, 11)');
+    await act(async () => widget.unmount());
+  });
+
+  it('never accepts a late older save after the newer override is retired', async () => {
+    const older = Promise.withResolvers<Response>();
+    let writes = 0;
+    probe.saveFor = () => {
+      const body = probe.requests.filter(({ method }) => method === 'PATCH').at(-1)
+        ?.body as SensorDef;
+      const answer = sensor({ calibration: body.calibration });
+      if (++writes === 1) return older.promise;
+      probe.sensors = [answer];
+      return Response.json(answer);
+    };
+    const widget = await mount();
+    await press('Edit calibration of Tank');
+    await type('Point 1 x', '6');
+    await press('Save calibration');
+    await press('Cancel');
+    await press('Edit calibration of Tank');
+    await type('Point 1 x', '7');
+    await press('Save calibration');
+    await press('Refresh sensors');
+    expect(row('Calibration')?.value).toBe('(7, 1), (10, 21)');
+    older.resolve(
+      Response.json(
+        sensor({
+          calibration: [
+            { x: 6, y: 1 },
+            { x: 10, y: 21 },
+          ],
+        }),
+      ),
+    );
+    await settle();
+    await settle();
+    expect(row('Calibration')?.value).toBe('(7, 1), (10, 21)');
     await act(async () => widget.unmount());
   });
 
