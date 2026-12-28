@@ -1,0 +1,56 @@
+// What a group would do with the command before it is sent: the check, its refusal, or a lost
+// answer, read the same way by the dialog and the output switch's own question.
+import type { CommandTemplate, CommandTemplateCheck } from '@routly/contract';
+import { Skeletons } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
+import { m } from '@/paraglide/messages.js';
+import { GroupCommandCheck } from './GroupCommandCheck';
+import { CommandFacts } from './GroupCommandFacts';
+
+type Preflight = {
+  check: CommandTemplateCheck | null;
+  checkError: string | null;
+  lost: boolean;
+};
+
+/** The dialog's question body: what it does first, then the check or what stopped it. */
+export function GroupCommandPreflight({
+  template,
+  error,
+  ...preflight
+}: Preflight & { template: CommandTemplate; error: string | null }) {
+  const { check, checkError, lost } = preflight;
+  return (
+    <>
+      <CommandFacts template={template} />
+      {lost ? (
+        <Problem error={m.commands_error_lost()} />
+      ) : checkError ? (
+        <Problem error={checkError} />
+      ) : !check ? (
+        <Skeletons n={3} className="h-10" />
+      ) : (
+        <GroupCommandCheck check={check} />
+      )}
+      <Problem error={error} />
+    </>
+  );
+}
+
+/** The output dialog draws its own facts, and keeps the check under a lost answer or a refusal. */
+export function GroupCommandOutputPreflight({ check, checkError, lost }: Preflight) {
+  return (
+    <>
+      {lost ? (
+        <Problem error={m.commands_error_lost()} />
+      ) : checkError ? (
+        <Problem error={checkError} />
+      ) : null}
+      {check ? (
+        <GroupCommandCheck check={check} />
+      ) : !lost && !checkError ? (
+        <Skeletons n={3} className="h-10" />
+      ) : null}
+    </>
+  );
+}

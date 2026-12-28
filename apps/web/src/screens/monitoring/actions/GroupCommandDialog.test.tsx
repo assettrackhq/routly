@@ -656,3 +656,99 @@ it('tells the menu to read its templates again when a check answers 409', async 
   expect(body(root)).toContain('This template was changed. Close and choose it again.');
   act(() => root.unmount());
 });
+
+it('keeps the question open and asks for fresh templates when the send answers 409', async () => {
+  const onStale = vi.fn();
+  post.mockResolvedValueOnce(check);
+  let root!: ReactTestRenderer;
+  await act(async () => {
+    root = create(
+      <GroupCommandDialog group={group} template={template} onClose={() => {}} onStale={onStale} />,
+    );
+  });
+  post.mockRejectedValueOnce(new ApiError(409, 'this template was changed; read its new revision'));
+  await act(async () => {
+    button(root, 'Send to 2')!.props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  const sent = post.mock.calls.filter((call) => call[0] === '/commands/templates/t1/run');
+  expect(sent).toHaveLength(1);
+  expect(onStale).toHaveBeenCalledTimes(1);
+  expect(body(root)).toContain('This template was changed. Close and choose it again.');
+  expect(body(root)).not.toContain('this template was changed; read its new revision');
+  expect(button(root, 'Send to 2')?.props.disabled).toBe(false);
+  act(() => root.unmount());
+});
+
+it('shows what to do when reading the run fails with a changed template', async () => {
+  const root = await open();
+  post.mockResolvedValueOnce(run);
+  await act(async () => {
+    button(root, 'Send to 2')!.props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  load.error = 'this template was changed; read its new revision';
+  await act(async () => {
+    root.update(<GroupCommandDialog group={group} template={template} onClose={() => {}} />);
+    await Promise.resolve();
+  });
+  expect(body(root)).toContain('This template was changed. Close and choose it again.');
+  expect(body(root)).not.toContain('this template was changed; read its new revision');
+  act(() => root.unmount());
+});
+
+it('sends once when Send is clicked twice before the answer comes back', async () => {
+  let settle!: (value: unknown) => void;
+  const root = await open();
+  post.mockImplementationOnce(() => new Promise((resolve) => (settle = resolve)));
+  await act(async () => {
+    const send = button(root, 'Send to 2')!;
+    send.props.onClick();
+    send.props.onClick();
+    await Promise.resolve();
+  });
+  expect(post.mock.calls.filter((call) => call[0] === '/commands/templates/t1/run')).toHaveLength(
+    1,
+  );
+  await act(async () => {
+    settle(run);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(body(root)).toContain('Van 1');
+  act(() => root.unmount());
+});
+
+it('stops polling the check and a lost run once the window is closed', async () => {
+  vi.useFakeTimers();
+  try {
+    const root = await open();
+    expect(post).toHaveBeenCalledTimes(1);
+    act(() => root.unmount());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_MS.live * 3);
+    });
+    expect(post).toHaveBeenCalledTimes(1);
+
+    const second = await open();
+    post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
+    get.mockRejectedValueOnce(new Error('still unreachable'));
+    await act(async () => {
+      button(second, 'Send to 2')!.props.onClick();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(get).toHaveBeenCalledTimes(1);
+    act(() => second.unmount());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_MS.live * 3);
+    });
+    expect(get).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
