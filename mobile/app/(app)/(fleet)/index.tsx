@@ -1,7 +1,7 @@
 // The fleet two ways: the map over a list that puts what needs a look first, and cameras in a grid.
 // Every unit opens on a tap and offers live, its trips, a search near it and settings on a long press.
 import { Stack } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FlatList, RefreshControl, SectionList, useWindowDimensions, View } from 'react-native';
 import { accessDecision, useAccess } from '@/api/access';
 import { useLoad, usePoll } from '@/api/hooks';
@@ -94,6 +94,10 @@ export default function Fleet() {
     [units],
   );
   const picked = units.find((unit) => unit.id === chosen) ?? null;
+  const pickedId = picked?.id ?? null;
+  useEffect(() => {
+    if (following && pickedId !== following) setFollowing(null);
+  }, [following, pickedId]);
 
   const modes = (
     <View style={{ paddingHorizontal: GUTTER, paddingVertical: SPACE.sm }}>

@@ -27,7 +27,15 @@ export const unitTitle = (unit: Unit): string =>
 
 /** What the unit is doing; `brief` leaves off the day's distance, for a tile half a row wide. */
 export const unitNow = (unit: Unit, units: Measurement, brief = false): string => {
-  if (!located(unit)) return `${UNIT_STATUS[unit.status].label} · No position`;
+  if (!located(unit)) {
+    return [
+      UNIT_STATUS[unit.status].label,
+      unit.status === 'moving' ? null : since(unit.lastSeenAt),
+      'No position',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
   return [
     UNIT_STATUS[unit.status].label,
     unit.status === 'moving' ? speed(unit.position.speed, units) : since(unit.lastSeenAt),
@@ -70,7 +78,6 @@ export const UnitRow = memo(function UnitRow({
       title={unitTitle(unit)}
       subtitle={subtitle}
       subtitleTone={reason ? 'warning' : undefined}
-      accessibilityLabel={unitTitle(unit)}
       selected={chosen}
       onPress={onPress}
       icon={meta.icon}

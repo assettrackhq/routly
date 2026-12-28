@@ -1,5 +1,5 @@
 // Units a cluster cannot zoom apart, listed so each one is readable and opens its own screen.
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import type { Measurement, Unit } from '@/api/schema';
 import { unitsForIds } from '@/map/cluster';
@@ -17,6 +17,10 @@ export interface ClusterSheetProps {
 export function ClusterSheet({ ids, units, measurement, onOpen, onClose }: ClusterSheetProps) {
   const { c } = useTheme();
   const members = useMemo(() => (ids ? unitsForIds(ids, units) : []), [ids, units]);
+  const empty = Boolean(ids) && members.length === 0;
+  useEffect(() => {
+    if (empty) onClose();
+  }, [empty, onClose]);
   if (!ids || members.length === 0) return null;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>

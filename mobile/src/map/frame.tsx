@@ -66,6 +66,7 @@ function ModeFrame({
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [fitGate] = useState(createFitGate);
+  const announced = useRef(false);
 
   const requestFit = (duration = 0) => {
     const box = mapBounds(seats);
@@ -94,6 +95,13 @@ function ModeFrame({
     if (command) requestFit(command === 'refit' ? 400 : 0);
   }, [seats, refit, ready]);
 
+  // Tell the caller after the initial fit is issued, so a followed camera is applied on top of it.
+  useEffect(() => {
+    if (!ready || announced.current) return;
+    announced.current = true;
+    onReady?.();
+  }, [ready, onReady]);
+
   if (failed && fallback) {
     return (
       <View accessibilityRole="text" style={[{ flex: 1, justifyContent: 'center' }, style]}>
@@ -113,10 +121,7 @@ function ModeFrame({
         // The tiles stay attributed, as their terms ask; the button moves to the opposite corner,
         // because the one it starts in is where this frame puts its own.
         attributionPosition={{ bottom: SPACE.md, left: SPACE.md }}
-        onDidFinishLoadingMap={() => {
-          setReady(true);
-          onReady?.();
-        }}
+        onDidFinishLoadingMap={() => setReady(true)}
         onDidFailLoadingMap={() => setFailed(true)}
         onPress={(event) => onPress?.(event.nativeEvent)}
         style={{ flex: 1 }}

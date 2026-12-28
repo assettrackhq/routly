@@ -60,7 +60,16 @@ export function FleetMap({
   const map = useRef<MapRef>(null);
   const camera = useRef<CameraRef>(null);
   const source = useRef<GeoJSONSourceRef>(null);
-  const [ready, setReady] = useState(false);
+  const [mapReady, setMapReady] = useState(0);
+  const attempt = useRef(0);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      attempt.current += 1;
+    };
+  }, []);
   const placed = useMemo(() => units.filter(located), [units]);
   const many = placed.length > 1;
 
@@ -95,11 +104,12 @@ export function FleetMap({
   const followLat = followed?.position.latitude;
   const followLon = followed?.position.longitude;
   useEffect(() => {
-    if (!ready || followLat === undefined || followLon === undefined) return;
+    if (mapReady === 0 || followLat === undefined || followLon === undefined) return;
     camera.current?.easeTo({ center: [followLon, followLat], duration: LIMITS.fleetFollowMs });
-  }, [ready, followLat, followLon]);
+  }, [mapReady, followLat, followLon]);
 
   const pick = async ({ point, lngLat }: { point: [number, number]; lngLat: LngLat }) => {
+    const ticket = ++attempt.current;
     const [x, y] = point;
     const found = await map.current?.queryRenderedFeatures(
       [
@@ -108,11 +118,13 @@ export function FleetMap({
       ],
       { layers: [CLUSTERS, DOTS] },
     );
+    if (!mounted.current || ticket !== attempt.current) return;
     const hit = found?.[0]?.properties;
     const count = typeof hit?.point_count === 'number' ? hit.point_count : 0;
     const press = await resolveMarkerPress(lngLat, found ?? [], async (clusterId) =>
       source.current?.getClusterExpansionZoom(clusterId),
     );
+    if (!mounted.current || ticket !== attempt.current) return;
     if (press.kind === 'cluster') {
       const zoom = clusterZoom(press.zoom, SPREAD_ZOOM);
       if (zoom !== null) {
@@ -120,6 +132,7 @@ export function FleetMap({
         return;
       }
       const ids = await clusterMemberIds(source.current, press.id, count);
+      if (!mounted.current || ticket !== attempt.current) return;
       if (ids.length > 0) onCluster?.(ids);
       else camera.current?.easeTo({ center: press.coordinate, zoom: SPREAD_ZOOM, duration: 350 });
       return;
@@ -141,7 +154,7 @@ export function FleetMap({
       cameraRef={camera}
       seats={seats}
       fitLabel={fitLabel}
-      onReady={() => setReady(true)}
+      onReady={() => setMapReady((count) => count + 1)}
       onFit={onFit}
       onPress={pick}
     >

@@ -19,7 +19,7 @@ const probe = vi.hoisted(() => ({
   data: undefined as Drawn | undefined,
   seats: [] as number[][],
   press: undefined as
-    | ((press: { point: [number, number]; lngLat: [number, number] }) => void)
+    | ((press: { point: [number, number]; lngLat: [number, number] }) => Promise<void> | void)
     | undefined,
   ready: undefined as (() => void) | undefined,
   eases: [] as Ease[],
@@ -231,6 +231,35 @@ describe('fleet map presses', () => {
     expect(probe.eases).toEqual([]);
     await act(async () => widget.unmount());
   });
+
+  it('discards a pending cluster read after the map unmounts', async () => {
+    let finish: ((leaves: GeoJSON.Feature[]) => void) | undefined;
+    probe.query.mockResolvedValue([{ properties: { cluster_id: 9, point_count: 2 } }]);
+    probe.expansion.mockResolvedValue(18);
+    probe.leaves.mockImplementation(
+      () =>
+        new Promise<GeoJSON.Feature[]>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const widget = await render({
+      units: [located(1, { id: 'u1' }), located(2, { id: 'u2' })],
+      onCluster: (ids) => probe.clusters.push(ids),
+    });
+    let pending!: Promise<void>;
+    await act(async () => {
+      pending = probe.press?.({ point: [20, 20], lngLat: [12.01, 57.71] }) ?? Promise.resolve();
+      for (let i = 0; i < 10 && !finish; i += 1) await Promise.resolve();
+    });
+    expect(finish).toBeDefined();
+    expect(probe.leaves).toHaveBeenCalledOnce();
+    await act(async () => widget.unmount());
+    await act(async () => {
+      finish?.([leaf('u1'), leaf('u2')]);
+      await pending;
+    });
+    expect(probe.clusters).toEqual([]);
+  });
 });
 
 describe('fleet follow camera', () => {
@@ -276,6 +305,28 @@ describe('fleet follow camera', () => {
     });
     expect(probe.eases).toHaveLength(1);
     expect(probe.eases[0]?.center[1]).toBe(37.01);
+    await act(async () => widget.unmount());
+  });
+
+  it('reapplies following when a replacement native map reports ready', async () => {
+    const first = located(1, { id: 'u1' });
+    const widget = await render({ units: [first], followId: 'u1' });
+    await act(async () => probe.ready?.());
+    expect(probe.eases).toEqual([
+      {
+        center: [first.position.longitude, first.position.latitude],
+        duration: LIMITS.fleetFollowMs,
+      },
+    ]);
+
+    probe.eases.length = 0;
+    await act(async () => probe.ready?.());
+    expect(probe.eases).toEqual([
+      {
+        center: [first.position.longitude, first.position.latitude],
+        duration: LIMITS.fleetFollowMs,
+      },
+    ]);
     await act(async () => widget.unmount());
   });
 });

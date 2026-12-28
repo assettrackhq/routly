@@ -388,6 +388,22 @@ describe('cluster member sheet', () => {
     expect(JSON.stringify(widget.toJSON())).not.toContain('Units together here');
     await act(async () => widget.unmount());
   });
+
+  it('closes the cluster when its last displayed member is filtered out and keeps it closed', async () => {
+    let widget!: ReactTestRenderer;
+    await act(async () => {
+      widget = create(<Fleet />);
+    });
+    await act(async () => currentMap()?.onCluster?.(['u1', 'u2']));
+    expect(JSON.stringify(widget.toJSON())).toContain('Units together here');
+
+    await act(async () => probe.chips.at(-1)?.onChoose('stopped'));
+    expect(JSON.stringify(widget.toJSON())).not.toContain('Units together here');
+
+    await act(async () => probe.chips.at(-1)?.onChoose(null));
+    expect(JSON.stringify(widget.toJSON())).not.toContain('Units together here');
+    await act(async () => widget.unmount());
+  });
 });
 
 describe('following and Fit', () => {
@@ -418,6 +434,30 @@ describe('following and Fit', () => {
     await act(async () => currentMap()?.onFit?.());
     expect(currentMap()?.followId).toBeNull();
     expect(button(widget, 'Follow Van 1')).toBeDefined();
+    await act(async () => widget.unmount());
+  });
+
+  it('stops following when the followed unit leaves the filter and does not resume when it returns', async () => {
+    let widget!: ReactTestRenderer;
+    await act(async () => {
+      widget = create(<Fleet />);
+    });
+    await act(async () => currentMap()?.onSelect?.('u1'));
+    await act(async () => button(widget, 'Follow Van 1').props.onClick?.());
+    expect(currentMap()?.followId).toBe('u1');
+
+    await act(async () => probe.chips.at(-1)?.onChoose('offline'));
+    expect(currentMap()?.followId).toBeNull();
+
+    await act(async () => probe.chips.at(-1)?.onChoose(null));
+    expect(currentMap()?.followId).toBeNull();
+    expect(button(widget, 'Follow Van 1')).toBeDefined();
+    expect(
+      widget.root.findAll(
+        (node) =>
+          node.type === 'button' && node.props.accessibilityLabel === 'Stop following Van 1',
+      ),
+    ).toHaveLength(0);
     await act(async () => widget.unmount());
   });
 });

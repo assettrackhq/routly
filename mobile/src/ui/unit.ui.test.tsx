@@ -66,6 +66,13 @@ const noPosition = (): Unit => ({
   lastSeenAt: '2026-12-25T05:59:00.000Z',
   position: { ...fixtureUnit(3).position, latitude: 57.7, longitude: 12 },
 });
+const offlineNoPosition = (): Unit => ({
+  ...offline(),
+  id: 'u4',
+  name: 'Truck 4',
+  plate: 'CI-4',
+  fix: false,
+});
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -84,8 +91,24 @@ describe('Fleet unit row time and position text', () => {
     });
     const text = JSON.stringify(widget?.toJSON());
     expect(unitNow(offline(), units)).toContain('Offline · 2 h ago');
+    expect(text).toContain('Offline');
     expect(text).toContain('2 h ago');
-    expect(widget?.root.findByType('button').props.accessibilityLabel).toBe('Truck 2 · CI-2');
+    expect(widget?.root.findByType('button').props.accessibilityLabel).toBeUndefined();
+    await act(async () => widget?.unmount());
+  });
+
+  it('keeps an offline last-seen time when that unit has no position', async () => {
+    let widget: ReactTestRenderer | undefined;
+    await act(async () => {
+      widget = create(
+        <UnitRow unit={offlineNoPosition()} units={units} onPress={() => undefined} />,
+      );
+    });
+    const text = JSON.stringify(widget?.toJSON());
+    expect(unitNow(offlineNoPosition(), units)).toBe('Offline · 2 h ago · No position');
+    expect(unitNow(offlineNoPosition(), units, true)).toBe('Offline · 2 h ago · No position');
+    expect(text).toContain('Offline · 2 h ago · No position');
+    expect(widget?.root.findByType('button').props.accessibilityLabel).toBeUndefined();
     await act(async () => widget?.unmount());
   });
 
@@ -95,8 +118,28 @@ describe('Fleet unit row time and position text', () => {
       widget = create(<UnitRow unit={noPosition()} units={units} onPress={() => undefined} />);
     });
     const text = JSON.stringify(widget?.toJSON());
-    expect(unitNow(noPosition(), units)).toBe('Parked · No position');
-    expect(text).toContain('Parked · No position');
+    expect(unitNow(noPosition(), units)).toBe('Parked · 2 h ago · No position');
+    expect(text).toContain('Parked · 2 h ago · No position');
+    await act(async () => widget?.unmount());
+  });
+
+  it('keeps the camera warning and last-seen figure in the accessible row text', async () => {
+    const warned: Unit = {
+      ...offline(),
+      cameraHealth: {
+        status: 'attention',
+        reasons: [{ code: 'lens_covered', since: null, channel: null }],
+      },
+    };
+    let widget: ReactTestRenderer | undefined;
+    await act(async () => {
+      widget = create(<UnitRow unit={warned} units={units} onPress={() => undefined} />);
+    });
+    const text = JSON.stringify(widget?.toJSON());
+    expect(text).toContain('Truck 2 · CI-2');
+    expect(text).toContain('Lens covered');
+    expect(text).toContain('2 h ago');
+    expect(widget?.root.findByType('button').props.accessibilityLabel).toBeUndefined();
     await act(async () => widget?.unmount());
   });
 });
