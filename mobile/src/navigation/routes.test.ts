@@ -48,6 +48,10 @@ describe('destination registry', () => {
       pathname: '/unit/[id]',
       params: { id: 'unit-7' },
     });
+    expect(to('unit', { id: 'unit-7', native: '1' })).toEqual({
+      pathname: '/unit/[id]',
+      params: { id: 'unit-7', native: '1' },
+    });
     expect(to('track', { id: 'unit-7', day: '2026-12-25' })).toEqual({
       pathname: '/unit/[id]/track',
       params: { id: 'unit-7', day: '2026-12-25' },

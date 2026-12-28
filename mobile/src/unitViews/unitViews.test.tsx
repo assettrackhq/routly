@@ -11,7 +11,7 @@ import { UnitViewCards } from './UnitViewCards';
 const probe = vi.hoisted(() => ({
   params: { id: 'u1', 'view-id': 'fleet' } as Record<string, string>,
   unit: null as Unit | null,
-  answer: { views: [], deleted: [] } as UnitViews,
+  answer: null as UnitViews | null,
   groups: [{ id: 'g1', name: 'Region', createdAt: '2026-07-26T00:00:00Z', unitIds: ['u1'] }] as
     | UnitGroup[]
     | null,
@@ -22,6 +22,9 @@ const probe = vi.hoisted(() => ({
     { answer: unknown; error: string | null; permission: string | null; loading: boolean }
   >,
   pushed: [] as unknown[],
+  reach: vi.fn(),
+  requests: [] as { method: string; path: string; body: unknown }[],
+  realRuns: false,
   choices: [] as {
     options: { value: string; label: string }[];
     choose: (value: string | null) => void;
@@ -101,10 +104,20 @@ vi.mock('@/api/session', () => ({
     readerTimezone: 'UTC',
   }),
 }));
+vi.mock('@/api/access', () => ({
+  accessDecision: () => ({ state: 'ready', message: null }),
+  useAccess: () => ({}),
+}));
 vi.mock('@/api/hooks', () => ({
   usePoll: (path: string) =>
     path === '/v1/unit-views'
-      ? { data: probe.answer, error: null, cause: null, loading: false, pending: false }
+      ? {
+          data: probe.answer ?? undefined,
+          error: null,
+          cause: null,
+          loading: probe.answer === null,
+          pending: false,
+        }
       : path === '/v1/unit-groups'
         ? {
             data: { groups: probe.groups ?? [] },
@@ -115,7 +128,16 @@ vi.mock('@/api/hooks', () => ({
         : path === '/v1/vehicles/{id}'
           ? { data: probe.unit, error: null, cause: null, loading: false, pending: false }
           : { data: { sensors: [] }, error: null, pending: false },
-  useSend: () => ({ send: vi.fn() }),
+  useSend: () => ({ send: probe.reach }),
+}));
+vi.mock('@/api/client', () => ({
+  ApiError: class ApiError extends Error {
+    cancelled = false;
+  },
+  call: (_base: unknown, method: string, path: string, options: { body: unknown }) => {
+    probe.requests.push({ method, path, body: options.body });
+    return Promise.resolve({ widgets: [] });
+  },
 }));
 vi.mock('@/flows/go', () => ({ go: (href: unknown) => () => probe.pushed.push(href) }));
 vi.mock('@/media', () => ({
@@ -131,21 +153,22 @@ vi.mock('@/reports/render', () => ({
     createElement('span', {}, `result:${kind}:${JSON.stringify(result.rows)}`),
 }));
 vi.mock('@/provenance/UnitSensorSources', () => ({ UnitSensorSources: () => null }));
-vi.mock('./useUnitViewRun', () => ({
-  useUnitViewRun: (...args: unknown[]) => {
-    probe.calls.push(args);
-    const card = args[0] as { key: string };
-    return (
-      probe.runs[card.key] ?? {
-        answer: null,
-        error: null,
-        permission: null,
-        loading: false,
-        reload: vi.fn(),
-      }
-    );
-  },
-}));
+vi.mock('./useUnitViewRun', async () => {
+  const { useUnitViewRun: actual } =
+    await vi.importActual<typeof import('./useUnitViewRun')>('./useUnitViewRun');
+  return {
+    useUnitViewRun: (...args: Parameters<typeof actual>) => {
+      probe.calls.push(args);
+      const card = args[0];
+      return (
+        probe.runs[card.key] ??
+        (probe.realRuns
+          ? actual(...args)
+          : { answer: null, error: null, permission: null, loading: false, reload: vi.fn() })
+      );
+    },
+  };
+});
 
 beforeEach(() => {
   probe.unit = {
@@ -157,6 +180,10 @@ beforeEach(() => {
   probe.groups = [{ id: 'g1', name: 'Region', createdAt: '2026-07-26T00:00:00Z', unitIds: ['u1'] }];
   probe.rowPress = {};
   probe.calls = [];
+  probe.reach.mockReset();
+  probe.reach.mockResolvedValue({ state: 'silent', rttMs: null });
+  probe.requests = [];
+  probe.realRuns = false;
 });
 
 const result = (id: string) => ({
@@ -190,7 +217,6 @@ describe('UnitViewCards', () => {
           cards: [reportCard(), mapCard(), videoCard(), noteCard(), infoCard(), unsupportedCard()],
         }}
         unit={probe.unit!}
-        groupIds={['g1']}
       />,
     );
     expect(html.indexOf('Seven-day trips')).toBeLessThan(html.indexOf('Location'));
@@ -211,7 +237,6 @@ describe('UnitViewCards', () => {
         <UnitViewCards
           view={{ id: 'compact', name: 'Compact', version: 1, cards: [videoCard()] }}
           unit={probe.unit!}
-          groupIds={['g1']}
         />,
       );
     });
@@ -240,7 +265,6 @@ describe('UnitViewCards', () => {
       <UnitViewCards
         view={{ id: 'fleet', name: 'Fleet', version: 1, cards: [reportCard(), noteCard()] }}
         unit={probe.unit!}
-        groupIds={['g1']}
       />,
     );
     expect(html).toContain('Saved report r-missing was not found.');
@@ -333,11 +357,74 @@ describe('UnitScreen saved views', () => {
     expect(html).not.toContain('>Driving<');
   });
 
+  it('waits for saved views before opening a connected unit, without sending native reach', async () => {
+    probe.params = { id: 'u1' };
+    probe.answer = null;
+    probe.unit = { ...probe.unit!, connected: true };
+    let screen!: ReturnType<typeof create>;
+    await act(async () => {
+      screen = create(<UnitScreen />);
+      await Promise.resolve();
+    });
+    expect(probe.reach).not.toHaveBeenCalled();
+    probe.answer = {
+      views: [{ id: 'standard', name: 'Weekend Summary', version: 1, cards: [noteCard()] }],
+      deleted: [],
+    };
+    await act(async () => {
+      screen.update(<UnitScreen />);
+      await Promise.resolve();
+    });
+    expect(probe.reach).not.toHaveBeenCalled();
+    expect(renderToStaticMarkup(<UnitScreen />)).not.toContain('>Driving<');
+    await act(async () => screen.unmount());
+  });
+
+  it('runs this unit only through the real hook, and opens native information outside Standard', async () => {
+    probe.realRuns = true;
+    probe.params = { id: 'u1' };
+    probe.unit = { ...probe.unit!, connected: true };
+    probe.groups = [
+      { id: 'g-own', name: 'Own', createdAt: '2026-07-26T00:00:00Z', unitIds: ['u1'] },
+      { id: 'g-other', name: 'Other', createdAt: '2026-07-26T00:00:00Z', unitIds: ['u2'] },
+    ];
+    const card = reportCard();
+    probe.answer = {
+      views: [{ id: 'standard', name: 'Weekend Summary', version: 1, cards: [card, infoCard()] }],
+      deleted: [],
+    };
+    await act(async () => {
+      create(<UnitScreen />);
+      await Promise.resolve();
+    });
+    expect(probe.requests).toEqual([
+      {
+        method: 'post',
+        path: '/v1/dashboards/run',
+        body: {
+          definition: {
+            cards: [card],
+            parameters: { range: '7d', unitIds: ['u1'], groupIds: [] },
+          },
+          range: '7d',
+          unitIds: ['u1'],
+          groupIds: [],
+        },
+      },
+    ]);
+    await act(async () => probe.rowPress['Current information']?.());
+    expect(probe.pushed).toEqual([{ pathname: '/unit/[id]', params: { id: 'u1', native: '1' } }]);
+    probe.params = { id: 'u1', native: '1' };
+    const html = renderToStaticMarkup(<UnitScreen />);
+    expect(html).toContain('>Driving<');
+    expect(html).not.toContain('Current information');
+  });
+
   it('returns to native Standard when the stored Standard was removed, but not when deleted', () => {
     probe.params = { id: 'u1' };
     probe.answer = { views: [], deleted: [] };
     expect(renderToStaticMarkup(<UnitScreen />)).toContain('>Driving<');
-    probe.answer.deleted = [
+    probe.answer!.deleted = [
       {
         id: 'standard',
         name: 'Deleted Standard',
@@ -354,7 +441,7 @@ describe('UnitScreen saved views', () => {
 
   it('does not open a deleted view, and says when it was deleted', () => {
     probe.params = { id: 'u1', 'view-id': 'gone' };
-    probe.answer.deleted = [
+    probe.answer!.deleted = [
       {
         id: 'gone',
         name: 'Yesterday',

@@ -14,15 +14,7 @@ import { isReport, titleOf } from './model';
 import { useUnitViewRun } from './useUnitViewRun';
 
 /** Stored order is presentation order too: no sorting by geometry or native support. */
-export function UnitViewCards({
-  view,
-  unit,
-  groupIds,
-}: {
-  view: UnitView;
-  unit: Unit;
-  groupIds: string[];
-}) {
+export function UnitViewCards({ view, unit }: { view: UnitView; unit: Unit }) {
   const cards = view.cards;
   if (cards.length === 0)
     return (
@@ -33,13 +25,7 @@ export function UnitViewCards({
   return (
     <View style={{ gap: SPACE.lg }}>
       {cards.map((card) => (
-        <UnitViewCard
-          key={card.key}
-          card={card}
-          unit={unit}
-          unitIds={[unit.id]}
-          groupIds={groupIds}
-        />
+        <UnitViewCard key={card.key} card={card} unit={unit} unitIds={[unit.id]} />
       ))}
     </View>
   );
@@ -49,16 +35,14 @@ export function UnitViewCard({
   card,
   unit,
   unitIds = [unit.id],
-  groupIds = [],
 }: {
   card: UnitCard;
   unit: Unit;
   unitIds?: string[];
-  groupIds?: string[];
 }) {
   const { measurement, readerTimezone } = useSession();
   const [collapsed, setCollapsed] = useState(false);
-  const run = useUnitViewRun(card, unitIds, groupIds, !collapsed);
+  const run = useUnitViewRun(card, unitIds, [], !collapsed);
   return (
     <Group title={titleOf(card)}>
       <ListRow
@@ -118,7 +102,7 @@ function NativeCard({ card, unit }: { card: UnitCard; unit: Unit }) {
         title="Current information"
         subtitle="Open this unit’s existing Standard view."
         icon="sensor"
-        onPress={go({ pathname: '/unit/[id]', params: { id: unit.id } })}
+        onPress={go({ pathname: '/unit/[id]', params: { id: unit.id, native: '1' } })}
       />
     );
   }

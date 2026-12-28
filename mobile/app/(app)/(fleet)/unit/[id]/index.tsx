@@ -1,11 +1,10 @@
 // One unit: its camera on top when it is online, the three things asked of a unit most (live, the
 // day's trips, a moment near it), what is wrong with it if anything is, then the numbers a reviewer reads before deciding.
 import { type Href, Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { readFailure } from '@/api/failure';
-import { usePoll, useSend } from '@/api/hooks';
-import type { Reach, UnitView } from '@/api/schema';
+import { usePoll } from '@/api/hooks';
+import type { UnitView } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { CAMERA_STATUS, cameraLine } from '@/domain/camera';
 import { usableChannels } from '@/domain/channels';
@@ -40,13 +39,19 @@ import {
 } from '@/ui';
 import { needsGroups, viewsOf } from '@/unitViews/model';
 import { UnitViewCards } from '@/unitViews/UnitViewCards';
+import { useNativeReach } from '@/unitViews/useNativeReach';
 
 export const STANDARD_VIEW = 'standard';
 
 export default function UnitScreen() {
-  const { id, 'view-id': requestedId } = useLocalSearchParams<{
+  const {
+    id,
+    'view-id': requestedId,
+    native: nativeParameter,
+  } = useLocalSearchParams<{
     id: string;
     'view-id'?: string;
+    native?: string;
   }>();
   const { measurement: units, readerTimezone } = useSession();
   const zone = readerTimezone ?? undefined;
@@ -57,11 +62,16 @@ export default function UnitScreen() {
       ? undefined
       : viewsOf(views.data?.views ?? [], id, groups.data?.groups ?? []);
   // The request keys the current choice; there is no local saved-view state to reorder or mutate.
+  // A local navigation choice, kept outside the opaque namespace of saved-view IDs.
+  const native = nativeParameter === '1';
   const chosen = typeof requestedId === 'string' ? requestedId : STANDARD_VIEW;
-  const saved = applicable?.find((view: UnitView) => view.id === chosen);
-  const standard = chosen === STANDARD_VIEW && !saved;
+  const saved = (native ? undefined : applicable)?.find((view: UnitView) => view.id === chosen);
+  const standard =
+    chosen === STANDARD_VIEW &&
+    !saved &&
+    (native || Boolean(views.error || (views.data && !views.loading)));
   const awaitingMembership = !standard && groups.loading && needsGroups(views.data?.views, chosen);
-  const deleted = views.data?.deleted.find((view) => view.id === chosen);
+  const deleted = native ? undefined : views.data?.deleted.find((view) => view.id === chosen);
   const select = (next: string | null) => {
     if (next)
       router.push({
@@ -80,23 +90,12 @@ export default function UnitScreen() {
   });
   const router = useRouter();
   const sensors = usePoll('/v1/vehicles/{id}/sensors', { params: { id } });
-  const { send: ask } = useSend('post', '/v1/vehicles/{id}/reach');
-  const [reach, setReach] = useState<Reach | null>(null);
   // A changed route keeps the previous answer until its own read lands; it must not drive reach
   // or the page. A same-unit failed poll keeps the last answer with an inline refusal, but not a
   // live connection or reach probe that would pass it off as current.
   const current = pending || loaded?.id !== id ? null : loaded;
   const connected = !error && current?.connected === true;
-  // Once as the screen opens on a connected camera: each ask sends the camera a command.
-  useEffect(() => {
-    setReach(null);
-    if (!connected || !standard) return;
-    let live = true;
-    void ask({ params: { id } }).then((r) => live && setReach(r));
-    return () => {
-      live = false;
-    };
-  }, [id, connected, ask, standard]);
+  const reach = useNativeReach(id, standard, connected);
 
   if (deleted) {
     return (
@@ -178,7 +177,7 @@ export default function UnitScreen() {
               : [{ value: STANDARD_VIEW, label: 'Standard' }]),
             ...(applicable?.map((view: UnitView) => ({ value: view.id, label: view.name })) ?? []),
           ]}
-          chosen={chosen}
+          chosen={native ? null : chosen}
           onChoose={select}
         />
         {views.error ? <Refusal>{readFailure(views.error, views.cause)}</Refusal> : null}
@@ -188,11 +187,7 @@ export default function UnitScreen() {
             {views.loading || awaitingMembership ? (
               <Busy label="Asking the install for this view…" />
             ) : saved ? (
-              <UnitViewCards
-                view={saved}
-                unit={unit}
-                groupIds={groups.data?.groups.map((group) => group.id) ?? []}
-              />
+              <UnitViewCards view={saved} unit={unit} />
             ) : (
               <Empty>
                 This saved view is not available for this unit. Return to Standard to choose
