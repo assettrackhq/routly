@@ -31,9 +31,12 @@ const instantOf = (point: TrackPoint): number => Date.parse(point.at);
  * Returned points inside the window, oldest first and both ends included. Equal instants keep the
  * order the server returned them in; a malformed timestamp belongs to no moment and is left out.
  */
-export function pointsIn(points: readonly TrackPoint[], window: ReplayWindow): TrackPoint[] {
+export function pointsIn<T extends { at: string }>(
+  points: readonly T[],
+  window: ReplayWindow,
+): T[] {
   return points
-    .map((point, order) => ({ point, order, at: instantOf(point) }))
+    .map((point, order) => ({ point, order, at: Date.parse(point.at) }))
     .filter(({ at }) => Number.isFinite(at) && at >= window.from && at <= window.to)
     .sort((one, other) => one.at - other.at || one.order - other.order)
     .map(({ point }) => point);
