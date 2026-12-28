@@ -295,6 +295,14 @@ it('asks for the group name before an output switches, with the same rule as one
     input.props.onChange({ target: { value: ' North depot ' } });
   });
   expect(button(root, 'Send to 2')?.props.disabled).toBe(false);
+  post.mockResolvedValueOnce(run);
+  await act(async () => {
+    button(root, 'Send to 2')!.props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  // The result is a new window, which asks for its own focus as it opens.
+  expect(button(root, 'Close')?.props['data-autofocus']).toBe(true);
   act(() => root.unmount());
 });
 
