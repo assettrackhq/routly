@@ -29,10 +29,14 @@ export const deleteTracking = (
 
 /**
  * Every tracked vehicle unit from the due list, following pages until the server's total is read.
- * An empty page ends the walk even if the total disagrees, so a bad total cannot loop forever.
+ * Rows are deduplicated by id so a repeated row never stands in for a missing one in the count.
+ * An empty page, a page that adds nothing new, or a bad total ends the walk instead of looping.
+ * Offset paging a re-sorted list can still miss a unit that moves across a page boundary while
+ * the walk runs; only a consistent server listing can close that gap.
  */
 export async function trackedVehicles(base: string, signal?: AbortSignal): Promise<TachoDue[]> {
   const due: TachoDue[] = [];
+  const seen = new Set<string>();
   for (let page = 1; ; page += 1) {
     const answer = await call(base, 'get', '/v1/tacho/due', {
       query: {
@@ -42,8 +46,14 @@ export async function trackedVehicles(base: string, signal?: AbortSignal): Promi
       },
       signal,
     });
-    due.push(...answer.due);
-    if (answer.due.length === 0 || due.length >= answer.total) return due;
+    let added = 0;
+    for (const row of answer.due) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      due.push(row);
+      added += 1;
+    }
+    if (added === 0 || seen.size >= answer.total) return due;
   }
 }
 

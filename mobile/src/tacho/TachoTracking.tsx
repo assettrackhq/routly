@@ -29,6 +29,7 @@ export function TachoTracking() {
   const fleet = useLoad('/v1/vehicles', { dropOnRefusal: true });
   const [tracked, setTracked] = useState<TachoDue[] | null>(null);
   const [reading, setReading] = useState(true);
+  const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const alive = useRef(true);
@@ -49,10 +50,12 @@ export function TachoTracking() {
     let cancelled = false;
     setReading(true);
     setTracked(null);
+    setStale(false);
     trackedVehicles(base, controller.signal)
       .then((rows) => {
         if (cancelled) return;
         setTracked(rows);
+        setStale(false);
         setError(null);
       })
       .catch((reason: unknown) => {
@@ -77,7 +80,25 @@ export function TachoTracking() {
   };
   const trackedIds = new Set((tracked ?? []).map((due) => due.id));
   const untracked = fleetList.filter((unit) => !trackedIds.has(unit.id));
-  const known = tracked !== null && !reading;
+  const known = tracked !== null && !reading && pending === null && !stale;
+
+  const readAgain = async () => {
+    if (pendingRef.current) return;
+    setReading(true);
+    setError(null);
+    try {
+      const rows = await trackedVehicles(base);
+      if (!alive.current) return;
+      setTracked(rows);
+      setStale(false);
+    } catch (reason) {
+      if (!alive.current) return;
+      if (reason instanceof ApiError && reason.status === 401) lostRef.current();
+      setError(trackingFailure(reason));
+    } finally {
+      if (alive.current) setReading(false);
+    }
+  };
 
   const apply = async (unit: UnitRef, change: { kind: 'day'; day: string } | { kind: 'off' }) => {
     if (pendingRef.current) return;
@@ -85,17 +106,30 @@ export function TachoTracking() {
     setPending(unit.id);
     setError(null);
     try {
-      if (change.kind === 'off') await deleteTracking(base, unit.id);
-      else await putTracking(base, unit.id, change.day);
-      const rows = await trackedVehicles(base);
-      if (!alive.current) return;
-      setTracked(rows);
-      feel.done();
-    } catch (reason) {
-      if (!alive.current) return;
-      if (reason instanceof ApiError && reason.status === 401) lostRef.current();
-      setError(trackingFailure(reason));
-      feel.refused();
+      try {
+        if (change.kind === 'off') await deleteTracking(base, unit.id);
+        else await putTracking(base, unit.id, change.day);
+      } catch (reason) {
+        if (!alive.current) return;
+        if (reason instanceof ApiError && reason.status === 401) lostRef.current();
+        setError(trackingFailure(reason));
+        feel.refused();
+        return;
+      }
+      try {
+        const rows = await trackedVehicles(base);
+        if (!alive.current) return;
+        setTracked(rows);
+        setStale(false);
+        feel.done();
+      } catch (reason) {
+        // The install accepted the change; only the read-back failed. Keep the accepted status
+        // separate so the user retries the read instead of repeating the write.
+        if (!alive.current) return;
+        if (reason instanceof ApiError && reason.status === 401) lostRef.current();
+        setStale(true);
+        setError(trackingFailure(reason));
+      }
     } finally {
       pendingRef.current = false;
       if (alive.current) setPending(null);
@@ -147,11 +181,27 @@ export function TachoTracking() {
         title="Tracked units"
         note="Read from the due list the install answers. Tap a unit to move its start day or stop tracking."
       >
-        {tracked === null && reading ? (
+        {(tracked === null || stale) && reading ? (
           <ListRow title="Reading tracked units…" chevron={false} />
         ) : null}
         {tracked === null && !reading ? (
-          <ListRow title="Tracked units could not be read" chevron={false} />
+          <>
+            <ListRow title="Tracked units could not be read" chevron={false} />
+            <ListRow title="Try again" onPress={() => void readAgain()} />
+          </>
+        ) : null}
+        {stale && !reading ? (
+          <>
+            <ListRow
+              title="The change reached the install, but tracked units could not be read"
+              chevron={false}
+            />
+            <ListRow
+              title="Reload tracked units"
+              subtitle="Reads the due list again without sending the change"
+              onPress={() => void readAgain()}
+            />
+          </>
         ) : null}
         {tracked !== null && tracked.length === 0 ? (
           <ListRow title="No vehicle unit is tracked yet" chevron={false} />

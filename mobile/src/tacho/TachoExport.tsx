@@ -44,6 +44,8 @@ export function TachoExport() {
   const canExport = decision.state === 'ready';
   const canPickDrivers = accessDecision(access, 'drivers.read').state === 'ready';
   const pickedVehicle = fleet.find((unit) => unit.id === vehicleId);
+  // A selected vehicle that left the fleet is shown and sent as no vehicle at all.
+  const selectedVehicleId = pickedVehicle?.id ?? null;
   const chosenVehicle = pickedVehicle ? unitTitle(pickedVehicle) : 'Any vehicle';
   const chosenDriver = driver?.name ?? 'Any driver';
 
@@ -77,7 +79,7 @@ export function TachoExport() {
         {
           from: range.from,
           to: range.to,
-          vehicleId: vehicleId ?? undefined,
+          vehicleId: selectedVehicleId ?? undefined,
           driverId: driver?.id ?? undefined,
         },
         {

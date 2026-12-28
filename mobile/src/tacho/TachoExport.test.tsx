@@ -192,7 +192,7 @@ const press = (screen: ReactTestRenderer, label: string) => {
 };
 
 const row = (title: string) => {
-  const found = probe.rows.find((entry) => entry.title === title);
+  const found = probe.rows.filter((entry) => entry.title === title).at(-1);
   if (!found) throw new Error(`No row titled ${title}`);
   return found;
 };
@@ -224,7 +224,6 @@ describe('tachograph evidence export screen', () => {
     expect(probe.groups.some((group) => group.note === MISSING_NOTE)).toBe(true);
 
     probe.exportTacho.mockResolvedValue({
-      bytes: new Uint8Array([1, 2, 3]),
       filename: 'tachograph_2026-12-01_2026-12-28.zip',
       received: 3,
       total: 3,
@@ -283,7 +282,6 @@ describe('tachograph evidence export screen', () => {
 
   it("starts from the install's compliance period with no scope chosen", async () => {
     probe.exportTacho.mockResolvedValue({
-      bytes: new Uint8Array([1]),
       filename: 'tachograph_2026-12-01_2026-12-28.zip',
       received: 1,
       total: 1,
@@ -299,6 +297,38 @@ describe('tachograph evidence export screen', () => {
     expect(query.to).toBe(expected.to);
     expect(query.vehicleId).toBeUndefined();
     expect(query.driverId).toBeUndefined();
+    await act(async () => screen.unmount());
+  });
+
+  it('shows and sends no vehicle when the selected vehicle leaves the fleet', async () => {
+    probe.exportTacho.mockResolvedValue({
+      filename: 'tachograph_2026-12-01_2026-12-28.zip',
+      received: 1,
+      total: 1,
+    });
+    const screen = await mount(<TachoExport />);
+    await act(async () => {
+      row('Vehicle').onPress?.();
+    });
+    const [, , then] = probe.ask.mock.calls[0] as [
+      string,
+      Array<{ label: string }>,
+      (at: number | null) => void,
+    ];
+    await act(async () => then(1));
+    expect(row('Vehicle').value).toBe('Van 7 · AB-123');
+
+    await act(async () => {
+      probe.vehicles = [];
+      screen.update(<TachoExport />);
+    });
+    expect(row('Vehicle').value).toBe('Any vehicle');
+    await act(async () => {
+      press(screen, 'Export zip').props.onClick();
+    });
+    await vi.waitFor(() => expect(probe.exportTacho).toHaveBeenCalledOnce());
+    const query = probe.exportTacho.mock.calls[0]?.[1] as Record<string, string | undefined>;
+    expect(query.vehicleId).toBeUndefined();
     await act(async () => screen.unmount());
   });
 

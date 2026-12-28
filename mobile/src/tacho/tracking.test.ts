@@ -100,6 +100,45 @@ describe('tracking requests', () => {
     expect(callAt(0).init?.method).toBe('GET');
   });
 
+  it('deduplicates repeated rows by id so a repeat does not count toward the total', async () => {
+    fetched.mockImplementation(async (input) => {
+      const url = new URL(String(input));
+      if (url.searchParams.get('page') === '1') {
+        return Response.json({
+          due: [due('v1'), due('v2')],
+          total: 3,
+          page: 1,
+          pageSize: LIMITS.pageSize,
+        });
+      }
+      return Response.json({
+        due: [due('v2'), due('v3', '2026-11-15')],
+        total: 3,
+        page: 2,
+        pageSize: LIMITS.pageSize,
+      });
+    });
+
+    const rows = await trackedVehicles(BASE);
+    expect(rows.map((row) => row.id)).toEqual(['v1', 'v2', 'v3']);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
+  it('ends the walk when a page adds only rows already read', async () => {
+    fetched.mockImplementation(async () =>
+      Response.json({
+        due: [due('v1'), due('v2')],
+        total: 5,
+        page: 1,
+        pageSize: LIMITS.pageSize,
+      }),
+    );
+
+    const rows = await trackedVehicles(BASE);
+    expect(rows.map((row) => row.id)).toEqual(['v1', 'v2']);
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
+
   it('ends the page walk on an empty page even when total disagrees', async () => {
     fetched.mockImplementation(async (input) => {
       const url = new URL(String(input));
