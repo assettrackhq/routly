@@ -6,7 +6,7 @@ import type { TachoFile } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { Busy, Group, ListRow, Refusal } from '@/ui';
 import { scanTachoFiles, type TachoListScan, uploadOutcome, uploadTachoFile } from './files';
-import { pickTachoFile } from './picker';
+import { PICKED_TOO_LARGE, PickedFileTooLarge, pickTachoFile } from './picker';
 
 export const UPLOAD_EMPTY = 'That file is empty. Choose a tachograph file that has data in it.';
 export const UPLOAD_TOO_LARGE =
@@ -78,10 +78,15 @@ export function TachoUpload({
     let picked: Awaited<ReturnType<typeof pickTachoFile>>;
     try {
       picked = await pickTachoFile();
-    } catch {
-      if (alive.current) setState({ kind: 'failed', message: UPLOAD_READ_FAILED });
+    } catch (reason) {
+      if (!alive.current) return;
+      setState({
+        kind: 'failed',
+        message: reason instanceof PickedFileTooLarge ? PICKED_TOO_LARGE : UPLOAD_READ_FAILED,
+      });
       return;
     }
+    if (!alive.current) return;
     if (picked === null) return;
     if (picked.bytes.byteLength === 0) {
       setState({ kind: 'failed', message: UPLOAD_EMPTY });

@@ -85,7 +85,7 @@ export function TachoFilesList() {
     resetOnKeyChange: true,
     dropOnRefusal: true,
   });
-  const { rows, more, pulling, pull, next } = usePaged(
+  const { rows, more, pulling, pull, next, reload } = usePaged(
     paging,
     load,
     (answer) => answer.files,
@@ -128,8 +128,8 @@ export function TachoFilesList() {
             <View style={{ gap: SPACE.md, paddingVertical: SPACE.md }}>
               {uploadAccess.state === 'ready' ? (
                 <TachoUpload
-                  onReload={load.reload}
-                  onOpen={(file) => go(to('tachoFile', { id: file.id }))}
+                  onReload={reload}
+                  onOpen={(file) => go(to('tachoFile', { id: file.id }))()}
                 />
               ) : null}
               <Chips choices={KIND_FILTERS} chosen={kind} onChoose={setKind} label="Kind" />

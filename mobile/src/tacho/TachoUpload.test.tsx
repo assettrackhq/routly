@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/client';
 import type { TachoFileDetail as TachoDetail, TachoFile } from '@/api/schema';
 import { TACHO_FILES, tachoFileDetailOf } from '@/api/tachoFiles.fixture';
-import { scanTachoFiles, type TachoListScan, uploadTachoFile } from './files';
-import { pickTachoFile } from './picker';
+import { assignTachoFile, scanTachoFiles, type TachoListScan, uploadTachoFile } from './files';
+import { PICKED_TOO_LARGE, PickedFileTooLarge, pickTachoFile } from './picker';
 import { TachoFileDetail } from './TachoFileDetail';
 import {
   TachoUpload,
@@ -35,7 +35,12 @@ type RowProps = {
 
 const ui = vi.hoisted(() => ({ rows: [] as RowProps[] }));
 const lost = vi.hoisted(() => vi.fn());
-const detailProbe = vi.hoisted(() => ({ detail: null as TachoDetail | null }));
+const allowed = vi.hoisted(() => ['drivers.read'] as string[]);
+const detailProbe = vi.hoisted(() => ({
+  detail: null as TachoDetail | null,
+  error: null as string | null,
+  reload: (() => {}) as () => void,
+}));
 
 vi.mock('@/api/session', () => ({
   useSession: () => ({
@@ -46,14 +51,26 @@ vi.mock('@/api/session', () => ({
   }),
 }));
 vi.mock('@/api/hooks', () => ({
-  usePoll: () => ({
-    data: detailProbe.detail,
-    error: null,
-    cause: null,
-    loading: false,
-    pending: false,
-    reload: vi.fn(),
-  }),
+  usePoll: (path: string) => {
+    if (path === '/v1/vehicles') {
+      return {
+        data: { vehicles: [{ id: 'unit-1', name: 'Van 1' }] },
+        error: null,
+        cause: null,
+        loading: false,
+        pending: false,
+        reload: vi.fn(),
+      };
+    }
+    return {
+      data: detailProbe.detail,
+      error: detailProbe.error,
+      cause: null,
+      loading: false,
+      pending: false,
+      reload: detailProbe.reload,
+    };
+  },
 }));
 vi.mock('@/api/access', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/access')>();
@@ -64,10 +81,10 @@ vi.mock('@/api/access', async (importOriginal) => {
       error: null,
       answer: {
         role: 'viewer',
-        actions: ['drivers.read'],
-        allowed: ['drivers.read'],
+        actions: allowed,
+        allowed,
       },
-      can: (action: string) => action === 'drivers.read',
+      can: (action: string) => allowed.includes(action),
       reload: vi.fn(),
     }),
   };
@@ -93,12 +110,23 @@ vi.mock('@/lib/feel', () => ({
   feel: { select: vi.fn(), tap: vi.fn(), done: vi.fn(), refused: vi.fn() },
 }));
 vi.mock('./TachoOriginal', () => ({ TachoOriginal: () => null }));
+vi.mock('@/theme', () => ({
+  GUTTER: 16,
+  SPACE: { md: 12, xxl: 32 },
+  useTheme: () => ({ c: { card: '#fff', background: '#fff' } }),
+}));
 vi.mock('@/ui', () => {
   const box = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
   return {
     Page: box,
     Group: box,
+    Empty: box,
     Busy: ({ label }: { label?: string }) => <span>{label}</span>,
+    Button: ({ label, onPress }: { label?: string; onPress?: () => void }) => (
+      <button type="button" onClick={onPress}>
+        {label}
+      </button>
+    ),
     Refusal: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
     ListRow: (props: RowProps) => {
       ui.rows.push(props);
@@ -112,10 +140,19 @@ vi.mock('@/ui', () => {
     },
   };
 });
-vi.mock('./picker', () => ({ pickTachoFile: vi.fn() }));
+vi.mock('expo-file-system', () => ({ File: vi.fn() }));
+vi.mock('./picker', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./picker')>();
+  return { ...actual, pickTachoFile: vi.fn() };
+});
 vi.mock('./files', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./files')>();
-  return { ...actual, uploadTachoFile: vi.fn(), scanTachoFiles: vi.fn() };
+  return {
+    ...actual,
+    assignTachoFile: vi.fn(),
+    uploadTachoFile: vi.fn(),
+    scanTachoFiles: vi.fn(),
+  };
 });
 
 const file = TACHO_FILES[0] as TachoFile;
@@ -182,7 +219,10 @@ function UploadThenDetail() {
 beforeEach(() => {
   vi.clearAllMocks();
   ui.rows.length = 0;
+  allowed.splice(0, allowed.length, 'drivers.read');
   detailProbe.detail = null;
+  detailProbe.error = null;
+  detailProbe.reload = vi.fn();
   vi.mocked(scanTachoFiles).mockResolvedValue(scanned([]));
 });
 
@@ -225,6 +265,42 @@ describe('tachograph file upload screen', () => {
     expect(onReload).toHaveBeenCalledOnce();
     expect(onOpen).not.toHaveBeenCalled();
     await act(async () => screen.unmount());
+  });
+
+  it('shows the assigned owner at once when the reload after PATCH fails', async () => {
+    const unmatched = TACHO_FILES[2] as TachoFile;
+    detailProbe.detail = tachoFileDetailOf(unmatched.id)!;
+    detailProbe.reload = vi.fn(() => {
+      detailProbe.error = 'The install could not be reached. Try again.';
+    });
+    allowed.push('tacho.upload');
+    const assigned = { ...unmatched, vehicle: { id: 'unit-1', name: 'Van 1' } } as TachoFile;
+    vi.mocked(assignTachoFile).mockResolvedValue(assigned);
+    let screen: ReactTestRenderer | undefined;
+    await act(async () => {
+      screen = create(<TachoFileDetail id={unmatched.id} />);
+    });
+    await settle();
+    await press(screen!, 'Assign to vehicle');
+    await press(screen!, 'Van 1');
+    expect(assignTachoFile).toHaveBeenCalledWith(
+      'https://fleet.test',
+      unmatched.id,
+      { vehicleId: 'unit-1' },
+      expect.any(AbortSignal),
+    );
+    expect(detailProbe.reload).toHaveBeenCalledOnce();
+    // The reload's failure lands on the detail screen with the old unmatched answer still held.
+    await act(async () => {
+      screen!.update(<TachoFileDetail id={unmatched.id} />);
+    });
+    await settle();
+    expect(text(screen!)).toContain('The install could not be reached. Try again.');
+    expect(text(screen!)).toContain('Van 1');
+    expect(text(screen!)).toContain('Vehicle unit');
+    expect(text(screen!)).not.toContain('Assign to vehicle');
+    expect(text(screen!)).not.toContain('Waiting for an owner');
+    await act(async () => screen?.unmount());
   });
 
   it('shows a server-unreadable file as kept and damaged with its returned warnings', async () => {
@@ -275,6 +351,34 @@ describe('tachograph file upload screen', () => {
     await press(screen, 'Upload tachograph file');
     expect(text(screen)).toContain(UPLOAD_READ_FAILED);
     await act(async () => screen.unmount());
+  });
+
+  it('refuses an oversized pick before reading its bytes or uploading', async () => {
+    vi.mocked(pickTachoFile).mockRejectedValue(new PickedFileTooLarge(20 * 1024 * 1024));
+    const screen = await mount();
+    await press(screen, 'Upload tachograph file');
+    expect(text(screen)).toContain(PICKED_TOO_LARGE);
+    expect(scanTachoFiles).not.toHaveBeenCalled();
+    expect(uploadTachoFile).not.toHaveBeenCalled();
+    await act(async () => screen.unmount());
+  });
+
+  it('starts nothing when the screen unmounts while the picker is open', async () => {
+    let resolvePick!: (value: { name: string; bytes: Uint8Array }) => void;
+    vi.mocked(pickTachoFile).mockReturnValue(
+      new Promise((resolve) => {
+        resolvePick = resolve;
+      }),
+    );
+    const screen = await mount();
+    await press(screen, 'Upload tachograph file');
+    await act(async () => screen.unmount());
+    await act(async () => {
+      resolvePick(picking);
+    });
+    await settle();
+    expect(scanTachoFiles).not.toHaveBeenCalled();
+    expect(uploadTachoFile).not.toHaveBeenCalled();
   });
 
   it.each([

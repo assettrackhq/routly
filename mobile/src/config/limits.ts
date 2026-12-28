@@ -67,6 +67,10 @@ export const LIMITS = {
    *  to cover. A person asks for the shorter and longer periods offered around it. */
   tachoComplianceDays: num(process.env.EXPO_PUBLIC_FS_TACHO_COMPLIANCE_DAYS, 28),
 
+  /** Mirrors the server's default FS_TACHO_FILE_MB (16 MB) so a huge pick is refused before its
+   *  bytes are read into memory; the server still answers 413 for any other limit. */
+  tachoUploadBytes: num(process.env.EXPO_PUBLIC_FS_TACHO_FILE_MB, 16) * 1024 * 1024,
+
   /** The server trims an upload name and keeps at most this many characters; reconciliation
    *  compares the same stored name the install would have kept. */
   tachoFileNameChars: num(process.env.EXPO_PUBLIC_FS_LONGEST_NAME, 80),
