@@ -4,9 +4,9 @@
 import { chatGptDeposit } from '@routly/contract';
 import { Hono } from 'hono';
 import { connectionStatus, depositConnection, disconnectConnection } from '../access/chatgpt.js';
-import { env } from '../config/env.js';
 import { currentOrg } from '../db/org.js';
 import { callerIp } from '../infra/audit.js';
+import { loopbackHost } from '../infra/publicOrigin.js';
 import { audited, bodyOf, signedIn, type Vars } from './kit.js';
 
 export const assistantConnection = new Hono<Vars>();
@@ -15,13 +15,15 @@ const ELSEWHERE = { error: 'a key cannot use this route: speak MCP at /v1/mcp' }
 const SUPPORT = { error: 'A support session cannot change the ChatGPT connection.' };
 const INSECURE = { error: 'The ChatGPT connection must be deposited over HTTPS.' };
 
-/// The deposit carries live tokens, so it is refused on a plain-http public origin; a loopback
-/// development run is the one exception, as FS_PUBLIC_URL allows.
-function secureTransport(url: string, forwarded: string | undefined, origin: string): boolean {
-  if (forwarded === 'https' || url.startsWith('https:') || origin.startsWith('https://'))
-    return true;
-  const host = new URL(url).hostname;
-  return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+/// The deposit carries live tokens, so it is refused unless the request itself arrived over TLS,
+/// as the connection reports it or as a terminating proxy forwarded it: a configured public
+/// origin says where the install lives, not how this request travelled. A plain-http request is
+/// accepted only on a loopback development host.
+function secureTransport(url: string, forwarded: string | undefined): boolean {
+  const asked = new URL(url);
+  const scheme = forwarded === 'https' ? 'https' : asked.protocol.replace(/:$/, '');
+  if (scheme === 'https') return true;
+  return scheme === 'http' && loopbackHost(asked.host);
 }
 
 assistantConnection.get('/', signedIn, async (c) => {
@@ -33,8 +35,7 @@ assistantConnection.get('/', signedIn, async (c) => {
 
 assistantConnection.post('/', async (c) => {
   if (c.get('keyOffered')) return c.json(ELSEWHERE, 401);
-  if (!secureTransport(c.req.url, c.req.header('x-forwarded-proto'), env.publicOrigin))
-    return c.json(INSECURE, 403);
+  if (!secureTransport(c.req.url, c.req.header('x-forwarded-proto'))) return c.json(INSECURE, 403);
   const parsed = chatGptDeposit.safeParse(await bodyOf<object>(c));
   if (!parsed.success) return c.json({ error: 'The deposit is incomplete or malformed.' }, 400);
   const done = await depositConnection(parsed.data, { ip: callerIp(c) });

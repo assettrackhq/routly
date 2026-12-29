@@ -7,11 +7,13 @@ const load = vi.hoisted(() => ({
   error: null as string | null,
   loading: false,
   paths: [] as string[],
+  every: [] as (number | undefined)[],
 }));
 vi.mock('@/api', async (original) => ({
   ...(await original<typeof import('@/api')>()),
-  useLoad: (path: string) => {
+  useLoad: (path: string, every?: number) => {
     load.paths.push(path);
+    load.every.push(every);
     return { data: load.data, error: load.error, loading: load.loading, reload: () => {} };
   },
 }));
@@ -43,11 +45,19 @@ afterEach(() => {
   load.error = null;
   load.loading = false;
   load.paths = [];
+  load.every = [];
 });
 
-it('reads only the signed-in person’s connection', () => {
+it('reads only the signed-in person’s connection and polls for one completed by the CLI', () => {
   renderToStaticMarkup(<ChatGptSection me={me} refresh={() => {}} />);
   expect(load.paths).toEqual(['/ask-panel/connection']);
+  expect(load.every[0]).toBeGreaterThan(0);
+});
+
+it('shows a loading line until the connection answer arrives', () => {
+  load.loading = true;
+  const html = renderToStaticMarkup(<ChatGptSection me={me} refresh={() => {}} />);
+  expect(html).toContain('Checking your ChatGPT connection');
 });
 
 it('shows the connect hint and no usage link or Disconnect while not connected', () => {

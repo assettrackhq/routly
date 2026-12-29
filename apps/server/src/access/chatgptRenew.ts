@@ -46,16 +46,42 @@ const DEAD_REFRESH = new Set([
 /// One in-flight refresh per person, so concurrent questions never both present the same rotating
 /// refresh token to OpenAI and one of them is not refused as a replay.
 const refreshing = new Map<string, Promise<Credential | null>>();
-export async function credentialFor(who: Person): Promise<Credential | null> {
+export async function credentialFor(who: Person, signal?: AbortSignal): Promise<Credential | null> {
+  signal?.throwIfAborted();
   const key = `${who.orgId}:${who.id}`;
-  const pending = refreshing.get(key);
-  if (pending) return pending;
-  const work = tokenFor(who).finally(() => refreshing.delete(key));
-  refreshing.set(key, work);
-  return work;
+  let pending = refreshing.get(key);
+  if (!pending) {
+    /// The renewal carries its own deadline: a stalled network call ends with the question bound
+    /// and the map entry released, so the next question starts fresh instead of joining a hang.
+    const deadline = AbortSignal.timeout(limits.assistant.chatgpt.refreshTimeoutMs);
+    pending = tokenFor(who, deadline).finally(() => refreshing.delete(key));
+    refreshing.set(key, pending);
+  }
+  /// A question that runs out of time stops only its own wait; a renewal another question still
+  /// needs goes on.
+  if (!signal) return pending;
+  pending.catch(() => undefined);
+  return new Promise<Credential | null>((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const stop = () => reject(signal.reason);
+    signal.addEventListener('abort', stop, { once: true });
+    pending.then(
+      (value) => {
+        signal.removeEventListener('abort', stop);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', stop);
+        reject(error);
+      },
+    );
+  });
 }
 
-async function tokenFor(who: Person): Promise<Credential | null> {
+async function tokenFor(who: Person, signal: AbortSignal): Promise<Credential | null> {
   const row = await rowFor(who);
   if (!row) return null;
   const now = Date.now();
@@ -72,10 +98,14 @@ async function tokenFor(who: Person): Promise<Credential | null> {
   const org = who.orgId;
   let set: { accessToken: string; refreshToken: string; expiresIn: number };
   try {
-    set = await refreshTokens({
-      clientId: row.clientId,
-      refreshToken: openPart(row, 'refresh'),
-    });
+    set = await refreshTokens(
+      {
+        clientId: row.clientId,
+        refreshToken: openPart(row, 'refresh'),
+      },
+      fetch,
+      signal,
+    );
   } catch (error) {
     if (error instanceof ChatGptError && DEAD_REFRESH.has(error.code)) {
       await withOrg(org, () =>

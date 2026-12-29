@@ -4,12 +4,13 @@
 import { randomBytes } from 'node:crypto';
 import { CHATGPT_USAGE_URL, type ChatGptConnection, type ChatGptDeposit } from '@routly/contract';
 import { and, eq, isNull } from 'drizzle-orm';
+import { limits } from '../config/limits.js';
 import { db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
 import { chatGptConnection, chatGptHost, deviceLogin, organization, user } from '../db/schema.js';
 import { writeAudit } from '../infra/audit.js';
 import { ChatGptError, listModels, revokeRefresh } from '../infra/chatgpt.js';
-import { accessTokenScope, hasPlanScope, verifyIdToken } from '../infra/chatgptToken.js';
+import { accessTokenClaims, hasPlanScope, verifyIdToken } from '../infra/chatgptToken.js';
 import { newId } from '../infra/id.js';
 import { canSeal, seal } from '../infra/sealed.js';
 import { hashApiKey } from './apikey.js';
@@ -135,15 +136,23 @@ export async function depositConnection(
       error: 'The ChatGPT token names no workspace; connect a workspace account.',
     };
 
-  let granted: string;
+  let granted: { scope: string; sub: string };
   try {
-    granted = await accessTokenScope(input.accessToken, fetcher, now);
+    granted = await accessTokenClaims(input.accessToken, fetcher, now);
   } catch (error) {
     if (error instanceof ChatGptError && error.code === 'jwks_unavailable')
       return { ok: false, status: 502, error: 'OpenAI keys could not be read; try again.' };
     return { ok: false, status: 400, error: 'The ChatGPT access token did not verify.' };
   }
-  if (!hasPlanScope(input.scope) || !hasPlanScope(granted))
+  /// Both tokens must name the same subject: an access token issued to somebody else never lands
+  /// under this connection's row.
+  if (granted.sub !== claims.sub)
+    return {
+      ok: false,
+      status: 409,
+      error: 'The ChatGPT access token belongs to another account.',
+    };
+  if (!hasPlanScope(input.scope) || !hasPlanScope(granted.scope))
     return {
       ok: false,
       status: 409,
@@ -249,9 +258,12 @@ export async function disconnectConnection(
   if (!row) return { ok: false, status: 404, error: 'No ChatGPT connection is stored for you.' };
   let revoked = false;
   try {
+    /// Bounded so Disconnect reaches local deletion promptly even when OpenAI's revocation
+    /// endpoint stalls; a timeout is reported as an unconfirmed revocation.
     revoked = await revokeRefresh(
       { clientId: row.clientId, refreshToken: openPart(row, 'refresh') },
       fetcher,
+      AbortSignal.timeout(limits.assistant.chatgpt.revokeTimeoutMs),
     );
   } catch {
     revoked = false;

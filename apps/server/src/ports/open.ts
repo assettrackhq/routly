@@ -50,8 +50,8 @@ export async function openDeps(): Promise<Deps> {
     state: memoryState(),
     jobs: timerJobs((name, err) => failed(`${name} failed`, err)),
     media,
-    assistant: createChatGptAssistant((person) =>
-      credentialFor({ id: person.id, orgId: person.orgId ?? currentOrg() }),
+    assistant: createChatGptAssistant((person, signal) =>
+      credentialFor({ id: person.id, orgId: person.orgId ?? currentOrg() }, signal),
     ),
     org: ORG,
   };

@@ -6,7 +6,7 @@ import { readApiKey } from '../access/apikey.js';
 import { createFleetMcpServer } from '../mcp/server.js';
 import { deps, install } from '../ports/index.js';
 import { openDeps } from '../ports/open.js';
-import { chatgpt } from './chatgpt.js';
+import { chatgpt } from './chatgpt/index.js';
 import {
   askRecompute,
   backupTo,

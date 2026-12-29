@@ -159,15 +159,16 @@ function optionalArguments(value: unknown, schema: unknown, root = schema): unkn
   ) as Record<string, unknown>;
 }
 export function createChatGptAssistant(
-  credential: (person: AssistantPerson) => Promise<AssistantCredential | null>,
+  credential: (person: AssistantPerson, signal: AbortSignal) => Promise<AssistantCredential | null>,
   fetcher: typeof fetch = fetch,
 ) {
   return {
     async answer(request: AssistantRequest) {
       let secret: Awaited<ReturnType<typeof credential>>;
       try {
-        secret = await credential(request.person);
+        secret = await credential(request.person, request.signal);
       } catch (error) {
+        request.signal.throwIfAborted();
         if (error instanceof ChatGptError && error.code === 'revoked')
           fail(
             'Your ChatGPT connection is no longer valid. Disconnect and connect again.',
@@ -244,7 +245,15 @@ export function createChatGptAssistant(
             fail('OpenAI could not be reached. Try again later.', 'UNREACHABLE');
           fail('The assistant provider refused the request.', 'PROVIDER_FAILED');
         }
-        const { text, calls } = await readStream(response);
+        let streamed: { text: string; calls: Call[] };
+        try {
+          streamed = await readStream(response);
+        } catch (error) {
+          request.signal.throwIfAborted();
+          if (error instanceof ProviderError) throw error;
+          fail('OpenAI could not be reached. Try again later.', 'UNREACHABLE');
+        }
+        const { text, calls } = streamed;
         if (calls.length === 0) {
           if (!text.trim()) return invalid('No answer');
           return { text, model };

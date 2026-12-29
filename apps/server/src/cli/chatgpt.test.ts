@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto';
 import type { ChatGptConnection } from '@routly/contract';
 import { expect, it } from 'vitest';
-import { connectChatGpt, type FlowError, secureInstall } from './chatgpt.js';
+import { connectChatGpt, type FlowError, secureInstall } from './chatgpt/index.js';
 
 const AUTH = 'https://auth.openai.com';
 const INSTALL = 'https://fleet.example.com';
@@ -82,6 +82,7 @@ it('connects through loopback PKCE, exchanges the code and deposits once over HT
     }
     if (url === `${INSTALL}/v1/ask-panel/connection`) {
       expect(init?.method).toBe('POST');
+      expect(init?.redirect).toBe('error');
       const body = JSON.parse(String(init?.body));
       expect(body).toMatchObject({
         deposit: 'deposit-secret-1',
@@ -236,6 +237,67 @@ it('reports an unreachable install, a refused install and a missing host', async
       fetcher: async () => json({ ...started, hostId: undefined }, 201),
     }),
   ).rejects.toMatchObject({ code: 'no_host' } satisfies Partial<FlowError>);
+});
+
+it('refuses an approval address outside the install origin before opening a listener', async () => {
+  for (const verifyPath of [
+    '@unrelated.example.test/device',
+    '//unrelated.example.test/device',
+    'https://unrelated.example.test/device',
+  ]) {
+    const seen: string[] = [];
+    const fetcher: typeof fetch = async (input) => {
+      const url = href(input);
+      seen.push(url);
+      if (url === `${INSTALL}/v1/device`) return json({ ...started, verifyPath }, 201);
+      throw new Error(`unexpected ${url}`);
+    };
+    await expect(connectChatGpt({ install: INSTALL, fetcher })).rejects.toMatchObject({
+      code: 'bad_verify_path',
+    } satisfies Partial<FlowError>);
+    expect(seen).toEqual([`${INSTALL}/v1/device`]);
+  }
+});
+
+it('refuses a deposit redirect without following it', async () => {
+  let deposits = 0;
+  const fetcher: typeof fetch = async (input, init) => {
+    const url = href(input);
+    if (url === `${INSTALL}/v1/device`) return json(started, 201);
+    if (url === `${INSTALL}/v1/device/token`)
+      return json({ state: 'approved', deposit: 'deposit-secret-4' }, 200);
+    if (url === `${AUTH}/api/accounts/oauth/token`)
+      return json({
+        access_token: 'at-1',
+        refresh_token: 'rt-1',
+        id_token: 'id-1',
+        expires_in: 3600,
+        scope: SCOPES,
+      });
+    if (url === `${INSTALL}/v1/ask-panel/connection`) {
+      deposits += 1;
+      expect(init?.redirect).toBe('error');
+      throw new TypeError('redirect mode is not error');
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  await expect(
+    connectChatGpt({
+      install: INSTALL,
+      fetcher,
+      onPending: async ({ authorizeUrl }) => {
+        const redirect = new URL(authorizeUrl).searchParams.get('redirect_uri') ?? '';
+        const state = new URL(authorizeUrl).searchParams.get('state') ?? '';
+        await fetch(
+          `${redirect}?code=auth-code&state=${encodeURIComponent(state)}&client_id=oaiapp_client_1`,
+        );
+      },
+    }),
+  ).rejects.toMatchObject({
+    code: 'unreachable',
+    message: expect.stringContaining('deposit the connection'),
+  } satisfies Partial<FlowError>);
+  expect(deposits).toBe(1);
 });
 
 it('reports a browser refusal from OpenAI', async () => {

@@ -10,6 +10,7 @@ import {
   useLoad,
   useSend,
 } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { Bot, Plug, Power, SquareArrowOutUpRight } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Confirm } from '@/components/ui/modal';
@@ -19,7 +20,14 @@ import { m } from '@/paraglide/messages.js';
 import type { AccountProps } from '.';
 
 export function ChatGptSection(_: AccountProps) {
-  const { data, error: loadError, reload } = useLoad<ChatGptConnection>('/ask-panel/connection');
+  /// Polling picks up a CLI connection the person completes in another window, and a disconnect
+  /// made elsewhere, without having to reopen settings.
+  const {
+    data,
+    error: loadError,
+    loading,
+    reload,
+  } = useLoad<ChatGptConnection>('/ask-panel/connection', POLL_MS.live);
   const { send, error: sendError, clear } = useSend();
   const [confirming, setConfirming] = useState(false);
   const [unconfirmed, setUnconfirmed] = useState(false);
@@ -43,6 +51,11 @@ export function ChatGptSection(_: AccountProps) {
   return (
     <RowSection title={m.assistant_panel_connection()}>
       <Problem error={sendError ?? loadError} />
+      {loading ? (
+        <p role="status" className="px-4 pb-2 text-label text-muted-foreground">
+          {m.assistant_text_connection_loading()}
+        </p>
+      ) : null}
       {data && !connected ? (
         <p className="px-4 pb-2 text-label text-muted-foreground">
           {data.canConnect

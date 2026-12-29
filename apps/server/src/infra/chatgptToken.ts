@@ -142,15 +142,16 @@ export async function verifyIdToken(
   };
 }
 
-/// The scope claim of an access token for the Responses API, after its signature, issuer,
-/// audience and expiry are checked.
-export async function accessTokenScope(
+/// The scope and subject claims of an access token for the Responses API, after its signature,
+/// issuer, audience and expiry are checked. The subject is compared with the ID token's before
+/// the token is stored, so a token issued to another subject cannot land on this connection.
+export async function accessTokenClaims(
   token: string,
   fetcher: typeof fetch = fetch,
   now = Date.now(),
-): Promise<string> {
+): Promise<{ scope: string; sub: string }> {
   const { payload } = await verifyJwt(token, RESOURCE, fetcher, now);
-  return text(payload.scope);
+  return { scope: text(payload.scope), sub: text(payload.sub) };
 }
 
 /// The granted scopes hold plan permission only when `chatgpt.tokens.use.direct` is among them.

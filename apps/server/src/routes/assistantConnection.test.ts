@@ -8,6 +8,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Vars } from './kit.js';
 
 process.env.FS_SECRET_KEY = 'a secret long enough to seal chatgpt tokens with';
+/// Short deadlines so a stalled OpenAI request ends promptly in this suite.
+process.env.FS_CHATGPT_REFRESH_TIMEOUT_SECONDS = '0.5';
+process.env.FS_CHATGPT_REVOKE_TIMEOUT_SECONDS = '0.5';
 
 const { db } = await import('../db/client.js');
 const { acrossOrgs } = await import('../db/org.js');
@@ -424,6 +427,12 @@ it('refuses unverified tokens, wrong hosts, missing plan scope and ineligible pl
       400,
       /access token did not verify/,
     ],
+    [
+      'access token for another subject',
+      b({ accessExtra: { sub: 'sub-other' } }),
+      409,
+      /another account/,
+    ],
     ['body scope lacks plan permission', b(), 409, noPlan, { scope: 'openid profile email' }],
     ['access token lacks plan permission', b({ accessScope: 'openid profile email' }), 409, noPlan],
     ['another install host', b(), 409, /another install host/, { hostId: 'routly-another-host' }],
@@ -630,6 +639,88 @@ it('serialises refresh, rotates the sealed tokens, and deletes a credential Open
     accessToken: 'at-cg-ben',
     model: 'gpt-4.1',
   });
+});
+
+it('stops only the aborted question waiting on a shared renewal', async () => {
+  await seedConnection({
+    userId: 'cg-ana',
+    refreshToken: 'rt-old',
+    accessToken: 'at-old',
+    accessExpiresAt: new Date(Date.now() - 1000),
+  });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let entered!: () => void;
+  const fetchStarted = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const signals: AbortSignal[] = [];
+  extraHandler = (url, init) => {
+    if (url !== `${AUTH}/api/accounts/oauth/token`) return undefined;
+    if (init?.signal) signals.push(init.signal);
+    entered();
+    return gate.then(() =>
+      json({ access_token: 'at-new', refresh_token: 'rt-new', expires_in: 3600 }),
+    );
+  };
+  const who = { id: 'cg-ana', orgId: ORG };
+  const abort = new AbortController();
+  const stopped = credentialFor(who, abort.signal);
+  const waiting = credentialFor(who);
+  await fetchStarted;
+  abort.abort(new DOMException('question over', 'AbortError'));
+  await expect(stopped).rejects.toMatchObject({ name: 'AbortError' });
+  expect(signals).toHaveLength(1);
+  expect(signals[0]?.aborted).toBe(false);
+  release();
+  expect(await waiting).toEqual({ accessToken: 'at-new', model: 'gpt-4.1' });
+});
+
+it('ends a stalled renewal at its deadline and lets the next question try again', async () => {
+  await seedConnection({
+    userId: 'cg-ana',
+    refreshToken: 'rt-stall',
+    accessToken: 'at-stall',
+    accessExpiresAt: new Date(Date.now() - 1000),
+  });
+  let calls = 0;
+  let seen: AbortSignal | undefined;
+  extraHandler = (url, init) => {
+    if (url !== `${AUTH}/api/accounts/oauth/token`) return undefined;
+    calls += 1;
+    if (calls > 1)
+      return json({ access_token: 'at-next', refresh_token: 'rt-next', expires_in: 3600 });
+    const signal = init?.signal ?? undefined;
+    seen = signal;
+    return new Promise<Response>((_resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(signal.reason));
+    });
+  };
+  const who = { id: 'cg-ana', orgId: ORG };
+  await expect(credentialFor(who)).rejects.toMatchObject({ code: 'unreachable' });
+  expect(seen?.aborted).toBe(true);
+  expect(await credentialFor(who)).toEqual({ accessToken: 'at-next', model: 'gpt-4.1' });
+  expect(calls).toBe(2);
+});
+
+it('deletes the credential when OpenAI stalls on revocation, reporting it unconfirmed', async () => {
+  await seedConnection({ userId: 'cg-ana', refreshToken: 'rt-stall', accessToken: 'at-stall' });
+  let seen: AbortSignal | undefined;
+  extraHandler = (url, init) => {
+    if (url !== `${AUTH}/api/accounts/oauth/revoke`) return undefined;
+    const signal = init?.signal ?? undefined;
+    seen = signal;
+    return new Promise<Response>((_resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(signal.reason));
+    });
+  };
+  const res = await call('DELETE', '/v1/ask-panel/connection', { cookie: ana });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ revoked: false });
+  expect(seen?.aborted).toBe(true);
+  expect(await rowsOf('cg-ana')).toHaveLength(0);
 });
 
 it('disconnects with revocation confirmation and reports an unconfirmed revocation', async () => {

@@ -201,3 +201,45 @@ it('refuses oversized reads and never silently truncates them', async () => {
     answer(stream([completed()]), async () => ({ data: 'x'.repeat(50_001) })),
   ).rejects.toMatchObject({ code: 'TOO_BIG' } satisfies Partial<ProviderError>);
 });
+it('propagates a question cancellation instead of reporting the provider unreachable', async () => {
+  let entered!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    entered = resolve;
+  });
+  const abort = new AbortController();
+  const assistant = createChatGptAssistant(
+    (_person, signal) => {
+      entered();
+      return new Promise<never>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason));
+      });
+    },
+    async () => new Response('', { status: 200 }),
+  );
+  const result = assistant.answer({
+    question: 'Q',
+    person,
+    tools,
+    signal: abort.signal,
+    call: async () => ({}),
+  });
+  await waiting;
+  abort.abort(new DOMException('question over', 'AbortError'));
+  await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+});
+it('maps a transport failure while reading the response stream to UNREACHABLE', async () => {
+  const broken: typeof fetch = async () => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(
+          new TextEncoder().encode('data: {"type":"response.output_text.delta","delta":"hi"}\n\n'),
+        );
+        controller.error(new TypeError('socket closed'));
+      },
+    });
+    return new Response(body, { status: 200 });
+  };
+  await expect(answer(broken)).rejects.toMatchObject({
+    code: 'UNREACHABLE',
+  } satisfies Partial<ProviderError>);
+});

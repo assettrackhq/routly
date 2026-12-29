@@ -12,6 +12,7 @@
   "assistant_field_confirm": "I consent to sending this question and permitted fleet results to OpenAI's API, subject to its terms.",
   "assistant_text_pending": "Reading only the permitted fleet records, then preparing your answer…",
   "assistant_text_model": "OpenAI Responses · {model}",
+  "assistant_text_connection_loading": "Checking your ChatGPT connection…",
   "assistant_text_connect_hint": "Run {command} in a terminal on your computer, then sign in to ChatGPT in the browser it opens.",
   "assistant_text_connect_unavailable": "This install cannot store a ChatGPT connection until an administrator sets FS_SECRET_KEY.",
   "assistant_badge_connected": "Connected",

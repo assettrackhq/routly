@@ -181,8 +181,11 @@ sequenceDiagram
 
 - The approval reuses the device-code page: the person approves the code their own terminal printed
   and the waiting CLI deposits the credential over the install's URL. The browser is opened on a
-  desktop and the addresses are printed for a headless box; the deposit is JSON over HTTPS, refused
-  on a plain-http public origin, with loopback development as the one exception.
+  desktop and the addresses are printed for a headless box. Run the command on the computer whose
+  browser signs in: the callback listener is on that computer's `127.0.0.1`, so a browser on
+  another machine (for example over SSH) would send the callback to itself, and the command waits
+  until it expires; forward the loopback port if you must run it remotely. The deposit is JSON over
+  HTTPS, refused on a plain-http public origin, with loopback development as the one exception.
 - The install never accepts a credential without the ID token's signature, `iss`, `aud`, `exp`,
   `nonce`, `sub`, workspace and the `chatgpt.tokens.use.direct` scope. The issued `client_id` is
   bound to that subject and workspace, so one person's credential cannot be used or ended by another.

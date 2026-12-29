@@ -155,6 +155,7 @@ export async function exchangeCode(
 export async function refreshTokens(
   input: { clientId: string; refreshToken: string },
   fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<TokenSet> {
   const form = new URLSearchParams({
     grant_type: 'refresh_token',
@@ -167,6 +168,7 @@ export async function refreshTokens(
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: form.toString(),
     redirect: 'error',
+    signal,
   });
   return tokenResponse(response, false);
 }
@@ -176,6 +178,7 @@ export async function refreshTokens(
 export async function revokeRefresh(
   input: { clientId: string; refreshToken: string },
   fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<boolean> {
   const form = new URLSearchParams({
     token: input.refreshToken,
@@ -188,6 +191,7 @@ export async function revokeRefresh(
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: form.toString(),
       redirect: 'error',
+      signal,
     });
     await response.body?.cancel().catch(() => undefined);
     return response.ok;

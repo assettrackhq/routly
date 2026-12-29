@@ -55,15 +55,19 @@ export function answer(machine: boolean, data: unknown): void {
 
 export const note = (line: string) => process.stderr.write(`${line}\n`);
 
+/// The command that opens a URL in the browser on this platform. On Windows `cmd /c start`
+/// parses the URL as a shell line, where an `&` in a query string separates commands; rundll32
+/// receives the address as one argument and never invokes a shell.
+export function openerFor(platform: NodeJS.Platform, url: string): [string, string[]] {
+  if (platform === 'darwin') return ['open', [url]];
+  if (platform === 'win32') return ['rundll32', ['url.dll,FileProtocolHandler', url]];
+  return ['xdg-open', [url]];
+}
+
 /// Best-effort browser open on the computer that ran the command; a headless box keeps the printed
 /// links. Never throws or holds the process open, and a missing opener is not an error.
 export function openInBrowser(url: string): void {
-  const [command, args] =
-    process.platform === 'darwin'
-      ? ['open', [url]]
-      : process.platform === 'win32'
-        ? ['cmd', ['/c', 'start', '', url]]
-        : ['xdg-open', [url]];
+  const [command, args] = openerFor(process.platform, url);
   try {
     const child = spawn(command, args, { detached: true, stdio: 'ignore' });
     child.on('error', () => undefined);
