@@ -1,0 +1,28 @@
+[
+  {
+    "file": "apps/server/src/access/softAuthenticator.ts",
+    "assertion": "x!",
+    "reason": "A P-256 JWK exported from a generated key pair always carries x as a base64url string."
+  },
+  {
+    "file": "apps/server/src/access/softAuthenticator.ts",
+    "assertion": "y!",
+    "reason": "A P-256 JWK exported from a generated key pair always carries y as a base64url string."
+  },
+  {
+    "file": "apps/server/src/mcp/shapes.ts",
+    "assertion": "parts[...]!",
+    "reason": "String.split always returns at least one part, so the last index exists."
+  },
+  {
+    "file": "apps/server/src/domain/trash/put.ts",
+    "assertion": "snapshots.get(...)!",
+    "count": 3,
+    "reason": "The query selects only rows whose parent is one of the locked roots already in snapshots."
+  },
+  {
+    "file": "apps/server/src/domain/trash/put.ts",
+    "assertion": "[...]!",
+    "reason": "Every snapshot is initialised with the child table before the query loop reads it."
+  }
+]

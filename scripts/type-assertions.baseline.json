@@ -1,0 +1,1088 @@
+{
+  "apps/server/src/access/apikey.ts": { "[0]!": 2 },
+  "apps/server/src/access/device.ts": { "as string": 2 },
+  "apps/server/src/access/invite.ts": { "[0]!": 2 },
+  "apps/server/src/access/oauthClient.ts": {
+    "as LookupFn": 1,
+    "as Record<string, unknown>": 1,
+    "as SendRequest": 1,
+    "as string[]": 1,
+    "as unknown": 2
+  },
+  "apps/server/src/access/oauthConsent.ts": { "as readonly string[]": 1 },
+  "apps/server/src/access/oauthGrant.ts": { "[0]!": 1 },
+  "apps/server/src/access/oauthToken.ts": { "[0]!": 2 },
+  "apps/server/src/access/passkeySignIn.ts": {
+    "as unknown": 1,
+    "as {challenge ?: unknown} | null": 1
+  },
+  "apps/server/src/access/passkeys.ts": { "[0]!": 1 },
+  "apps/server/src/access/rbac.ts": { "as Role": 1 },
+  "apps/server/src/access/reset.ts": { "taken[0]!": 1 },
+  "apps/server/src/adapters/engine/alerts.ts": {
+    "as 'start' | 'end'": 1,
+    "as CalculatorDocument['severity']": 1,
+    "as keyof typeof FOLLOWS": 1
+  },
+  "apps/server/src/adapters/engine/calculators.ts": {
+    "as {trip: Pick<CalculatorDocument, 'selectors' | 'behavior'>;}": 1
+  },
+  "apps/server/src/adapters/engine/context.ts": { "as T": 1 },
+  "apps/server/src/adapters/engine/cuts.ts": { "as Partitioned | undefined": 1 },
+  "apps/server/src/adapters/engine/driverEvidence.ts": { "as Scoped": 1 },
+  "apps/server/src/adapters/engine/feed.ts": {
+    "as Partitioned": 1,
+    "as Record<string, unknown>": 1,
+    "as ResolvedProfile<K>": 1,
+    "as typeof context": 1,
+    "as unknown": 1
+  },
+  "apps/server/src/adapters/engine/heard.ts": { "as Record<string, HeardPart>| undefined": 1 },
+  "apps/server/src/adapters/engine/heldJumps.ts": {
+    "as Pending": 1,
+    "as StoredJump": 1,
+    "as {to: string}": 1
+  },
+  "apps/server/src/adapters/engine/lanes.ts": {
+    "as (value: unknown) => void": 2,
+    "as Promise<unknown>": 1
+  },
+  "apps/server/src/adapters/engine/memory.ts": {
+    "as Partitioned": 1,
+    "as ResolvedProfile<K>": 1,
+    "as T": 1,
+    "as unknown": 1
+  },
+  "apps/server/src/adapters/engine/replay.ts": { "as Hole": 1 },
+  "apps/server/src/adapters/engine/replayHole.ts": { "as Hole | undefined": 1 },
+  "apps/server/src/adapters/engine/replayPages.ts": { "as Partitioned": 1 },
+  "apps/server/src/adapters/engine/replayStore.ts": { "as Db": 1 },
+  "apps/server/src/adapters/engine/swept.ts": {
+    "as {at ?: string; since ?: string} | undefined": 1
+  },
+  "apps/server/src/adapters/engine/thread.ts": { "as Record<string, unknown>": 1 },
+  "apps/server/src/adapters/engine/tripSettings.ts": { "as UnitTrip['own']": 1 },
+  "apps/server/src/cli/fields.ts": { "as Record<string, unknown>": 1, "as readonly string[]": 1 },
+  "apps/server/src/cli/login.ts": { "as KeyMade": 1, "as Partial<Credentials>": 1, "as T": 1 },
+  "apps/server/src/cli/main.ts": { "as {code ?: string; input ?: string}": 1 },
+  "apps/server/src/cli/remote.ts": {
+    "as InputSchema": 1,
+    "as Record<string, unknown>| undefined": 1,
+    "as {type: string; text ?: string}[] | undefined": 1
+  },
+  "apps/server/src/cli/reportScheduleEvidence.ts": { "as {at ?: string}": 1 },
+  "apps/server/src/db/client.ts": {
+    "as Db": 3,
+    "as Error": 2,
+    "as PGlite": 1,
+    "as Promise<Blob>": 1,
+    "as Promise<{rows: Record<string, unknown>[];}>": 1,
+    "as T['_']['columns'] & {orgId ?: unknown}": 1,
+    "as Tx": 1,
+    "as never": 2,
+    "as typeof pool.connect": 1,
+    "as typeof pool.end": 1,
+    "as unknown": 3,
+    "as {code ?: unknown; constraint ?: unknown}": 1,
+    "as {rowCount ?: number | null; affectedRows ?: number}": 1,
+    "as {rows: Record<string, unknown>[]}": 1,
+    "as {rows: T[]}": 1
+  },
+  "apps/server/src/db/org.ts": { "as unknown": 1, "as {rows: {role: string}[]}": 1 },
+  "apps/server/src/demo/drive.ts": { "KINDS[0]!": 1 },
+  "apps/server/src/demo/fleet.ts": {
+    "DEPOTS[...]!": 1,
+    "FAULTS[...]!": 1,
+    "MODELS[...]!": 1,
+    "groups[...]!": 1
+  },
+  "apps/server/src/demo/index.ts": { "team[0]!": 1 },
+  "apps/server/src/demo/road.ts": {
+    "as Record<string, number[][]>": 1,
+    "as [number, number][] | undefined": 1,
+    "from.at(...)!": 1,
+    "from[...]!": 5,
+    "path[...]!": 4
+  },
+  "apps/server/src/demo/showcase.ts": { "getTemplate(...)!": 1 },
+  "apps/server/src/demo/zones.ts": { "ring[0]!": 1 },
+  "apps/server/src/domain/alerts/deeds.ts": { "as string[]": 1 },
+  "apps/server/src/domain/alerts/drivers.ts": { "as {units ?: AlertDriverUnits} | undefined": 1 },
+  "apps/server/src/domain/alerts/endpoints.ts": { "as WebhookEndpointRow": 1 },
+  "apps/server/src/domain/alerts/fire.ts": {
+    "as AlertEdge | undefined": 1,
+    "as | Record<string, {behavior ?: {maxInactiveS ?: number}}>| undefined": 1
+  },
+  "apps/server/src/domain/alerts/history.ts": {
+    "as | Record<string, CalculatorDocument | undefined>| undefined": 1
+  },
+  "apps/server/src/domain/alerts/media.ts": { "as string[]": 1 },
+  "apps/server/src/domain/alerts/moments.ts": { "as Vehicle": 1 },
+  "apps/server/src/domain/alerts/rejudge.ts": { "as Partitioned | undefined": 1 },
+  "apps/server/src/domain/alerts/store.ts": { "as Alert": 2, "as AlertAction[]": 1 },
+  "apps/server/src/domain/alerts/tries.ts": { "as string[]": 1 },
+  "apps/server/src/domain/alerts/validate.ts": { "as SensorType": 3, "as number": 2 },
+  "apps/server/src/domain/assistant/provider.ts": { "as Call": 1, "as Record<string, unknown>": 2 },
+  "apps/server/src/domain/commands/dispatch.ts": { "row.sentAt!": 1 },
+  "apps/server/src/domain/commands/history.ts": { "as Detail": 4 },
+  "apps/server/src/domain/commands/queue.ts": { "[0]!": 1, "row!": 1 },
+  "apps/server/src/domain/commands/templateCheck.ts": { "as CommandName": 1 },
+  "apps/server/src/domain/commands/templateDecision.ts": { "as CommandName": 1 },
+  "apps/server/src/domain/commands/templateRuns.ts": {
+    "as CommandState | null": 1,
+    "as DeviceProtocol | null": 1,
+    "as Error": 1
+  },
+  "apps/server/src/domain/commands/templates.ts": { "(...)!": 1 },
+  "apps/server/src/domain/core/clock.ts": { "as Clock": 1 },
+  "apps/server/src/domain/core/geocode.ts": { "as Reply": 1 },
+  "apps/server/src/domain/dashboards/dashboard.ts": {
+    "[0]!": 1,
+    "as ReportTemplate & {[DRIVER_SELECTION] ?: DriverSelection}": 1
+  },
+  "apps/server/src/domain/dashboards/driverScopes.ts": { "as ReportTemplate": 2 },
+  "apps/server/src/domain/dashboards/report.ts": {
+    "[0]!": 1,
+    "as Raw[]": 1,
+    "as Record<string, unknown>": 1,
+    "as ReportTemplate & {[DRIVER_SELECTION]: Map<string, Set<string>>}": 1,
+    "as object": 1
+  },
+  "apps/server/src/domain/dashboards/schedule.ts": { "as readonly string[]": 1, "row!": 1 },
+  "apps/server/src/domain/dashboards/scheduleBoundary.ts": {
+    "as [number, number]": 1,
+    "startMonth!": 1,
+    "startYear!": 1
+  },
+  "apps/server/src/domain/dashboards/scheduleExecution.ts": {
+    "as Parameters<typeof measurementOf>[0]": 1,
+    "as Person[]": 1
+  },
+  "apps/server/src/domain/dashboards/scheduleInput.ts": { "as ReportScheduleRefusalField": 1 },
+  "apps/server/src/domain/dashboards/scheduleZones.ts": { "as ReportScheduleCadence": 1 },
+  "apps/server/src/domain/dashboards/template.ts": { "as Record<string, unknown>": 1 },
+  "apps/server/src/domain/dashboards/templates/index.ts": { "as ContractWidget": 1 },
+  "apps/server/src/domain/drivers/assignments.ts": {
+    "as SQL": 2,
+    "as typeof driverAssignment.$inferSelect": 1
+  },
+  "apps/server/src/domain/drivers/drivers.ts": {
+    "as DriverRow": 2,
+    "as Driver['status']": 2,
+    "as SQL": 1,
+    "as readonly string[]": 1,
+    "as readonly unknown[]": 1,
+    "as string": 2
+  },
+  "apps/server/src/domain/drivers/evidence.ts": { "periods[...]!": 1 },
+  "apps/server/src/domain/drivers/groups.ts": { "as DriverGroup": 1, "as string[]": 1 },
+  "apps/server/src/domain/drivers/idents.ts": {
+    "as DriverIdent['kind']": 1,
+    "as IdentRow": 1,
+    "as readonly unknown[]": 1
+  },
+  "apps/server/src/domain/events/digest.ts": { "as 'from' | 'to'": 1 },
+  "apps/server/src/domain/events/eventThread.ts": {
+    "[0]!": 2,
+    "as string": 1,
+    "as string | null": 2
+  },
+  "apps/server/src/domain/events/events.ts": { "as CardStatus": 1, "as string[]": 1 },
+  "apps/server/src/domain/events/hotspots.ts": { "places.get(...)!": 1 },
+  "apps/server/src/domain/events/weather.ts": { "as number": 3 },
+  "apps/server/src/domain/fleet/channels.ts": { "as {name ?: unknown; on ?: unknown}": 1 },
+  "apps/server/src/domain/fleet/deviceLog.ts": { "as SQL[]": 1 },
+  "apps/server/src/domain/fleet/layouts.ts": { "[0]!": 1, "as Record<string, unknown>": 1 },
+  "apps/server/src/domain/fleet/protocol.ts": {
+    "as unknown": 1,
+    "as {rows: {changed: boolean}[]}": 1
+  },
+  "apps/server/src/domain/fleet/rekey.ts": { "as DeviceProtocol | null": 1 },
+  "apps/server/src/domain/fleet/unitGroups.ts": { "as UnitGroup": 2, "as string[]": 1 },
+  "apps/server/src/domain/fleet/unitImport.ts": {
+    "[0]!": 1,
+    "as Fields": 1,
+    "as NewUnit": 1,
+    "as Partial<Fields>": 1,
+    "as keyof Fields": 1,
+    "as string": 4
+  },
+  "apps/server/src/domain/fleet/unitInput.ts": { "as TripNumber": 1, "as TripPatch": 1 },
+  "apps/server/src/domain/fleet/unitViews.ts": {
+    "as {views ?: unknown; deleted ?: unknown} | null | undefined": 1
+  },
+  "apps/server/src/domain/fleet/units.ts": { "as Record<string, OpenTrip>": 1 },
+  "apps/server/src/domain/fleet/vehicles.ts": {
+    "as UnitColor": 1,
+    "as UnitIcon": 1,
+    "as Vehicle['trip']": 1
+  },
+  "apps/server/src/domain/fleet/vin.ts": { "as {Results ?: Record<string, string>[]}": 1 },
+  "apps/server/src/domain/ingest/capturedInputs.ts": { "as readonly string[]": 2 },
+  "apps/server/src/domain/ingest/decisionInputs.ts": { "as NormalizedMessage[]": 1 },
+  "apps/server/src/domain/ingest/engineInputs.ts": { "as Date": 3 },
+  "apps/server/src/domain/ingest/fileDrops.ts": {
+    "as unknown": 1,
+    "as {rows: {key: string}[]}": 1
+  },
+  "apps/server/src/domain/ingest/ingest.ts": {
+    "as Vehicle": 1,
+    "as {requestId ?: unknown; result ?: unknown}": 1
+  },
+  "apps/server/src/domain/ingest/ingestLanes.ts": { "as {requestId ?: unknown}": 1 },
+  "apps/server/src/domain/ingest/metrics.ts": { "as Record<string, unknown>": 1 },
+  "apps/server/src/domain/ingest/momentState.ts": {
+    "as (typeof ALWAYS)[number]": 1,
+    "as string | number | boolean": 1
+  },
+  "apps/server/src/domain/ingest/owners.ts": {
+    "as never": 1,
+    "as unknown[]": 1,
+    "as {at ?: unknown}": 1,
+    "as {requestId ?: unknown} | null": 1,
+    "as {storageKey: string}": 1,
+    "as {timestamp ?: unknown; at ?: unknown}": 1
+  },
+  "apps/server/src/domain/ingest/params.ts": {
+    "as number": 1,
+    "as unknown": 1,
+    "as {after ?: Change}": 1,
+    "as {before ?: Change; after ?: Change}": 1,
+    "as {before ?: Change}": 1,
+    "as {rows: {ident: string; at: string | Date; next: string | Date | null}[];}": 1
+  },
+  "apps/server/src/domain/ingest/paramsRead.ts": {
+    "as (typeof ahead)[number]": 1,
+    "as Date": 1,
+    "as Map<string, Value | null>": 1
+  },
+  "apps/server/src/domain/ingest/positions.ts": {
+    "as unknown": 1,
+    "as {rows: {ident: string; at: Date | string | null; lat: number; lon: number; heard_at: Date | string | null; stored_at: Date | string | null;}[];}": 1
+  },
+  "apps/server/src/domain/ingest/queue.ts": { "as IngestBatch": 1, "as Owed": 1, "as number": 1 },
+  "apps/server/src/domain/ingest/replay.ts": { "as Date": 1 },
+  "apps/server/src/domain/ingest/sanitize.ts": { "as Record<string, unknown>": 1 },
+  "apps/server/src/domain/ingest/sensorReadings.ts": { "as SensorType": 1 },
+  "apps/server/src/domain/ingest/sensors.ts": { "as {id ?: unknown}": 1 },
+  "apps/server/src/domain/ingest/series.ts": { "as SensorType": 1 },
+  "apps/server/src/domain/ingest/tripThread.ts": { "[0]!": 1 },
+  "apps/server/src/domain/media/camera.ts": {
+    "as number": 1,
+    "as {state ?: unknown; rttMs ?: unknown; heartbeatSeconds ?: unknown;} | null": 1
+  },
+  "apps/server/src/domain/media/footage.ts": {
+    "[0]!": 1,
+    "as PullMode": 1,
+    "as Quality": 1,
+    "as {at ?: unknown; note ?: unknown}": 1
+  },
+  "apps/server/src/domain/media/incident.ts": { "as Buffer": 1, "as Record<string, unknown>": 1 },
+  "apps/server/src/domain/media/openPull.ts": { "channels[0]!": 1 },
+  "apps/server/src/domain/media/recordings.ts": { "[0]!": 3 },
+  "apps/server/src/domain/media/share/clip.ts": { "[0]!": 2 },
+  "apps/server/src/domain/media/share/common.ts": { "as string": 1 },
+  "apps/server/src/domain/media/share/screen.ts": { "[0]!": 2, "as {answer ?: object}[]": 1 },
+  "apps/server/src/domain/media/stories.ts": { "as SQL<StoryKind>": 1 },
+  "apps/server/src/domain/media/storyComments.ts": { "[0]!": 1 },
+  "apps/server/src/domain/people/names.ts": { "[0]!": 1 },
+  "apps/server/src/domain/people/people.ts": { "[0]!": 4 },
+  "apps/server/src/domain/sensors/compile.ts": {
+    "as Node": 2,
+    "as SensorType": 1,
+    "as unknown": 1,
+    "as {ast: Node; functions: Record<string, (args: Value[]) => Value>;}": 1
+  },
+  "apps/server/src/domain/sensors/config.ts": {
+    "as (keyof SensorDef)[]": 1,
+    "as Row": 1,
+    "as SensorDef": 1,
+    "as z.infer<typeof sensorBody>": 1
+  },
+  "apps/server/src/domain/sensors/defaults.ts": { "as SensorType": 1 },
+  "apps/server/src/domain/sensors/evaluate.ts": { "as SensorType": 1, "as number": 1 },
+  "apps/server/src/domain/sensors/follow.ts": { "as SensorType": 1, "as string": 2 },
+  "apps/server/src/domain/sensors/templateCheck.ts": { "as SensorType": 1 },
+  "apps/server/src/domain/sensors/templateWrites.ts": {
+    "as SensorTemplateEntry": 1,
+    "as SensorType": 1,
+    "as string": 1,
+    "as {name ?: unknown} | null": 1
+  },
+  "apps/server/src/domain/settings/brand.ts": {
+    "as (typeof BRAND_IMAGE_TYPES)[number]": 1,
+    "as Record<string, unknown>": 2,
+    "as readonly string[]": 1
+  },
+  "apps/server/src/domain/settings/settings.ts": {
+    "as (keyof Settings)[]": 1,
+    "as Record<string, unknown>": 1,
+    "as Role[]": 1,
+    "as readonly string[]": 1
+  },
+  "apps/server/src/domain/tacho/compliance.ts": { "as TachoInfringement['rule']": 1 },
+  "apps/server/src/domain/tacho/due.ts": {
+    "as (Covering & {cardExpiresOn: string | null; receivedAt: Date;})[]": 1,
+    "as readonly string[]": 2
+  },
+  "apps/server/src/domain/tacho/export.ts": { "as AsyncIterable<Uint8Array>": 1 },
+  "apps/server/src/domain/tacho/files.ts": {
+    "as Joined": 3,
+    "as Joined | undefined": 1,
+    "as Joined[]": 1,
+    "as SQL": 2,
+    "as TachoFile['kind']": 1,
+    "as readonly string[]": 1
+  },
+  "apps/server/src/domain/tacho/sync.ts": { "as string": 1 },
+  "apps/server/src/domain/threads.fixture.ts": {
+    "as (... args: unknown[]) => Promise<never[]>": 1,
+    "as T": 1,
+    "as string": 1,
+    "as {distance ?: number}": 1,
+    "as {replayChunk: number; replayChunksPerSweep: number; replayMostFailures: number;}": 1
+  },
+  "apps/server/src/domain/timeAlerts/config.ts": {
+    "as TimeOccurrence['status']": 1,
+    "nextSlot(...)!": 1
+  },
+  "apps/server/src/domain/timeAlerts/recipients.ts": {
+    "as NonNullable<TimeRefusal['field']>": 1,
+    "as {recipientIds ?: unknown}": 1
+  },
+  "apps/server/src/domain/trash/tables.ts": { "as string": 2 },
+  "apps/server/src/domain/trash/trash.ts": {
+    "as {cause ?: unknown}": 1,
+    "as {code ?: unknown; constraint ?: unknown}": 1
+  },
+  "apps/server/src/domain/zones/groups.ts": { "as ZoneGroup": 1, "as string[]": 1 },
+  "apps/server/src/domain/zones/shape.ts": {
+    "a[0]!": 2,
+    "as LonLat[][]": 1,
+    "as Point": 9,
+    "as [Point, Point]": 1
+  },
+  "apps/server/src/domain/zones/visits.ts": { "as Found": 1 },
+  "apps/server/src/domain/zones/zones.ts": { "as Zone": 2 },
+  "apps/server/src/index.ts": { "as Server": 1 },
+  "apps/server/src/infra/gateway.ts": {
+    "as {error ?: unknown; code ?: unknown}": 1,
+    "as {terminalResponse ?: unknown; driverAction ?: unknown;} | null": 1,
+    "as {text ?: unknown; rttMs ?: unknown;}": 1
+  },
+  "apps/server/src/infra/geoip.fixture.ts": { "as (0 | 1)[]": 1, "as 0 | 1": 1 },
+  "apps/server/src/infra/mapLimit.ts": { "as T": 1 },
+  "apps/server/src/infra/outbound.ts": {
+    "as LookupAddress[]": 1,
+    "as LookupFn": 1,
+    "as never": 1,
+    "as string": 1
+  },
+  "apps/server/src/infra/push.ts": { "as JsonWebKeyInput": 2 },
+  "apps/server/src/infra/redact.ts": { "as Record<string, unknown>": 1, "as T": 3 },
+  "apps/server/src/infra/tachosync.ts": {
+    "as unknown": 1,
+    "as {id ?: unknown; fileName ?: unknown; downloadTime ?: unknown; company ?: unknown;}": 1,
+    "as {id ?: unknown; name ?: unknown; childCompanies ?: unknown}": 1,
+    "as {id ?: unknown} | null": 1,
+    "as {items ?: unknown[] | null; hasNext ?: unknown; totalPages ?: unknown;}": 1,
+    "as {message ?: unknown; entries ?: {message ?: unknown}[]}": 1
+  },
+  "apps/server/src/infra/totp.ts": { "digest[...]!": 1 },
+  "apps/server/src/infra/webStream.ts": { "as ReadableStream": 1, "as unknown": 1 },
+  "apps/server/src/jobs/intervals.ts": {
+    "as Pending": 1,
+    "as Record<string, unknown>": 1,
+    "as ResolvedProfile<K>": 1,
+    "as unknown": 1,
+    "as {at ?: string; since ?: string} | undefined": 1,
+    "as {behavior ?: {maxInactiveS ?: number}}": 1
+  },
+  "apps/server/src/mcp/measure.ts": { "as keyof typeof FLEET_CATALOG.sources": 1 },
+  "apps/server/src/mcp/measureAnswers.ts": {
+    "as Record<string, unknown>[]": 1,
+    "as number": 1,
+    "as unknown[]": 1
+  },
+  "apps/server/src/mcp/measureFields.ts": { "as Record<string, unknown>": 1, "as unknown[]": 1 },
+  "apps/server/src/mcp/measureInput.ts": {
+    "as Record<string, unknown>": 1,
+    "as number": 1,
+    "as string": 2
+  },
+  "apps/server/src/mcp/measureOutput.ts": { "as Record<string, unknown>": 6 },
+  "apps/server/src/mcp/measureReport.ts": {
+    "as Record<string, unknown>": 1,
+    "as Record<string, unknown>[]": 1,
+    "as string": 2
+  },
+  "apps/server/src/mcp/server.ts": { "as Answer": 1, "as Record<string, unknown>": 2 },
+  "apps/server/src/mcp/shapes.ts": { "as Record<string, unknown>": 2 },
+  "apps/server/src/mcp/tools/alerts.ts": {
+    "as number": 3,
+    "as string | undefined": 2,
+    "as string[]": 2
+  },
+  "apps/server/src/mcp/tools/commands.ts": {
+    "as number": 1,
+    "as string | undefined": 1,
+    "as string[]": 1
+  },
+  "apps/server/src/mcp/tools/dashboards.ts": {
+    "as number": 1,
+    "as string | undefined": 2,
+    "as string[]": 2
+  },
+  "apps/server/src/mcp/tools/events.ts": {
+    "as number": 1,
+    "as number | undefined": 1,
+    "as string | undefined": 10,
+    "as string[]": 1
+  },
+  "apps/server/src/mcp/tools/index.ts": {
+    "ALERT_READS.alert_firings!": 1,
+    "ALERT_READS.list_alerts!": 1,
+    "ALERT_READS.test_alert!": 1,
+    "COMMAND_READS.list_commands!": 1,
+    "DASHBOARD_READS.list_dashboards!": 1,
+    "DASHBOARD_READS.run_dashboard!": 1,
+    "EVENT_READS.get_event!": 1,
+    "EVENT_READS.get_fleet_digest!": 1,
+    "EVENT_READS.list_events!": 1,
+    "SENSOR_READS.list_sensor_config!": 1,
+    "SENSOR_READS.read_sensors!": 1,
+    "SETTINGS_READS.describe_schema!": 1,
+    "SETTINGS_READS.get_settings!": 1,
+    "SETTINGS_READS.list_audit!": 1,
+    "SETTINGS_READS.list_people!": 1,
+    "SETTINGS_READS.list_saved_reports!": 1,
+    "UNIT_READS.find_nearest_units!": 1,
+    "UNIT_READS.get_idling!": 1,
+    "UNIT_READS.get_trip_thread!": 1,
+    "UNIT_READS.get_unit!": 1,
+    "UNIT_READS.list_trips!": 1,
+    "UNIT_READS.list_unit_groups!": 1,
+    "UNIT_READS.list_units!": 1,
+    "UNIT_READS.read_device_log!": 1,
+    "ZONE_READS.list_zone_groups!": 1,
+    "ZONE_READS.list_zones!": 1,
+    "ZONE_READS.zone_visits!": 1
+  },
+  "apps/server/src/mcp/tools/sensors.ts": { "as string | undefined": 1 },
+  "apps/server/src/mcp/tools/settings.ts": {
+    "as keyof typeof SHAPES | undefined": 1,
+    "as number": 3,
+    "as string | undefined": 7,
+    "as string[]": 3
+  },
+  "apps/server/src/mcp/tools/units.ts": {
+    "as number": 6,
+    "as number | undefined": 3,
+    "as string | undefined": 11,
+    "as string[]": 6
+  },
+  "apps/server/src/mcp/tools/zones.ts": {
+    "as number": 3,
+    "as string | undefined": 3,
+    "as string[]": 3
+  },
+  "apps/server/src/mcp/wire.ts": { "as Record<string, unknown>": 1 },
+  "apps/server/src/mcp/writes/dashboards.ts": { "as number": 1 },
+  "apps/server/src/mcp/writes/events.ts": { "as CardStatus": 1 },
+  "apps/server/src/mcp/writes/settings.ts": { "as SettingsChange": 1 },
+  "apps/server/src/mcp/writes/units.ts": { "as UnitImportRow[]": 1 },
+  "apps/server/src/ports/disk.ts": { "as NodeJS.ErrnoException": 2 },
+  "apps/server/src/ports/memory.ts": { "as T | undefined": 1, "as number | undefined": 1 },
+  "apps/server/src/reports/dashboard.ts": {
+    "as Record<string, unknown>": 3,
+    "as ReportTemplate": 1,
+    "as StoredDefinition": 1,
+    "as Widget['query']": 1,
+    "as object": 1,
+    "as {field ?: string}[] | undefined": 1,
+    "as {window ?: {from ?: unknown; to ?: unknown}}": 1
+  },
+  "apps/server/src/reports/definition.ts": {
+    "as Record<string, unknown>| undefined": 1,
+    "as ReportSpec": 1,
+    "as {cards ?: unknown}": 2,
+    "widget!": 1
+  },
+  "apps/server/src/reports/engine/drivers.ts": {
+    "as (number | {at: unknown; value ?: unknown; key ?: unknown})[]": 1,
+    "as DriverSpan[]": 1,
+    "as Record<string, string>| undefined": 1,
+    "cuts[...]!": 2
+  },
+  "apps/server/src/reports/engine/index.ts": { "as C": 2, "as Catalog": 1, "as S": 4 },
+  "apps/server/src/reports/engine/pure.ts": {
+    "WEEKDAYS[...]!": 2,
+    "as Raw | undefined": 1,
+    "as Record<string, unknown>": 1
+  },
+  "apps/server/src/reports/engine/rows.ts": {
+    "as never": 1,
+    "as number": 2,
+    "as number | undefined": 1
+  },
+  "apps/server/src/reports/engine/spec.ts": {
+    "as number": 1,
+    "as string": 1,
+    "as {[DRIVER_SELECTION] ?: ReportSpec[typeof DRIVER_SELECTION]}": 2
+  },
+  "apps/server/src/reports/fleet/events.ts": { "as number": 2, "busiest!": 1 },
+  "apps/server/src/reports/fleet/presets.ts": { "as Record<string, unknown>": 1, "as string[]": 1 },
+  "apps/server/src/reports/fleet/sql.ts": {
+    "as Record<string, string>| null": 2,
+    "as V": 1,
+    "as number[] | null": 1,
+    "prefix[...]!": 1,
+    "run.prefix[...]!": 2,
+    "sorted[...]!": 1
+  },
+  "apps/server/src/reports/fleet/stops.ts": { "spots[...]!": 1 },
+  "apps/server/src/reports/fleet/zones.ts": {
+    "as Geometry": 1,
+    "as keyof typeof ENGINE_TYPE": 1,
+    "as number | null": 3,
+    "as string[] | null": 1,
+    "points.at(...)!": 1,
+    "points[0]!": 1
+  },
+  "apps/server/src/reports/geofence.ts": { "as Rings": 1, "as Rings[]": 1 },
+  "apps/server/src/reports/refusal.ts": {
+    "as IssueShape | undefined": 1,
+    "as SchemaNode": 1,
+    "as unknown": 1
+  },
+  "apps/server/src/reports/typed.ts": { "as Record<string, unknown>": 1, "as unknown[]": 1 },
+  "apps/server/src/routes/alerts.ts": { "as {actions ?: unknown}": 1, "as | Alert | Refusal": 1 },
+  "apps/server/src/routes/apiLog.ts": { "as Json": 1 },
+  "apps/server/src/routes/assistant.ts": {
+    "as 400 | 409 | 502 | undefined": 1,
+    "as AssistantErrorCode": 1,
+    "c.get(...)!": 1
+  },
+  "apps/server/src/routes/audit.ts": { "as Record<string, unknown>": 1 },
+  "apps/server/src/routes/auth.ts": { "c.get(...)!": 6 },
+  "apps/server/src/routes/commandTemplates.ts": { "c.get(...)!": 3 },
+  "apps/server/src/routes/commands.ts": { "c.get(...)!": 1 },
+  "apps/server/src/routes/dashboards.ts": { "as Over": 1 },
+  "apps/server/src/routes/drift.ts": { "as Route['method']": 1 },
+  "apps/server/src/routes/events.ts": { "as AsyncIterable<Uint8Array>": 1, "c.get(...)!": 3 },
+  "apps/server/src/routes/ingest.ts": { "as IngestBatch": 1 },
+  "apps/server/src/routes/keys.ts": { "as {name ?: unknown}": 1 },
+  "apps/server/src/routes/kit.ts": { "as T": 1, "c.get(...)!": 1 },
+  "apps/server/src/routes/live.ts": { "c.get(...)!": 1 },
+  "apps/server/src/routes/mcp.ts": {
+    "as {result ?: {_meta ?: Record<string, unknown>}}": 1,
+    "oauth!": 1
+  },
+  "apps/server/src/routes/me.ts": { "as Appearance": 1, "as keyof Appearance": 1 },
+  "apps/server/src/routes/media.ts": {
+    "[0]!": 1,
+    "as AsyncIterable<Uint8Array>": 1,
+    "c.get(...)!": 3
+  },
+  "apps/server/src/routes/oauth.ts": { "c.get(...)!": 2 },
+  "apps/server/src/routes/oauthGrants.ts": { "c.get(...)!": 2 },
+  "apps/server/src/routes/ownAccount.ts": { "c.get(...)!": 1 },
+  "apps/server/src/routes/ownEmail.ts": { "c.get(...)!": 1 },
+  "apps/server/src/routes/ownKeys.ts": { "c.get(...)!": 4 },
+  "apps/server/src/routes/ownPasskeys.ts": { "c.get(...)!": 5 },
+  "apps/server/src/routes/push.ts": { "c.get(...)!": 3 },
+  "apps/server/src/routes/reports.ts": {
+    "as 400 | 403 | 404 | 409": 1,
+    "as 403 | 404 | 409": 1,
+    "as Format | undefined": 1
+  },
+  "apps/server/src/routes/sd.ts": {
+    "as Record<string, unknown>": 2,
+    "as {resources ?: unknown}": 1
+  },
+  "apps/server/src/routes/settings.ts": { "as (keyof StoredSettings)[]": 1 },
+  "apps/server/src/routes/timeAlerts.ts": { "as 404 | 409": 1, "c.get(...)!": 2 },
+  "apps/server/src/routes/trips.ts": {
+    "as (typeof PURPOSES)[number]": 1,
+    "as (typeof PURPOSES)[number] | null": 1,
+    "c.get(...)!": 1
+  },
+  "apps/server/src/routes/unitGroups.ts": { "c.get(...)!": 1 },
+  "apps/server/src/routes/vehicles.ts": { "c.get(...)!": 1 },
+  "apps/server/src/routes/zoneGroups.ts": { "c.get(...)!": 1 },
+  "apps/server/src/routes/zones.ts": { "as Date | undefined": 2, "c.get(...)!": 1 },
+  "apps/web/src/api/all-pages.ts": { "as unknown[]": 2 },
+  "apps/web/src/api/client.ts": { "as Record<string, unknown>": 1, "as T": 3 },
+  "apps/web/src/api/infinite.tsx": { "as T[]": 2 },
+  "apps/web/src/api/schemas.ts": { "as AnySchema": 1, "as unknown": 1 },
+  "apps/web/src/api/share.ts": { "as T": 2 },
+  "apps/web/src/api/stream.ts": { "as MessageEvent": 1, "as Shout": 1 },
+  "apps/web/src/api/useSend.ts": { "as Error": 1 },
+  "apps/web/src/app/appearance.ts": {
+    "as (keyof Appearance)[]": 1,
+    "as Appearance": 1,
+    "as Record<string, unknown>": 2
+  },
+  "apps/web/src/app/nav/settings.ts": { "SETTINGS_SECTIONS[0]!": 1 },
+  "apps/web/src/charts/cells.ts": { "as Shape": 1 },
+  "apps/web/src/charts/lanes.tsx": { "as Element": 1 },
+  "apps/web/src/charts/style.tsx": { "as [number, number, number, number,]": 1 },
+  "apps/web/src/charts/tones.ts": { "as Record<string, string>": 1 },
+  "apps/web/src/components/domain/DeviceRows.tsx": { "as UnitProtocol": 1 },
+  "apps/web/src/components/domain/TripRows.tsx": {
+    "as Record<TripNumber, {label: () => string; read: Read}>": 1,
+    "as TripSettings['detection']": 1
+  },
+  "apps/web/src/components/domain/UnitRows.tsx": { "as Unit['color']": 1, "as Unit['icon']": 1 },
+  "apps/web/src/components/domain/arrange.tsx": { "as Element": 1 },
+  "apps/web/src/components/domain/editor/Rich.tsx": { "as string": 1 },
+  "apps/web/src/components/domain/event/tabs.tsx": { "as CardStatus": 2, "as TripPurpose": 1 },
+  "apps/web/src/components/domain/event/view.tsx": { "as {by ?: string | null}": 1 },
+  "apps/web/src/components/domain/event/window.tsx": { "as {endedAt ?: unknown}": 1 },
+  "apps/web/src/components/domain/fleet.tsx": { "as View | null": 1, "as [Unit]": 2 },
+  "apps/web/src/components/domain/map-views.ts": { "as View": 1, "as string": 1 },
+  "apps/web/src/components/domain/modules/video.tsx": { "as VideoTab | null": 1 },
+  "apps/web/src/components/domain/sensors/pickers.tsx": {
+    "as Record<SensorTone, (p: {className ?: string}) => React.JSX.Element>": 1
+  },
+  "apps/web/src/components/domain/track-lines.ts": {
+    "as [number, number]": 1,
+    "as maplibregl.GeoJSONSource | undefined": 1
+  },
+  "apps/web/src/components/domain/track-marks.tsx": {
+    "as HTMLButtonElement": 2,
+    "as Mark": 2,
+    "as [number, number]": 1
+  },
+  "apps/web/src/components/domain/track-math.ts": { "as TrackPoint": 2, "as number": 5 },
+  "apps/web/src/components/domain/track.tsx": {
+    "as [number, number]": 3,
+    "as maplibregl.GeoJSONSource | undefined": 1
+  },
+  "apps/web/src/components/domain/vehicle-cue.ts": {
+    "as HTMLElement | null": 1,
+    "as UnitStatus | undefined": 1
+  },
+  "apps/web/src/components/domain/vehicle-model.ts": {
+    "as Material": 1,
+    "as Mesh": 1,
+    "as MeshStandardMaterial": 1,
+    "as never": 1
+  },
+  "apps/web/src/components/domain/zone-layer.ts": {
+    "as [number, number]": 3,
+    "as maplibregl.GeoJSONSource | undefined": 1
+  },
+  "apps/web/src/components/domain/zone-map.tsx": { "as maplibregl.GeoJSONSource | undefined": 1 },
+  "apps/web/src/components/layout/Sidebar/index.tsx": { "as Node": 1 },
+  "apps/web/src/components/layout/SplitView.tsx": { "as React.CSSProperties": 2 },
+  "apps/web/src/components/ui/field/calendar-lazy.tsx": { "as CSSProperties": 1 },
+  "apps/web/src/components/ui/field/row.tsx": {
+    "as ReactElement<{id ?: string; 'aria-label' ?: string}>": 1
+  },
+  "apps/web/src/components/ui/field/typed.ts": { "as (typeof order)[number]": 1, "as Date": 1 },
+  "apps/web/src/components/ui/setting-rows/popup-keys.ts": { "as HTMLElement": 2 },
+  "apps/web/src/components/ui/setting-rows/value.tsx": { "as string | null": 1 },
+  "apps/web/src/components/ui/table/table.tsx": { "as T": 1 },
+  "apps/web/src/domain/geofence/index.ts": { "as Point": 2, "as [number, number]": 1 },
+  "apps/web/src/domain/geofence/rings.ts": { "as (typeof edges)[0]": 2, "as Point": 4 },
+  "apps/web/src/domain/kml.ts": { "as El": 1, "as ZonePart['points'][]": 1 },
+  "apps/web/src/domain/period.ts": { "as PresetKey | null": 3 },
+  "apps/web/src/format.ts": { "as Intl.NumberFormat": 1, "as string": 1 },
+  "apps/web/src/lib/keys.ts": { "as HTMLElement | null": 1, "as Node": 1 },
+  "apps/web/src/lib/location.ts": { "as BackgroundState": 1, "as Record<string, unknown>": 1 },
+  "apps/web/src/lib/passkeys.ts": { "as PublicKeyCredential": 1, "as T": 1 },
+  "apps/web/src/lib/persist.ts": { "as T | null": 1 },
+  "apps/web/src/mock/dashboards/answer.ts": { "as ReportSpec": 1, "as unknown[]": 1 },
+  "apps/web/src/mock/demo.ts": { "as Body": 1, "as typeof EventSource": 1, "as unknown": 1 },
+  "apps/web/src/mock/fields.ts": {
+    "as FieldCatalog": 1,
+    "as unknown": 1,
+    "as {columns: Record<string, Record<string, ReportResult['columns'][number]>>}": 1
+  },
+  "apps/web/src/mock/fixtures/drivers.ts": {
+    "as DriverAssignment['source']": 1,
+    "as Driver['status']": 1,
+    "as number": 4,
+    "as string": 1,
+    "as string | null": 1
+  },
+  "apps/web/src/mock/fixtures/media.ts": { "media[11]!": 1, "media[1]!": 1, "media[7]!": 1 },
+  "apps/web/src/mock/fixtures/tacho.ts": {
+    "at(...)!": 1,
+    "cards[...]!": 2,
+    "drivers.find(...)!": 1,
+    "idents[0]!": 2,
+    "units.find(...)!": 1
+  },
+  "apps/web/src/mock/fixtures/time.ts": { "list[...]!": 1 },
+  "apps/web/src/mock/fixtures/units.ts": { "path[0]!": 1, "roundOf(...)!": 1 },
+  "apps/web/src/mock/handle/boards.ts": {
+    "as DashboardDefinitionIn": 4,
+    "as ReportScheduleBody": 1,
+    "as ReportTemplate": 2,
+    "as RunReportBody": 1,
+    "as string | undefined": 2,
+    "as string[]": 2,
+    "as unknown": 2,
+    "screens[0]!": 1
+  },
+  "apps/web/src/mock/handle/commandState.ts": {
+    "TEMPLATES[...]!": 1,
+    "TEMPLATES[1]!": 2,
+    "as UnitCommandBody": 1,
+    "as UnitCommand['name']": 1,
+    "as UnitCommand['properties']": 1,
+    "units[2]!": 1
+  },
+  "apps/web/src/mock/handle/commands.ts": { "as Partial<CommandTemplate>": 1 },
+  "apps/web/src/mock/handle/events.ts": { "as CardStatus": 1, "as string | null": 1 },
+  "apps/web/src/mock/handle/fleet.ts": {
+    "as UnitColor": 2,
+    "as UnitIcon": 2,
+    "as typeof u.channels": 1
+  },
+  "apps/web/src/mock/handle/media.ts": {
+    "as Layout['tiles']": 1,
+    "as SdRequest['mode']": 1,
+    "as number[]": 1,
+    "as string[]": 1,
+    "as {at: string; note ?: string}": 1,
+    "files[0]!": 2,
+    "media[0]!": 1,
+    "sdRequests[...]!": 1,
+    "units[0]!": 1
+  },
+  "apps/web/src/mock/handle/people.ts": { "as 'at' | 'actor' | 'action' | null": 1, "as Role": 2 },
+  "apps/web/src/mock/handle/settings.ts": {
+    "as Partial<Settings>": 1,
+    "as UnitViewsIn": 1,
+    "as unknown": 1,
+    "as {name: string}": 1
+  },
+  "apps/web/src/mock/handle/tacho.ts": {
+    "as Record<K, T[]>& {total: number; page: number; pageSize: number}": 1
+  },
+  "apps/web/src/mock/handle/templateRefusals.ts": { "as Record<string, unknown>": 1 },
+  "apps/web/src/mock/handle/trips.ts": { "as TripRef['purpose']": 1 },
+  "apps/web/src/mock/handle/unitImport.ts": { "as UnitImportRow[]": 1, "as string[]": 1 },
+  "apps/web/src/mock/handle/unitTrip.ts": {
+    "as TripNumber": 1,
+    "as TripSettings": 1,
+    "as keyof TripSettings": 3
+  },
+  "apps/web/src/mock/hotspots.ts": { "as [number, number]": 1 },
+  "apps/web/src/mock/live.ts": { "PHASES[0]!": 1 },
+  "apps/web/src/mock/roads.ts": {
+    "as Point[]": 1,
+    "as {from: string; to: string; path: Point[]}[]": 1,
+    "from.at(...)!": 1,
+    "from[...]!": 1,
+    "leg.from[...]!": 7,
+    "leg.path[...]!": 3,
+    "path[...]!": 2,
+    "round.path[...]!": 2
+  },
+  "apps/web/src/mock/sensorTemplates.ts": {
+    "as Partial<SensorTemplateEntry>": 1,
+    "as SensorDefs": 1,
+    "as SensorType": 3,
+    "as string[]": 1,
+    "as {sensors: SensorDef[]}": 1
+  },
+  "apps/web/src/mock/sensors.ts": {
+    "as Partial<SensorDef>": 2,
+    "as SensorType": 2,
+    "as string[]": 1
+  },
+  "apps/web/src/mock/templates.ts": {
+    "as MockTemplate[]": 1,
+    "as TemplateGroup[]": 1,
+    "as ViewKind": 2,
+    "as unknown": 1
+  },
+  "apps/web/src/screens/Events.tsx": { "as keyof typeof CARD_META": 1 },
+  "apps/web/src/screens/dashboards/Board/more.tsx": {
+    "as DashboardDefinitionIn | undefined": 1,
+    "as {name ?: unknown; definition ?: unknown}": 1
+  },
+  "apps/web/src/screens/dashboards/Thumbnail.tsx": { "as number[][]": 1 },
+  "apps/web/src/screens/events/drag.ts": { "as CardStatus": 1 },
+  "apps/web/src/screens/log/auditCommands.ts": {
+    "as Detail": 1,
+    "as | CommandName | undefined": 1
+  },
+  "apps/web/src/screens/log/auditRuns.ts": { "as AuditEntry": 3 },
+  "apps/web/src/screens/monitoring/CardRows.tsx": { "as CardRow": 2 },
+  "apps/web/src/screens/monitoring/CardTabs.tsx": { "as ModuleKey": 1 },
+  "apps/web/src/screens/monitoring/DetailWindow.tsx": { "as Element": 1, "as Rect | null": 1 },
+  "apps/web/src/screens/monitoring/Panels.tsx": { "as readonly string[]": 1 },
+  "apps/web/src/screens/monitoring/UnitSections.tsx": { "as Unit": 1 },
+  "apps/web/src/screens/monitoring/actions/GroupCommandDialog.tsx": {
+    "as {index: number; on: boolean}": 1
+  },
+  "apps/web/src/screens/monitoring/actions/SavedCommand.tsx": {
+    "as Error": 1,
+    "as {index: number; on: boolean}": 1
+  },
+  "apps/web/src/screens/monitoring/actions/useGroupCommandRun.ts": {
+    "as Error": 2,
+    "one.commandId!": 1,
+    "queued[...]!": 1
+  },
+  "apps/web/src/screens/monitoring/chips.ts": { "as string[]": 1 },
+  "apps/web/src/screens/monitoring/dock.tsx": { "as CSSProperties": 1 },
+  "apps/web/src/screens/monitoring/live/wall.ts": { "as 1 | 2": 1 },
+  "apps/web/src/screens/monitoring/live/window.tsx": { "as HTMLElement": 1 },
+  "apps/web/src/screens/monitoring/modules/events.tsx": { "as (typeof STATES)[number]": 1 },
+  "apps/web/src/screens/monitoring/modules/trips.tsx": { "as Codec<Kind[]>": 1 },
+  "apps/web/src/screens/monitoring/replay/gallery.tsx": { "as Error": 1 },
+  "apps/web/src/screens/monitoring/replay/lane.tsx": { "as Element": 1 },
+  "apps/web/src/screens/monitoring/sections.ts": { "as Section": 1 },
+  "apps/web/src/screens/objects/DriverGroups/index.tsx": { "as Error": 1 },
+  "apps/web/src/screens/objects/Drivers/idents.tsx": { "as DriverIdent['kind']": 1 },
+  "apps/web/src/screens/objects/Tacho/frame.tsx": { "as Error": 1, "as Node | null": 1 },
+  "apps/web/src/screens/objects/UnitGroups/index.tsx": { "as string": 3 },
+  "apps/web/src/screens/objects/Units/list.ts": {
+    "as (keyof UnitImportRow)[]": 1,
+    "as UnitImportRow['protocol']": 1
+  },
+  "apps/web/src/screens/objects/ZoneGroups/index.tsx": { "as string": 3 },
+  "apps/web/src/screens/objects/Zones/import.tsx": { "as Error": 1 },
+  "apps/web/src/screens/reports/Report.tsx": { "as Error": 1 },
+  "apps/web/src/screens/reports/cells.ts": { "as string": 1 },
+  "apps/web/src/screens/reports/schedules/Form.tsx": { "as typeof cadence": 1 },
+  "apps/web/src/screens/reports/schedules/index.tsx": { "names.get(...)!": 1 },
+  "apps/web/src/screens/settings/Alerts/actions.tsx": {
+    "as AlertAction['kind'][]": 1,
+    "as Level": 1
+  },
+  "apps/web/src/screens/settings/Alerts/condition.tsx": {
+    "as Edges": 1,
+    "as Measured": 1,
+    "as Partial<Measured>": 1,
+    "as TriggerKind": 1
+  },
+  "apps/web/src/screens/settings/Alerts/draft.ts": {
+    "as Measured & T": 1,
+    "as T": 1,
+    "as T & {by ?: number}": 1,
+    "as unknown": 1
+  },
+  "apps/web/src/screens/settings/Alerts/model.ts": { "as AlertFilter": 1, "as {by ?: number}": 1 },
+  "apps/web/src/screens/settings/Alerts/parts.tsx": {
+    "as (AlertAction | AlertFilter)[]": 1,
+    "as AlertAction": 2,
+    "as AlertFilter": 2,
+    "as T": 2
+  },
+  "apps/web/src/screens/settings/Alerts/pulls.tsx": {
+    "as Video['mode']": 1,
+    "as Video['quality']": 1
+  },
+  "apps/web/src/screens/settings/Alerts/rows.tsx": { "as Role": 2 },
+  "apps/web/src/screens/settings/Alerts/test.tsx": { "as string": 1 },
+  "apps/web/src/screens/settings/Appearance.tsx": {
+    "as Look['accent']": 1,
+    "as Look['theme']": 1,
+    "as Partial<Look>": 1
+  },
+  "apps/web/src/screens/settings/Charts.tsx": { "as Look['palette']": 1, "as Look['style']": 1 },
+  "apps/web/src/screens/settings/CommandTemplates/draft.ts": {
+    "as Record<string, string>| undefined": 1,
+    "as string[] | undefined": 1,
+    "as unknown": 1,
+    "as {index: number; on: boolean}": 1
+  },
+  "apps/web/src/screens/settings/CommandTemplates/fields.tsx": {
+    "as Question['command']": 1,
+    "as Question['protocol']": 1
+  },
+  "apps/web/src/screens/settings/CommandTemplates/models.tsx": { "as HTMLElement | null": 1 },
+  "apps/web/src/screens/settings/CommandTemplates/run.tsx": { "as 'unit' | 'group'": 1 },
+  "apps/web/src/screens/settings/Measurement.tsx": {
+    "as Measurement['distance']": 1,
+    "as Measurement['speed']": 1,
+    "as Measurement['temperature']": 1,
+    "as Measurement['volume']": 1
+  },
+  "apps/web/src/screens/settings/OrganizationDelete.tsx": { "as Error": 1 },
+  "apps/web/src/screens/settings/People/panel.tsx": { "as Role": 2 },
+  "apps/web/src/screens/settings/SensorTemplates/entry.tsx": {
+    "as Entry": 2,
+    "as SensorTemplateEntryBody": 1
+  },
+  "apps/web/src/screens/settings/index.tsx": { "as {backgroundLocation ?: Location} | null": 1 },
+  "apps/web/src/screens/settings/paths.ts": { "as Record<string, unknown>": 1 },
+  "apps/web/src/screens/unit/chronology/list.tsx": { "all[0]!": 1, "maxTrip!": 1, "stop[0]!": 1 },
+  "apps/web/src/screens/unit/chronology/player/clock.ts": { "as TrackPoint": 1, "as number": 3 },
+  "apps/web/src/screens/unit/chronology/player/index.tsx": { "as number": 2 },
+  "apps/web/src/screens/unit/chronology/player/scrubber.tsx": { "as HTMLElement": 1 },
+  "apps/web/src/screens/unit/commands/meta.ts": { "as Record<string, string>": 1 },
+  "apps/web/src/screens/unit/general/data/events.tsx": {
+    "as LegKind": 1,
+    "as LegKind[]": 1,
+    "as Unit": 1
+  },
+  "apps/web/src/screens/unit/general/data/info.tsx": {
+    "as Unit": 1,
+    "as keyof typeof BODIES": 1,
+    "as keyof typeof MANY": 1
+  },
+  "apps/web/src/screens/unit/general/data/map-body.tsx": { "as Unit": 1 },
+  "apps/web/src/screens/unit/general/editor.tsx": { "as View": 1 },
+  "apps/web/src/screens/unit/general/grid.tsx": { "as CSSProperties": 1 },
+  "apps/web/src/screens/unit/general/layout.ts": { "as Spot": 3, "as T": 5, "as unknown": 1 },
+  "apps/web/src/screens/unit/period.tsx": { "as Time": 1 },
+  "apps/web/src/screens/unit/sensors/calibration.ts": { "as R": 1 },
+  "apps/web/src/screens/unit/sensors/follow.ts": { "as SensorType": 1 },
+  "apps/web/src/screens/unit/sensors/panel.tsx": { "as SensorBody": 1, "as SensorBody | null": 1 },
+  "apps/web/src/screens/unit/sensors/sections.tsx": {
+    "as SensorType": 2,
+    "as SensorValidationMode": 1
+  },
+  "apps/web/src/screens/unit/sensors/shell.tsx": { "as SensorType": 1 },
+  "apps/web/src/screens/unit/sensors/store.ts": { "as Error": 1 },
+  "apps/web/src/screens/unit/video.tsx": { "as VideoPart | null": 1 },
+  "apps/web/src/screens/video/Library/index.tsx": {
+    "as keyof typeof SOURCE_META": 1,
+    "as string": 2
+  },
+  "mobile/src/account/Units.tsx": { "as Measurement[typeof key]": 1 },
+  "mobile/src/api/account-deletion.ts": { "as {error ?: string}": 1 },
+  "mobile/src/api/client.ts": {
+    "as Answer<P, M>": 2,
+    "as BodyInit": 1,
+    "as Record<string, unknown>| undefined": 1,
+    "as T": 1,
+    "as unknown": 1,
+    "as {error ?: string}": 1
+  },
+  "mobile/src/api/management.fixture.ts": {
+    "as Record<string, unknown>": 2,
+    "as UnitGroup": 1,
+    "as UnitImportRow['protocol'] & string": 2
+  },
+  "mobile/src/api/navigation.fixture.ts": {
+    "as Readonly<Record<string, string>>": 1,
+    "as Units": 1,
+    "as Zone": 3,
+    "as ZoneVisits": 3
+  },
+  "mobile/src/api/paging.ts": {
+    "as Partial<Record<keyof Query<P, 'get'>, string | number | undefined>>": 1,
+    "as Record<string, unknown>": 1,
+    "as Rows<P>| undefined": 1
+  },
+  "mobile/src/api/same.ts": { "as Record<string, unknown>": 2 },
+  "mobile/src/api/session.tsx": { "as Me | {twoFactor: true}": 1, "as {error ?: string}": 1 },
+  "mobile/src/api/sign-out.ts": { "as Pending": 1, "as Pending | Pending[]": 1 },
+  "mobile/src/commands/meta.ts": { "as Record<string, string>": 1 },
+  "mobile/src/dashboards/Dashboard.tsx": { "as ApiError": 1 },
+  "mobile/src/domain/meta.ts": { "as Record<string, Meta>": 1 },
+  "mobile/src/domain/zones.ts": { "as Part": 1, "as Point": 1, "as [number, number]": 1 },
+  "mobile/src/drivers/drafts.ts": { "as (keyof Driver)[]": 1 },
+  "mobile/src/events/query.ts": { "as EventFilters": 1 },
+  "mobile/src/lib/motion.ts": { "as typeof AccessibilityInfo | undefined": 1 },
+  "mobile/src/map/authoring.tsx": { "as [number, number]": 1 },
+  "mobile/src/map/fleet.tsx": { "as string": 1, "as unknown": 1 },
+  "mobile/src/map/track.tsx": { "as LngLat": 1 },
+  "mobile/src/map/zones.tsx": { "as Zone['shape']": 1, "as number": 1, "as unknown": 1 },
+  "mobile/src/media/PullRequestForm.tsx": { "as Partial<PullDraft>": 1 },
+  "mobile/src/media/live.tsx": { "phase.uri!": 2 },
+  "mobile/src/media/liveRequest.ts": { "as Partial<LiveError>| null": 1 },
+  "mobile/src/media/record.ts": { "as Phase": 1, "as Recording": 1 },
+  "mobile/src/media/retention.ts": { "as MediaRow[]": 1 },
+  "mobile/src/media/walls/LiveWall.tsx": { "identities[...]!": 1 },
+  "mobile/src/navigation/routes.ts": { "as RouteHref<K>": 1 },
+  "mobile/src/reports/Report.tsx": { "as ReportResult": 1 },
+  "mobile/src/search/Finding.tsx": {
+    "as One<'drivers'>": 1,
+    "as One<'events'>": 1,
+    "as One<'media'>": 1,
+    "as One<'reports'>": 1,
+    "as One<'units'>": 1
+  },
+  "mobile/src/search/destination.ts": {
+    "as Hit<'drivers'>": 1,
+    "as Hit<'events'>": 1,
+    "as Hit<'media'>": 1,
+    "as Hit<'units'>": 1
+  },
+  "mobile/src/search/passage.ts": {
+    "as (typeof RADIUS_INPUTS)[number]": 1,
+    "as (typeof RADIUS_MINUTES)[number]": 2
+  },
+  "mobile/src/search/passageState.ts": {
+    "as (typeof RADIUS_INPUTS)[number]": 1,
+    "as (typeof RADIUS_MINUTES)[number]": 2,
+    "as Partial<SavedFind>": 1,
+    "as {lat ?: string; lon ?: string}[]": 1
+  },
+  "mobile/src/search/reader.ts": {
+    "as Hit<'drivers'>": 1,
+    "as Hit<'events'>": 1,
+    "as Hit<'media'>": 1,
+    "as Hit<'reports'>": 1,
+    "as Hit<'units'>": 1,
+    "as Hit<SearchGroup>[]": 1,
+    "as Record<SearchGroup, number>": 1
+  },
+  "mobile/src/search/transport.ts": { "as SearchBatch<K>": 6 },
+  "mobile/src/sensors/model.ts": { "as number": 2 },
+  "mobile/src/sensors/projection.ts": { "as number": 1 },
+  "mobile/src/settings/GeneralSettings.tsx": {
+    "as UnitProtocol": 2,
+    "as Unit['color']": 1,
+    "as Unit['icon']": 1
+  },
+  "mobile/src/settings/generalDraft.ts": {
+    "as (keyof UnitPatch)[]": 1,
+    "as Record<TripNumberKey, string>": 2,
+    "as UnitProtocol": 3
+  },
+  "mobile/src/tacho/files.ts": { "as TachoFile": 1 },
+  "mobile/src/tacho/labels.ts": { "as TachoFile['kind'][]": 1, "as TachoState[]": 1 },
+  "mobile/src/trips/replay.ts": { "frames.at(...)!": 1, "frames[...]!": 3, "frames[0]!": 1 },
+  "mobile/src/trips/tripSensors.ts": { "as PlotPoint": 2, "as number": 1 },
+  "mobile/src/trips/useReplay.ts": { "frames[0]!": 1 },
+  "mobile/src/unitViews/fixtures.ts": { "config.widget!": 1 },
+  "mobile/src/units/csv.ts": { "as ImportColumns": 1, "as UnitProtocol": 2 },
+  "mobile/src/zones/draft.ts": { "as Point[]": 1, "as TextPart": 1, "as TextPart[]": 1 },
+  "packages/contract/src/commandTemplates.ts": {
+    "as DeviceProtocol[]": 1,
+    "as [DeviceProtocol, ... DeviceProtocol[]]": 1
+  },
+  "packages/contract/src/commands.ts": { "sendVariants[0]!": 1 },
+  "packages/contract/src/oauth.ts": {
+    "as Record<OAuthRequestParam, z.ZodOptional<z.ZodString>>": 1
+  },
+  "packages/contract/src/openapi.ts": {
+    "as Json": 4,
+    "as Json & {$defs ?: Record<string, Json>;}": 1,
+    "as Record<string, Json>": 1,
+    "as {properties ?: Record<string, Json>; required ?: string[]}": 1,
+    "route.body!": 1
+  },
+  "packages/contract/src/plain/appearance.ts": {
+    "as Appearance[K]": 1,
+    "as Record<string, readonly unknown[]>": 1
+  },
+  "packages/contract/src/plain/cards.ts": { "as ViewKind": 1 },
+  "packages/contract/src/plain/colour.ts": { "as [number, number]": 1 },
+  "packages/contract/src/plain/measurement.ts": {
+    "as Measurement": 1,
+    "as Measurement[K]": 1,
+    "as Record<string, unknown>": 1,
+    "as keyof Measurement": 1
+  },
+  "packages/contract/src/templateQuestion.ts": {
+    "as UnitCommandBody": 1,
+    "as {command: UnitCommandBody['name']; profiles: string[]; protocol: SupportedProtocol; properties ?: Extract<UnitCommandBody, {properties: unknown}>['properties'];}": 1
+  },
+  "packages/contract/src/unitProtocols.ts": { "as UnitProtocol": 1 },
+  "packages/contract/src/unitTrip.ts": {
+    "as [keyof TripSettings]": 1,
+    "as {[K in keyof TripSettings]: z.ZodOptional<z.ZodNullable<(typeof tripSettings.shape)[K]>>;}": 1
+  }
+}
