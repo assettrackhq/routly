@@ -300,6 +300,139 @@ it('refuses a deposit redirect without following it', async () => {
   expect(deposits).toBe(1);
 });
 
+it('rejects a callback with the wrong state at once while approval is still pending', async () => {
+  const fetcher: typeof fetch = async (input) => {
+    const url = href(input);
+    if (url === `${INSTALL}/v1/device`) return json(started, 201);
+    if (url === `${INSTALL}/v1/device/token`) return json({ state: 'pending' }, 202);
+    throw new Error(`unexpected ${url}`);
+  };
+  const began = Date.now();
+  await expect(
+    connectChatGpt({
+      install: INSTALL,
+      fetcher,
+      onPending: async ({ authorizeUrl }) => {
+        const redirect = new URL(authorizeUrl).searchParams.get('redirect_uri') ?? '';
+        await fetch(
+          `${redirect}?code=auth-code&state=someone-elses-state&client_id=oaiapp_client_1`,
+        );
+      },
+    }),
+  ).rejects.toMatchObject({ code: 'state_mismatch' } satisfies Partial<FlowError>);
+  expect(Date.now() - began).toBeLessThan(2_000);
+});
+
+/// A fetch that never answers until the caller's signal aborts it, like a stalled server.
+const stalled = (init?: RequestInit) =>
+  new Promise<never>((_, reject) => {
+    const abort = () => reject(new DOMException('aborted', 'AbortError'));
+    if (init?.signal?.aborted) abort();
+    else init?.signal?.addEventListener('abort', abort);
+  });
+/// A fetch whose headers arrive but whose body never ends until the caller's signal aborts.
+const stalledBody = (init?: RequestInit) => {
+  const signal = init?.signal;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const abort = () => controller.error(new DOMException('aborted', 'AbortError'));
+      if (signal?.aborted) abort();
+      else signal?.addEventListener('abort', abort);
+    },
+  });
+  return Promise.resolve(
+    new Response(stream, { status: 200, headers: { 'content-type': 'application/json' } }),
+  );
+};
+
+it('ends a stalled token exchange or deposit at the deadline and closes the listener', async () => {
+  for (const stallAt of ['exchange', 'exchange-body', 'deposit', 'deposit-body'] as const) {
+    const base = { ...started, expiresIn: 1 };
+    let port = 0;
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = href(input);
+      if (url === `${INSTALL}/v1/device`) return json(base, 201);
+      if (url === `${INSTALL}/v1/device/token`)
+        return json({ state: 'approved', deposit: 'deposit-secret-5' }, 200);
+      if (url === `${AUTH}/api/accounts/oauth/token`) {
+        if (stallAt === 'exchange') return stalled(init);
+        if (stallAt === 'exchange-body') return stalledBody(init);
+        return json({
+          access_token: 'at-1',
+          refresh_token: 'rt-1',
+          id_token: 'id-1',
+          expires_in: 3600,
+          scope: SCOPES,
+        });
+      }
+      if (url === `${INSTALL}/v1/ask-panel/connection`) {
+        if (stallAt === 'deposit-body') return stalledBody(init);
+        return stalled(init);
+      }
+      throw new Error(`unexpected ${url}`);
+    };
+    const began = Date.now();
+    await expect(
+      connectChatGpt({
+        install: INSTALL,
+        fetcher,
+        onPending: async ({ authorizeUrl }) => {
+          const authorize = new URL(authorizeUrl);
+          const redirect = authorize.searchParams.get('redirect_uri') ?? '';
+          const state = authorize.searchParams.get('state') ?? '';
+          port = Number(new URL(redirect).port);
+          await fetch(
+            `${redirect}?code=auth-code&state=${encodeURIComponent(state)}&client_id=oaiapp_client_1`,
+          );
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'expired' } satisfies Partial<FlowError>);
+    expect(Date.now() - began, stallAt).toBeLessThan(4_000);
+    await expect(fetch(`http://127.0.0.1:${port}/callback`), stallAt).rejects.toThrow();
+  }
+});
+
+it('reports an unconfirmed deposit when the install answer is lost or malformed', async () => {
+  for (const outcome of ['lost', 'malformed'] as const) {
+    const fetcher: typeof fetch = async (input) => {
+      const url = href(input);
+      if (url === `${INSTALL}/v1/device`) return json(started, 201);
+      if (url === `${INSTALL}/v1/device/token`)
+        return json({ state: 'approved', deposit: 'deposit-secret-6' }, 200);
+      if (url === `${AUTH}/api/accounts/oauth/token`)
+        return json({
+          access_token: 'at-1',
+          refresh_token: 'rt-1',
+          id_token: 'id-1',
+          expires_in: 3600,
+          scope: SCOPES,
+        });
+      if (url === `${INSTALL}/v1/ask-panel/connection`) {
+        if (outcome === 'lost') throw new TypeError('socket hang up');
+        return json({ connected: true }, 201);
+      }
+      throw new Error(`unexpected ${url}`);
+    };
+    await expect(
+      connectChatGpt({
+        install: INSTALL,
+        fetcher,
+        onPending: async ({ authorizeUrl }) => {
+          const authorize = new URL(authorizeUrl);
+          const redirect = authorize.searchParams.get('redirect_uri') ?? '';
+          const state = authorize.searchParams.get('state') ?? '';
+          await fetch(
+            `${redirect}?code=auth-code&state=${encodeURIComponent(state)}&client_id=oaiapp_client_1`,
+          );
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: outcome === 'lost' ? 'unreachable' : 'deposit_refused',
+      hint: expect.stringMatching(/unconfirmed.*Account/),
+    } satisfies Partial<FlowError>);
+  }
+});
+
 it('reports a browser refusal from OpenAI', async () => {
   const fetcher: typeof fetch = async (input) => {
     const url = href(input);

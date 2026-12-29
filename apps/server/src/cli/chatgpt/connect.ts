@@ -87,9 +87,32 @@ export async function connectChatGpt(options: ConnectOptions): Promise<ChatGptCo
     hostId,
   });
   const stopped = new AbortController();
+  /// The attempt's deadline stays effective after the callback arrives, bounding the token
+  /// exchange and the deposit (including their response bodies) so a stalled request cannot keep
+  /// the command and its loopback listener open past the device code's lifetime.
+  const bounded = () =>
+    AbortSignal.any([stopped.signal, AbortSignal.timeout(Math.max(1, deadline - now()))]);
+  const expired = () =>
+    again(
+      'expired',
+      'The browser sign-in ran out.',
+      'Run `routly chatgpt connect` again for a new code.',
+    );
+  /// The callback is checked the moment it arrives: a wrong state or a malformed callback must
+  /// end the attempt at once, not wait for the approval poll or the deadline.
+  const callback = listener.result.then((search) => {
+    const query = new URLSearchParams(search);
+    if (query.get('state') !== state)
+      throw again('state_mismatch', 'The sign-in callback belongs to another attempt.');
+    const code = query.get('code') ?? '';
+    const clientId = query.get('client_id') ?? '';
+    if (!code || !clientId || clientId === 'dynamic_agent_client')
+      throw again('bad_callback', 'OpenAI did not return an issued client ID.');
+    return { code, clientId };
+  });
   /// A callback refusal can settle before the poll starts; keep it from surfacing as an unhandled
   /// rejection while the person is still reading the sign-in addresses.
-  listener.result.catch(() => undefined);
+  callback.catch(() => undefined);
   try {
     await options.onPending?.({ userCode, verifyUrl, authorizeUrl });
     const approval = waitApproval(
@@ -103,24 +126,20 @@ export async function connectChatGpt(options: ConnectOptions): Promise<ChatGptCo
     );
     /// Either side failing ends the whole attempt: stop the poll, close the listener and let the
     /// other settle, so a refused browser callback does not leave a poll running to the deadline.
-    const [deposit, search] = await Promise.all([approval, listener.result]).catch((error) => {
+    const [deposit, { code, clientId }] = await Promise.all([approval, callback]).catch((error) => {
       stopped.abort();
       throw error;
     });
-    const query = new URLSearchParams(search);
-    if (query.get('state') !== state)
-      throw again('state_mismatch', 'The sign-in callback belongs to another attempt.');
-    const code = query.get('code') ?? '';
-    const clientId = query.get('client_id') ?? '';
-    if (!code || !clientId || clientId === 'dynamic_agent_client')
-      throw again('bad_callback', 'OpenAI did not return an issued client ID.');
+    const exchangeSignal = bounded();
     let tokens: Awaited<ReturnType<typeof exchangeCode>>;
     try {
       tokens = await exchangeCode(
         { clientId, code, verifier: pkce.verifier, redirectUri },
         fetcher,
+        exchangeSignal,
       );
     } catch {
+      if (exchangeSignal.aborted) throw expired();
       throw again('exchange_failed', 'OpenAI did not issue tokens for the sign-in.');
     }
     if (!hasPlanScope(tokens.scope))
@@ -129,6 +148,7 @@ export async function connectChatGpt(options: ConnectOptions): Promise<ChatGptCo
         'This ChatGPT plan did not grant the assistant permission.',
         'Connect an eligible ChatGPT plan; no other provider is tried.',
       );
+    const depositSignal = bounded();
     let deposited: { status: number; data: unknown };
     try {
       deposited = await postJson(
@@ -145,13 +165,14 @@ export async function connectChatGpt(options: ConnectOptions): Promise<ChatGptCo
           expiresIn: Math.max(1, Math.floor(tokens.expiresIn)),
           scope: tokens.scope,
         },
-        stopped.signal,
+        depositSignal,
       );
     } catch (error) {
+      if (depositSignal.aborted) throw expired();
       throw again(
         'unreachable',
         `could not reach ${install} to deposit the connection: ${error instanceof Error ? error.message : String(error)}`,
-        'Check the install URL, then run `routly chatgpt connect` again; nothing was stored.',
+        'The result is unconfirmed: check Account before running `routly chatgpt connect` again, and disconnect there if it shows connected.',
       );
     }
     const connection = chatGptConnection.safeParse(deposited.data);
@@ -159,7 +180,7 @@ export async function connectChatGpt(options: ConnectOptions): Promise<ChatGptCo
       throw again(
         'deposit_refused',
         errorOf(deposited.data) ?? `the install answered ${deposited.status}`,
-        'Run `routly chatgpt connect` again; nothing was stored.',
+        'The result is unconfirmed: check Account before running `routly chatgpt connect` again, and disconnect there if it shows connected.',
       );
     return connection.data;
   } finally {

@@ -132,6 +132,7 @@ async function tokenResponse(response: Response, withIdToken: boolean): Promise<
 export async function exchangeCode(
   input: { clientId: string; code: string; verifier: string; redirectUri: string },
   fetcher: typeof fetch = fetch,
+  signal?: AbortSignal,
 ): Promise<TokenSet> {
   const form = new URLSearchParams({
     grant_type: 'authorization_code',
@@ -146,6 +147,7 @@ export async function exchangeCode(
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: form.toString(),
     redirect: 'error',
+    signal,
   });
   return tokenResponse(response, true);
 }

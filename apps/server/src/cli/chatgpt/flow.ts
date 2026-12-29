@@ -54,7 +54,13 @@ export async function postJson(
     redirect: 'error',
     signal,
   });
-  return { status: response.status, data: await response.json().catch(() => null) };
+  /// A body read cut short by the caller's deadline must reject like the request did, not turn
+  /// a stalled exchange into a malformed-but-complete answer.
+  const data = await response.json().catch((error: unknown) => {
+    if (signal?.aborted) throw error;
+    return null;
+  });
+  return { status: response.status, data };
 }
 
 export type CallbackWait = { result: Promise<string>; close: () => void; port: number };
