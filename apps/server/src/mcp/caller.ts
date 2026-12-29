@@ -33,9 +33,25 @@ export interface PersonCaller extends AssistantPerson {
   orgId: string;
 }
 
+/// An assistant question's proposals: an unconfirmed write from the model becomes a stored proposal
+/// for the person to confirm, never a call to the write handler.
+export interface ProposalTurn {
+  propose(
+    tool: string,
+    title: string,
+    asked: Record<string, unknown>,
+    caller: Caller,
+  ): Promise<Answer>;
+}
+
 export interface Caller {
   key: ApiKey | null;
   person?: PersonCaller;
+  /// Present only on the in-process assistant server: turns a write tool call into a proposal.
+  assistantTurn?: ProposalTurn;
+  /// Set only by the console's confirmation route, after the person pressed the button: the
+  /// guard lets that one write through when its action is in KEY_ACTIONS and the role holds it.
+  confirmed?: boolean;
   /// Set when an OAuth access token at `/v1/mcp` opened a live grant.
   grant?: GrantCaller | null;
   /// Set when a token arrived but named no live key, which is a different mistake from sending none.
@@ -169,7 +185,7 @@ export function guard(
   tool = '',
 ): Answer | null {
   if (caller.key) return guardKey(action, caller.key);
-  if (caller.person) return guardPerson(action, writes, tool, caller.person);
+  if (caller.person) return guardPerson(action, writes, tool, caller.person, !!caller.confirmed);
   if (caller.grant) return guardGrant(action, writes, caller.grant, caller.metadata ?? null);
   if (caller.unresolved === 'revoked') return revoked();
   if (caller.unresolved === 'unknown') {
@@ -206,13 +222,34 @@ export const NOT_FOR_PROVIDER = new Set(
     ' ',
   ),
 );
-export function assistantAllowed(
+/// What the assistant may put in front of the person as a change to confirm: a write tool whose
+/// action is in KEY_ACTIONS and that the person's role holds. Offering one runs nothing; the
+/// write waits for the person's confirmation.
+export function assistantProposes(
   tool: { name: string; action: Action | null; writes: boolean },
   person: PersonCaller,
 ) {
   const action = tool.action;
   return (
-    !tool.writes &&
+    tool.writes &&
+    action !== null &&
+    KEY_ACTIONS.includes(action) &&
+    !NOT_FOR_PROVIDER.has(tool.name) &&
+    !ASSISTANT_DENIED.has(action) &&
+    can(person.role, action)
+  );
+}
+
+/// Whether a person's assistant may call a tool at all. A write is allowed only with `confirmed`,
+/// which only the confirmation route sets after the person pressed the button.
+export function assistantAllowed(
+  tool: { name: string; action: Action | null; writes: boolean },
+  person: PersonCaller,
+  confirmed = false,
+) {
+  if (tool.writes) return confirmed && assistantProposes(tool, person);
+  const action = tool.action;
+  return (
     !NOT_FOR_PROVIDER.has(tool.name) &&
     !(action && ASSISTANT_DENIED.has(action)) &&
     (!action || can(person.role, action))
@@ -224,12 +261,13 @@ function guardPerson(
   writes: boolean,
   name: string,
   person: PersonCaller,
+  confirmed: boolean,
 ): Answer | null {
-  if (assistantAllowed({ name, action, writes }, person)) return null;
+  if (assistantAllowed({ name, action, writes }, person, confirmed)) return null;
   return fail(
     'not_allowed',
     'this assistant may not use that tool',
-    'Ask a read-only fleet question within your role. It cannot write, read private people or audit data, or run deployment actions.',
+    'Ask a fleet question within your role. Private people and audit data stay out of reach, and a change is proposed for you to confirm.',
   );
 }
 

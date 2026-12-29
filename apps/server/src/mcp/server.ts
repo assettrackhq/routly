@@ -10,7 +10,15 @@ import { installZone } from '../domain/settings/index.js';
 import { failed } from '../infra/log.js';
 import { VERSION } from '../infra/version.js';
 import { deps } from '../ports/index.js';
-import { assistantAllowed, audited, type Caller, clientName, guard, isAgent } from './caller.js';
+import {
+  assistantAllowed,
+  assistantProposes,
+  audited,
+  type Caller,
+  clientName,
+  guard,
+  isAgent,
+} from './caller.js';
 import { HANDLERS, SERVED } from './handlers.js';
 import { INSTRUCTIONS } from './instructions.js';
 import type { ToolShape } from './shapes.js';
@@ -87,11 +95,20 @@ async function attempt(
 ): Promise<Answer> {
   const context = { tool: spec.name, keyId: caller.key?.id ?? caller.grant?.id };
   const dry = spec.writes && asked.dryRun === true;
+  const proposing =
+    spec.writes && caller.person && caller.assistantTurn && caller.confirmed !== true
+      ? caller.assistantTurn
+      : null;
   let answer: Answer;
+  let proposed = false;
+  const mayPropose = Boolean(proposing && caller.person && assistantProposes(spec, caller.person));
   try {
-    const refused = guard(spec.action, caller, spec.writes, spec.name);
+    const refused = mayPropose ? null : guard(spec.action, caller, spec.writes, spec.name);
     if (refused) answer = refused;
-    else {
+    else if (proposing && mayPropose) {
+      answer = await proposing.propose(spec.name, shape.title, asked, caller);
+      proposed = true;
+    } else {
       const measurement = await measurementFor(caller);
       const converted = inputFor(spec.name, asked, measurement);
       const write = async () =>
@@ -109,6 +126,9 @@ async function attempt(
     answer = refusedInside(spec.name);
   }
   if (!caller.person && ((spec.writes && !dry) || !isAgent(caller))) return answer;
+  /// A proposal and a confirmation audit themselves: neither is a read.
+  if (proposed) return answer;
+  if (caller.person && caller.confirmed === true && spec.writes) return answer;
   try {
     await askedOf(caller, spec.name, asked, answer);
   } catch (err) {
@@ -164,8 +184,8 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
 
   for (const { spec, shape, config } of REGISTERED) {
     // A denied tool reaches neither the catalog nor its forged-call guard.
-    const hidden = typeof who !== 'function' && who.person;
-    if (hidden && !assistantAllowed(spec, hidden)) continue;
+    const fixed = typeof who === 'function' ? null : who;
+    if (fixed?.person && !assistantAllowed(spec, fixed.person, fixed.confirmed === true)) continue;
     server.registerTool(
       spec.name,
       config,
