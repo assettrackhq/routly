@@ -82,6 +82,7 @@ export async function checkTemplate(
         unitId: one.unit.id,
         unitName: one.unit.name,
         protocol: one.unit.protocol ?? one.unit.expectedProtocol,
+        speed: one.unit.speedKmh,
         refusal: one.refusal,
         removed: [],
         replaced: [],

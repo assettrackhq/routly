@@ -112,12 +112,12 @@ export async function deliver(
       });
   }
 
-  const claimed = await db
+  const [claimed] = await db
     .update(unitCommand)
     .set({ state: 'sent', sentAt: now })
     .where(and(eq(unitCommand.id, row.id), eq(unitCommand.state, 'queued'), nextInLine()))
-    .returning({ id: unitCommand.id });
-  if (claimed.length === 0) {
+    .returning();
+  if (!claimed) {
     const current = (await db.select().from(unitCommand).where(eq(unitCommand.id, row.id)))[0];
     return current ?? row;
   }
@@ -143,7 +143,8 @@ export async function deliver(
         ? { state: 'queued', sentAt: null }
         : outcome.kind === 'refused'
           ? { state: 'failed', error: outcome.error }
-          : retryOrFail(row, outcome.error);
+          : // The caller's row may be older than a try a sweep has made since.
+            retryOrFail(claimed, outcome.error);
   // Only the attempt this call claimed is closed: a sweep that took it back as stuck, or an
   // output switch that superseded it meanwhile, has the last word.
   const [saved] = await finishAttempt(row, now, change);

@@ -110,13 +110,21 @@ function confirmedRemovals(open: UnitCommandRow[], body: UnitCommandSendBody): v
     throw new QueueConflictError();
 }
 
-export async function enqueueCommand(
+type Queued = {
+  row: UnitCommandRow;
+  /// Where to send it at once; null when it waits for the sweep or never goes out.
+  reach: Parameters<typeof deliver>[1] | null;
+};
+
+/// Stores the command in the unit's queue and sends nothing. Inside a caller's transaction the
+/// unit's lock is held to that transaction's end.
+export async function queueCommand(
   vehicleId: string,
   body: UnitCommandSendBody,
   by: Sender | null,
   now?: Date,
   templateTargetId?: string,
-): Promise<UnitCommand | null> {
+): Promise<Queued | null> {
   const found = (
     await db
       .select({ connected: vehicle.connected, ident: vehicle.ident, protocol: vehicle.protocol })
@@ -126,7 +134,7 @@ export async function enqueueCommand(
   if (!found) return null;
   /// It never goes out, so it takes no place in the queue from one that does.
   const refused = notTaken(found.protocol, body.name);
-  const made = await atomically(async () => {
+  const row = await atomically(async () => {
     /// One sender at a time per unit, or two at once would both find the last free place.
     await lockKey(`commands:${vehicleId}`);
     const open = await db
@@ -163,10 +171,19 @@ export async function enqueueCommand(
     return row!;
   });
 
-  return await answerOne(
-    !refused && gatewayConfigured() && found.connected ? await deliver(made, found, now) : made,
-    by?.role,
-  );
+  return { row, reach: !refused && gatewayConfigured() && found.connected ? found : null };
+}
+
+export async function enqueueCommand(
+  vehicleId: string,
+  body: UnitCommandSendBody,
+  by: Sender | null,
+  now?: Date,
+): Promise<UnitCommand | null> {
+  const queued = await queueCommand(vehicleId, body, by, now);
+  if (!queued) return null;
+  const { row, reach } = queued;
+  return await answerOne(reach ? await deliver(row, reach, now) : row, by?.role);
 }
 
 /// Takes out of the unit's queue what the command `next` displaces, each with its reason, and

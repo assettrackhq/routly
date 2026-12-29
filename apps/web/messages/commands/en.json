@@ -42,6 +42,16 @@
   "commands_dialog_group_output_off": "Send “{command}” to the whole group {group}: switch output {index} off?",
   "commands_dialog_output_body": "Whatever is wired to this output acts on it. If it is a starter relay, the engine will not start again until the output is switched back.",
   "commands_dialog_moving": "{name} is moving at {speed}. Cutting the engine on the move is dangerous: wait until the vehicle has stopped.",
+  "commands_dialog_group_moving": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "1 unit that will receive it is moving. Cutting the engine on the move is dangerous: wait until the vehicle has stopped.",
+        "countPlural=*": "{count} units that will receive it are moving. Cutting the engine on the move is dangerous: wait until the vehicles have stopped."
+      }
+    }
+  ],
   "commands_dialog_offline": "{name} is offline. The command waits in the queue and runs the moment the device connects, wherever the vehicle is then.",
   "commands_field_type_name": "Type {name} to go ahead",
   "commands_field_keys": "Parameter ids",

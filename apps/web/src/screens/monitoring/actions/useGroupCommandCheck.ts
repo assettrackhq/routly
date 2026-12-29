@@ -15,7 +15,7 @@ export function useGroupCommandCheck({
 }: {
   group: { id: string };
   template: CommandTemplate;
-  /** True while the question is asked and nothing has been sent or lost yet. */
+  /** True while the question is asked: until a run is known, a lost answer included. */
   active: boolean;
   /** A 409 means the menu's templates or counts may be old; read them again. */
   onStale?: () => void;

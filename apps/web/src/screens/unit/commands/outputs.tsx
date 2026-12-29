@@ -30,7 +30,7 @@ export function OutputDialog({
   title?: string;
   /** False for an offline unit, which gets the order when it connects. Omitted for a group. */
   connected?: boolean;
-  /** The unit's current speed; a moving vehicle gets a warning. Omitted for a group. */
+  /** The unit's current speed; a moving vehicle gets a warning. A group names its own in children. */
   movingSpeed?: number;
   index: number;
   on: boolean;

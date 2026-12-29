@@ -2,7 +2,8 @@
 // answer, read the same way by the dialog and the output switch's own question.
 import type { CommandTemplate, CommandTemplateCheck } from '@routly/contract';
 import { Skeletons } from '@/components/ui/feedback';
-import { Problem } from '@/components/ui/notice';
+import { Problem, Warning } from '@/components/ui/notice';
+import { speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { GroupCommandCheck } from './GroupCommandCheck';
 import { CommandFacts } from './GroupCommandFacts';
@@ -27,13 +28,38 @@ export function GroupCommandPreflight({
         <Problem error={m.commands_error_lost()} />
       ) : checkError ? (
         <Problem error={checkError} />
-      ) : !check ? (
-        <Skeletons n={3} className="h-10" />
-      ) : (
+      ) : null}
+      {check ? (
         <GroupCommandCheck check={check} />
-      )}
+      ) : !lost && !checkError ? (
+        <Skeletons n={3} className="h-10" />
+      ) : null}
       <Problem error={error} />
     </>
+  );
+}
+
+/** Every unit on the move that will get the command, now or from its queue. */
+function MovingUnits({ check }: { check: CommandTemplateCheck }) {
+  const moving = [...check.receivesNow, ...check.queued].filter((one) => one.speed > 0);
+  if (!moving.length) return null;
+  return (
+    <Warning>
+      <p id="moving-units">{m.commands_dialog_group_moving({ count: moving.length })}</p>
+      <ul
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a long list scrolls, and a keyboard has to reach it
+        tabIndex={0}
+        aria-labelledby="moving-units"
+        className="mt-1 max-h-40 overflow-y-auto focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        {moving.map((one) => (
+          <li key={one.unitId} className="flex justify-between gap-3">
+            <span className="min-w-0 font-medium">{one.unitName}</span>
+            <span className="shrink-0 tabular-nums">{speed(one.speed)}</span>
+          </li>
+        ))}
+      </ul>
+    </Warning>
   );
 }
 
@@ -47,7 +73,10 @@ export function GroupCommandOutputPreflight({ check, checkError, lost }: Preflig
         <Problem error={checkError} />
       ) : null}
       {check ? (
-        <GroupCommandCheck check={check} />
+        <>
+          <MovingUnits check={check} />
+          <GroupCommandCheck check={check} />
+        </>
       ) : !lost && !checkError ? (
         <Skeletons n={3} className="h-10" />
       ) : null}

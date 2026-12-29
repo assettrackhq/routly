@@ -119,6 +119,7 @@ const checkUnit = (
   unitId,
   unitName,
   protocol: 'teltonika',
+  speed: 0,
   refusal: null,
   removed: [],
   replaced: [],
@@ -386,6 +387,7 @@ it('sends the checked unit ids, confirmed removals and one question id and reads
     groupId: 'g1',
     revision: 3,
     checkedUnitIds: ['u1', 'u2', 'u3'],
+    checkedReceiverIds: ['u1', 'u2'],
     expectedRemovals: {
       u1: [],
       u2: ['old', 'older', 'old-switch'],
@@ -443,7 +445,7 @@ it('keeps reading a lost run while compatible units have no state or refusal', a
   act(() => root.unmount());
 });
 
-it('reads a lost run again every live poll until it appears and never offers Send again', async () => {
+it('reads a lost run again every live poll until it appears, without sending again by itself', async () => {
   vi.useFakeTimers();
   try {
     const root = await open();
@@ -458,8 +460,8 @@ it('reads a lost run again every live poll until it appears and never offers Sen
     });
     expect(get).toHaveBeenCalledTimes(1);
     expect(body(root)).toContain('The answer was lost. Some units may have received it.');
-    expect(button(root, 'Send to 2')?.props.disabled).toBe(true);
-    expect(post).toHaveBeenCalledTimes(2);
+    const runs = () => post.mock.calls.filter(([path]) => String(path).endsWith('/run'));
+    expect(runs()).toHaveLength(1);
 
     get.mockResolvedValueOnce(run);
     await act(async () => {
@@ -469,7 +471,49 @@ it('reads a lost run again every live poll until it appears and never offers Sen
     expect(body(root)).toContain('The answer was lost. Some units may have received it.');
     expect(body(root)).toContain('Van 1');
     expect(button(root, 'Send to 2')).toBeUndefined();
-    expect(post).toHaveBeenCalledTimes(2);
+    expect(runs()).toHaveLength(1);
+    act(() => root.unmount());
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('sends again under the same id and the newest check when a failed send left no run', async () => {
+  vi.useFakeTimers();
+  try {
+    const root = await open();
+    const answers: (Error | CommandTemplateRun)[] = [new ApiError(500, 'it was rolled back'), run];
+    // Van 1 can no longer take it by the time the person sends again.
+    const newest = { ...check, receivesNow: [], refused: [...check.refused, ...check.receivesNow] };
+    post.mockImplementation(async (path: string) => {
+      if (path.endsWith('/check')) return newest;
+      const answer = answers.shift();
+      if (answer instanceof Error) throw answer;
+      return answer;
+    });
+    get.mockRejectedValue(new ApiError(404, 'no such submission'));
+    await act(async () => {
+      button(root, 'Send to 2')!.props.onClick();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(body(root)).toContain('The answer was lost. Some units may have received it.');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_MS.live);
+    });
+
+    expect(button(root, 'Send to 1')?.props.disabled).toBe(false);
+    await act(async () => {
+      button(root, 'Send to 1')!.props.onClick();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    const [first, second] = post.mock.calls.flatMap(([path, sent]) =>
+      String(path).endsWith('/run') ? [sent as Record<string, unknown>] : [],
+    );
+    expect(second!.id).toBe(first!.id);
+    expect(first!.checkedReceiverIds).toEqual(['u1', 'u2']);
+    expect(second!.checkedReceiverIds).toEqual(['u2']);
+    expect(root.root.findAllByType('tr').length).toBeGreaterThan(0);
+    expect(body(root)).not.toContain('The answer was lost.');
     act(() => root.unmount());
   } finally {
     vi.useRealTimers();
@@ -576,6 +620,7 @@ it('shows statuses failed first after sending and removes only the queued comman
     groupId: 'g1',
     revision: 3,
     checkedUnitIds: ['u1', 'u2', 'u3'],
+    checkedReceiverIds: ['u1', 'u2'],
     id: expect.any(String),
   });
   expect(

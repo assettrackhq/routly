@@ -29,6 +29,7 @@ export type Unit = {
   expectedProtocol: DeviceProtocol | null;
   model: string;
   connected: boolean;
+  speedKmh: number;
 };
 
 export { compatibility, refusalSentence } from '@routly/contract';
@@ -40,6 +41,7 @@ const unitColumns = {
   expectedProtocol: vehicle.expectedProtocol,
   model: vehicle.model,
   connected: vehicle.connected,
+  speedKmh: vehicle.speedKmh,
 };
 
 export async function targetsOf(q: Db | Tx, target: Target, most?: number): Promise<Unit[]> {

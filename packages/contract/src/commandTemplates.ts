@@ -26,8 +26,8 @@ export type SupportedProtocol = (typeof SUPPORTED_PROTOCOLS)[number];
 export const templateRevision = z.number().int().min(1);
 
 /// A 409 on a saved template's write, check or run. A template that moved on under the caller
-/// carries the stable code; another conflict — a run id another command holds, a group that
-/// changed since its check — is refused in prose alone.
+/// carries the stable code; another conflict — a run id another command holds, a group or
+/// its receivers changed since the check — is refused in prose alone.
 export const templateConflict = answer({
   error: z.string(),
   code: z
@@ -131,6 +131,11 @@ export const commandTemplateRunBody = z
         .describe(
           'The unit ids the check showed for this group; when present, the run refuses with 409 if the group now has different members.',
         ),
+      checkedReceiverIds: checkedUnitIdList
+        .optional()
+        .describe(
+          'The unit ids the check showed as receiving the command, now or queued; when present, the run refuses with 409 if other units can take it now. Omit for the legacy behavior.',
+        ),
       expectedRemovals: expectedRemovalsByUnit
         .optional()
         .describe(
@@ -163,6 +168,7 @@ export const commandTemplateCheckUnit = answer({
   unitId: z.string(),
   unitName: z.string(),
   protocol: protocolAnswer,
+  speed: z.number().describe("The unit's last known speed in km/h; above 0 it is moving."),
   refusal: z.string().nullable(),
   removed: z
     .array(unitCommand)
@@ -301,11 +307,10 @@ export const COMMAND_TEMPLATE_ROUTES: Route[] = [
     summary: 'Run a saved command against one unit or a snapshot of a unit group.',
     action: 'unit.control',
     body: commandTemplateRunBody,
-    // 202 means a repeated id whose first request is still queueing; read the run's results
-    // until every target has an outcome.
+    // A repeated id answers 201 with the stored run: every target has its command or its refusal
+    // from the moment the run exists.
     answers: {
       201: commandTemplateRun,
-      202: commandTemplateRun,
       ...failures,
       409: templateConflict,
     },

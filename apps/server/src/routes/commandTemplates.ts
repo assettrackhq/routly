@@ -182,50 +182,15 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
       ? parsed.data
       : { kind: 'group' as const, groupId: parsed.data.groupId };
   try {
-    const submitted = await runTemplate(
+    // A unit's own expectedRemovals travel in its target.
+    const run = await runTemplate(
       c.req.param('id'),
       target,
       parsed.data.revision,
       senderOf(c),
-      {
-        ...(parsed.data.id === undefined ? {} : { id: parsed.data.id }),
-        ...(parsed.data.kind === 'group' && parsed.data.checkedUnitIds !== undefined
-          ? { checkedUnitIds: parsed.data.checkedUnitIds }
-          : {}),
-        ...(parsed.data.kind === 'group' && parsed.data.expectedRemovals !== undefined
-          ? { expectedRemovals: parsed.data.expectedRemovals }
-          : {}),
-      },
+      parsed.data.kind === 'group' ? parsed.data : { id: parsed.data.id },
     );
-    if (!submitted) return c.json({ error: 'no such unit or group' }, 404);
-    const { run, audit, template, created, settled } = submitted;
-    if (created && audit && template)
-      await audited(c, 'commands.template.run', run.id, {
-        templateId: template.id,
-        templateName: template.name,
-        revision: template.revision,
-        command: template.command,
-        protocol: template.protocol,
-        properties: template.properties,
-        profiles: template.profiles,
-        target:
-          parsed.data.kind === 'unit'
-            ? { unitId: parsed.data.unitId }
-            : { groupId: parsed.data.groupId },
-        targets: audit.targets.map(
-          ({ unitId, unitName, protocol, compatible, refusal, commandId, state }) => ({
-            unitId,
-            unitName,
-            protocol,
-            compatible,
-            refusal,
-            commandId,
-            state,
-          }),
-        ),
-        unitIds: run.unitIds,
-      });
-    return c.json(run, settled ? 201 : 202);
+    return run ? c.json(run, 201) : c.json({ error: 'no such unit or group' }, 404);
   } catch (error) {
     return templateFailure(c, error);
   }

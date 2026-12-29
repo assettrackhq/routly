@@ -30,7 +30,7 @@ export function GroupCommandDialog({
   const { check, checkError } = useGroupCommandCheck({
     group,
     template,
-    active: run === null && !lost,
+    active: run === null,
     onStale,
   });
 
@@ -61,7 +61,7 @@ export function GroupCommandDialog({
         on={properties.on}
         verb={sendLabel}
         busy={busy}
-        ready={Boolean(check) && sends > 0 && !lost}
+        ready={Boolean(check) && sends > 0}
         error={error}
         onSend={() => void send(check)}
         onClose={onClose}
@@ -97,7 +97,7 @@ export function GroupCommandDialog({
             </Button>
             <Button
               variant="primary"
-              disabled={!check || sends === 0 || busy || lost}
+              disabled={!check || sends === 0 || busy}
               onClick={() => void send(check)}
             >
               {busy ? m.common_badge_working() : sendLabel}

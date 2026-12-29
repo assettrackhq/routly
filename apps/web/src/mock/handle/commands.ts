@@ -39,6 +39,7 @@ function checkAnswer(template: CommandTemplate, body: Body): CommandTemplateChec
       unitId: unit.id,
       unitName: unit.name,
       protocol: unit.protocol ?? unit.expectedProtocol,
+      speed: unit.position.speed ?? 0,
       refusal,
       removed: [],
       replaced: [],
@@ -74,6 +75,11 @@ function checkAnswer(template: CommandTemplate, body: Body): CommandTemplateChec
 
 const conflict = (error: string) => Response.json({ error }, { status: 409 });
 
+function sameMembers(checked: unknown[], members: { id: string }[]): boolean {
+  const set = new Set(checked.filter((one): one is string => typeof one === 'string'));
+  return set.size === members.length && members.every((unit) => set.has(unit.id));
+}
+
 function freshRun(run: CommandTemplateRun): CommandTemplateRun {
   return {
     ...run,
@@ -90,8 +96,6 @@ function runAnswer(
   template: CommandTemplate,
   body: Body,
 ): CommandTemplateRun | Response | undefined {
-  const members = targetsOf(body);
-  if (!members) return undefined;
   const groupId = body.kind === 'group' ? String(body.groupId) : null;
   RUN_COUNT += 1;
   const id =
@@ -108,12 +112,21 @@ function runAnswer(
       return conflict('this run id belongs to another command; choose a new id');
     return freshRun(known);
   }
+  const members = targetsOf(body);
+  if (!members) return undefined;
   if (body.kind === 'group' && Array.isArray(body.checkedUnitIds)) {
-    const checked = new Set(
-      body.checkedUnitIds.filter((one): one is string => typeof one === 'string'),
-    );
-    if (checked.size !== members.length || !members.every((unit) => checked.has(unit.id)))
+    if (!sameMembers(body.checkedUnitIds, members))
       return conflict('the group changed since the check; check it again before sending');
+  }
+  if (body.kind === 'group' && Array.isArray(body.checkedReceiverIds)) {
+    const receivers = members.filter(
+      (unit) =>
+        compatibility(unit, template.command, template.protocol, template.profiles) === null,
+    );
+    if (!sameMembers(body.checkedReceiverIds, receivers))
+      return conflict(
+        'the units that can take the command changed since the check; check it again before sending',
+      );
   }
   const group = groupId ? unitGroups.find((one) => one.id === groupId) : null;
   const targets: CommandTemplateTarget[] = [];
