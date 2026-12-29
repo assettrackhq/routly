@@ -1,12 +1,13 @@
 // Whoever is calling the MCP server and what they may do: an API key, an OAuth grant a chat app
 // speaks through, or a person at a terminal. The guard in front of every tool lives here too.
-import type { OAuthAccess } from '@routly/contract';
+import type { Measurement, OAuthAccess } from '@routly/contract';
 import { actionsOf, KEY_ACTIONS, keyMay, keyState, needsRole } from '../access/apikey.js';
 import { type Action, can, type Role } from '../access/rbac.js';
 import type { ApiKey } from '../db/schema.js';
 import type { Actor } from '../domain/core/index.js';
 import { writeAudit } from '../infra/audit.js';
 import type { AssistantPerson } from '../ports/assistant.js';
+import { assistantAllowed } from './assistantCatalog.js';
 import { type Answer, fail, redact } from './wire.js';
 
 /// A connected app speaking over OAuth: the grant names the person it acts for and the access they
@@ -52,6 +53,9 @@ export interface Caller {
   /// Set only by the console's confirmation route, after the person pressed the button: the
   /// guard lets that one write through when its action is in KEY_ACTIONS and the role holds it.
   confirmed?: boolean;
+  /// The measurement the proposal's arguments were written in, carried into confirmation so a
+  /// preference changed in between does not convert them a second time.
+  measurement?: Measurement;
   /// Set when an OAuth access token at `/v1/mcp` opened a live grant.
   grant?: GrantCaller | null;
   /// Set when a token arrived but named no live key, which is a different mistake from sending none.
@@ -107,12 +111,16 @@ export const isAgent = (caller: Caller): boolean =>
 export const ownerOf = (caller: Caller): string | undefined =>
   caller.key?.ownerUserId ?? caller.grant?.userId ?? caller.person?.id;
 
-/// The role an agent carries at this call: its owner's role as it stands now.
+/// The role an agent carries at this call: its owner's role as it stands now, or the person's own
+/// on the console's confirmation path.
 export const agentRole = (caller: Caller): Role | undefined =>
-  caller.key?.role ?? caller.grant?.role ?? undefined;
+  caller.key?.role ?? caller.grant?.role ?? caller.person?.role;
 
-/// The id a receipt or a log names an agent by; `local` for a caller that is neither key nor app.
-export const agentId = (caller: Caller): string => caller.key?.id ?? caller.grant?.id ?? 'local';
+/// The id a receipt or a log names an agent by; `local` for a caller that is neither key, app nor
+/// person. A confirmed person gets their own namespace, so two people with the same idempotency
+/// key do not collide.
+export const agentId = (caller: Caller): string =>
+  caller.key?.id ?? caller.grant?.id ?? (caller.person ? `person:${caller.person.id}` : 'local');
 
 export const agentMay = (caller: Caller, action: Action): boolean => {
   if (caller.key) return keyMay(caller.key, action);
@@ -156,14 +164,18 @@ export async function audited(
   target: string,
   detail: Record<string, unknown>,
 ) {
+  /// A confirmed write keeps metadata only: the addressed object and argument values can quote the
+  /// question, and the confirmation route already writes its own argument-free `assistant.confirm`
+  /// row. Ordinary key and app auditing keeps its target and detail.
+  const metadataOnly = caller.confirmed === true && caller.person !== undefined;
   await writeAudit({
     actorId: caller.person?.id ?? null,
     actorName: agentName(caller),
     actorKind: caller.person ? 'person' : 'agent',
     action,
-    target,
+    target: metadataOnly ? '' : target,
     detail: {
-      ...detail,
+      ...(metadataOnly ? {} : detail),
       ...(caller.key ? { keyId: caller.key.id } : {}),
       ...(caller.key?.ownerUserId ? { owner: caller.key.ownerUserId } : {}),
       ...(caller.grant ? { grantId: caller.grant.id, owner: caller.grant.userId } : {}),
@@ -216,45 +228,7 @@ function signIn(metadata: string | null): Answer {
   return { ...answer, _meta: { [WWW_AUTHENTICATE]: [`Bearer resource_metadata="${metadata}"`] } };
 }
 
-const ASSISTANT_DENIED = new Set<string>(['audit.read', 'deployment.read', 'users.read']);
-export const NOT_FOR_PROVIDER = new Set(
-  'list_people get_settings show_player media_resources get_event list_trips list_events get_trip_thread list_commands list_alerts list_saved_reports read_device_log'.split(
-    ' ',
-  ),
-);
-/// What the assistant may put in front of the person as a change to confirm: a write tool whose
-/// action is in KEY_ACTIONS and that the person's role holds. Offering one runs nothing; the
-/// write waits for the person's confirmation.
-export function assistantProposes(
-  tool: { name: string; action: Action | null; writes: boolean },
-  person: PersonCaller,
-) {
-  const action = tool.action;
-  return (
-    tool.writes &&
-    action !== null &&
-    KEY_ACTIONS.includes(action) &&
-    !NOT_FOR_PROVIDER.has(tool.name) &&
-    !ASSISTANT_DENIED.has(action) &&
-    can(person.role, action)
-  );
-}
-
-/// Whether a person's assistant may call a tool at all. A write is allowed only with `confirmed`,
-/// which only the confirmation route sets after the person pressed the button.
-export function assistantAllowed(
-  tool: { name: string; action: Action | null; writes: boolean },
-  person: PersonCaller,
-  confirmed = false,
-) {
-  if (tool.writes) return confirmed && assistantProposes(tool, person);
-  const action = tool.action;
-  return (
-    !NOT_FOR_PROVIDER.has(tool.name) &&
-    !(action && ASSISTANT_DENIED.has(action)) &&
-    (!action || can(person.role, action))
-  );
-}
+export { assistantAllowed, assistantProposes, NOT_FOR_PROVIDER } from './assistantCatalog.js';
 
 function guardPerson(
   action: Action | null,

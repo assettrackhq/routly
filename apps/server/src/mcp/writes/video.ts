@@ -106,8 +106,9 @@ export const VIDEO_WRITES: Record<string, ToolShape> = {
         input,
         async () => {
           const id = String(input.mediaId ?? '');
-          /// The key's role passed `guard`, so `rbac` has allowed this. What it cannot answer is
-          /// whether the owner has since turned sharing off for that role, which is a setting.
+          /// The key's, app's or confirming person's role passed `guard`, so `rbac` has allowed
+          /// this. What it cannot answer is whether the owner has since turned sharing off for
+          /// that role, which is a setting.
           const role = agentRole(caller);
           const refused = role && (await shareRefusal(role, 'clip'));
           if (refused) {

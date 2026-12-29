@@ -24,6 +24,7 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
   const revision = useRef(0);
 
   function changeQuestion(value: string) {
+    if (confirming !== null) return;
     revision.current += 1;
     setQuestion(value);
     setConfirmed(false);
@@ -34,6 +35,7 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
   }
 
   async function ask() {
+    if (confirming !== null) return;
     const asked = revision.current;
     setConfirmed(false);
     setPending(true);
@@ -75,7 +77,7 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
       const said = failed instanceof Error ? failed.message : m.assistant_error_confirm();
       setSettled((all) => ({ ...all, [proposal.id]: { state: 'refused', error: said } }));
     } finally {
-      if (revision.current === asked) setConfirming(null);
+      setConfirming((current) => (current === proposal.id ? null : current));
     }
   }
 
@@ -109,7 +111,7 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
                 variant="primary"
                 type="submit"
                 icon={<Send className="size-3.5" />}
-                disabled={!confirmed || pending || !question.trim()}
+                disabled={!confirmed || pending || confirming !== null || !question.trim()}
               >
                 {m.assistant_button_ask()}
               </Button>
@@ -118,7 +120,7 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
             <Button
               variant="primary"
               type="button"
-              disabled={!question.trim()}
+              disabled={!question.trim() || confirming !== null}
               onClick={() => setReviewing(true)}
             >
               {m.assistant_button_review()}
@@ -137,7 +139,7 @@ export function AskPanel({ open, onClose }: { open: boolean; onClose: () => void
           placeholder={m.assistant_nav_ask()}
           maxLength={assistantProtocol.questionMost}
           rows={3}
-          disabled={pending}
+          disabled={pending || confirming !== null}
           className="max-h-40"
         />
         <p className="text-label text-muted-foreground">{m.assistant_text_privacy()}</p>

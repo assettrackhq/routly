@@ -1,3 +1,4 @@
+import { sharingRules } from '@routly/contract';
 import { z } from 'zod';
 import {
   changeSettings,
@@ -19,8 +20,7 @@ export const SETTINGS_WRITES: Record<string, ToolShape> = {
       installName: z.string().optional().describe('What this install calls itself.'),
       fleetName: z.string().optional().describe('What the fleet is called on the screens.'),
       timezone: z.string().optional().describe('An IANA zone: the days every report is drawn in.'),
-      sharing: z
-        .record(z.string(), z.unknown())
+      sharing: sharingRules
         .optional()
         .describe(
           '`defaultExpiryDays` and `whoMayShare`, which can only narrow what the roles allow.',

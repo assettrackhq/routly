@@ -57,6 +57,12 @@ function assertStrict(schema: unknown): void {
   if (typeof schema !== 'object' || schema === null) return;
   const record = schema as Record<string, unknown>;
   Object.values(record).forEach(assertStrict);
+  if (record.additionalProperties !== undefined)
+    expect(record.additionalProperties, JSON.stringify(record)).toBe(false);
+  const type = record.type;
+  const objectKind = type === 'object' || (Array.isArray(type) && type.includes('object'));
+  if (objectKind || record.properties !== undefined)
+    expect(record.additionalProperties, JSON.stringify(record)).toBe(false);
   for (const [key, object] of Object.entries(record))
     if (key === 'properties' && typeof object === 'object' && object)
       expect(record.required, JSON.stringify(record)).toEqual(Object.keys(object));
@@ -143,6 +149,42 @@ it('restores nested optionals and retains required nulls in the real owner catal
     expect(schema.properties.activeFrom?.type).toEqual(['string', 'null']);
     expect(schema.properties.activeTo?.type).toEqual(['string', 'null']);
     expect(timingSchema.properties.capPerDay?.type).toEqual(['integer', 'null']);
+  } finally {
+    await session.close();
+  }
+});
+it('offers the owner catalog with closed schemas OpenAI strict accepts', async () => {
+  const owner = { id: 'strict-catalog-owner', name: 'Strict', role: 'owner' as const };
+  await db.insert(user).values({
+    ...owner,
+    email: 'strict-catalog@example.com',
+    passwordHash: '',
+  });
+  const session = await openAssistantReads({ ...owner, orgId: ORG });
+  try {
+    const names = session.tools.map((tool) => tool.name);
+    expect(names).toContain('update_settings');
+    expect(names).toContain('save_report');
+    expect(names).toContain('share_clip');
+    expect(names).not.toContain('save_dashboard');
+    expect(names).not.toContain('update_dashboard');
+    let checked = 0;
+    const result = await answer(
+      stream((body) => {
+        for (const tool of body.tools) {
+          assertStrict(tool.parameters);
+          checked += 1;
+        }
+        return [
+          { type: 'response.output_text.delta', delta: 'Answer.' },
+          { type: 'response.completed', response: { output: [] } },
+        ];
+      }),
+      async () => ({}),
+      session.tools,
+    );
+    expect(result.text).toBe('Answer.');
+    expect(checked).toBe(session.tools.length);
   } finally {
     await session.close();
   }

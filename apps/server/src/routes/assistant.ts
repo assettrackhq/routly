@@ -82,7 +82,8 @@ askPanel.post('/confirm', signedIn, async (c) => {
   } catch (error) {
     failed('assistant confirm', error, {});
     const body: { error: string; code: AssistantConfirmCode } = {
-      error: 'The change failed. Nothing was changed.',
+      error:
+        'The change failed, and its outcome is unknown. Check the current state before trying again.',
       code: 'WRITE_FAILED',
     };
     return c.json(body, 502);

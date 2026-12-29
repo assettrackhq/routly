@@ -17,14 +17,27 @@ export const EVENT_WRITES: Record<string, ToolShape> = {
     input: {
       eventId: z.string().describe('The card, from `list_events`.'),
       status: z.enum(CARD_STATUS).optional().describe('Where the card stands now.'),
-      assigneeId: z.string().nullable().optional().describe('Whose it is. Null hands it back.'),
+      assigneeId: z
+        .string()
+        .nullable()
+        .optional()
+        .describe(
+          'Whose it is. Null hands it back; `unassign` does the same where null is an omission.',
+        ),
+      unassign: z
+        .boolean()
+        .optional()
+        .describe(
+          'True hands the card back: clears its assignee. A strict-mode model sends this instead of null.',
+        ),
       outcome: z.string().nullable().optional().describe('Why, in a sentence somebody will read.'),
     },
     run: (input, caller) => {
       const id = String(input.eventId ?? '');
+      const assigneeId = input.unassign === true ? null : input.assigneeId;
       const patch = {
         ...(input.status !== undefined ? { status: input.status as CardStatus } : {}),
-        ...(input.assigneeId !== undefined ? { assigneeId: input.assigneeId } : {}),
+        ...(assigneeId !== undefined ? { assigneeId } : {}),
         ...(input.outcome !== undefined ? { outcome: input.outcome } : {}),
       };
       return atomically(async () => await reviewed(id, patch, caller));

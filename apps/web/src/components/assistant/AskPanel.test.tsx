@@ -200,3 +200,75 @@ it('discards a proposal without sending and renders an untrusted target name as 
   expect(JSON.stringify(tree.toJSON())).not.toContain('Comment on a trip');
   expect(post).not.toHaveBeenCalledWith('/ask-panel/confirm', expect.anything());
 });
+
+it('keeps an in-flight confirmation visible and refuses another ask until it settles', async () => {
+  let finish!: (value: unknown) => void;
+  const { tree, post } = await askFor(
+    { model: 'gpt-4.1', text: 'I propose this change.', proposals: [proposal] },
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const asksBefore = post.mock.calls.filter(([path]) => path === '/ask-panel/ask').length;
+  await act(async () => button(tree, 'Confirm')?.props.onClick());
+  expect(tree.root.findByType('textarea').props.disabled).toBe(true);
+  expect(button(tree, 'Review and send')?.props.disabled).toBe(true);
+  await act(async () => tree.root.findByType('form').props.onSubmit({ preventDefault: () => {} }));
+  expect(post.mock.calls.filter(([path]) => path === '/ask-panel/ask').length).toBe(asksBefore);
+  await act(async () =>
+    tree.root.findByType('textarea').props.onChange({ target: { value: 'Another question' } }),
+  );
+  expect(tree.root.findByType('textarea').props.value).toBe('Comment on Van 7');
+  finish({
+    proposalId: proposal.id,
+    tool: proposal.tool,
+    title: proposal.title,
+    summary: proposal.summary,
+    text: 'Comment added.',
+  });
+  await act(async () => {});
+  expect(JSON.stringify(tree.toJSON())).toContain('Comment added.');
+  expect(tree.root.findByType('textarea').props.disabled).toBe(false);
+});
+
+it('clears the confirmation independently of a question change made while it was pending', async () => {
+  let finish!: (value: unknown) => void;
+  const second = { ...proposal, id: 'p2_fixture', title: 'Second change' };
+  const { tree, post } = await askFor(
+    { model: 'gpt-4.1', text: 'I propose two changes.', proposals: [proposal, second] },
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const confirms = tree.root
+    .findAllByType('button')
+    .filter((node) => node.findAll((child) => child.children.includes('Confirm')).length > 0);
+  expect(confirms).toHaveLength(2);
+  await act(async () => confirms[0]?.props.onClick());
+  await act(async () =>
+    tree.root.findByType('textarea').props.onChange({ target: { value: 'Edited during confirm' } }),
+  );
+  finish({
+    proposalId: proposal.id,
+    tool: proposal.tool,
+    title: proposal.title,
+    summary: proposal.summary,
+    text: 'Comment added.',
+  });
+  await act(async () => {});
+  expect(JSON.stringify(tree.toJSON())).toContain('Comment added.');
+  const next = tree.root
+    .findAllByType('button')
+    .find(
+      (node) =>
+        node.props.disabled === false &&
+        node.findAll((child) => child.children.includes('Confirm')).length > 0,
+    );
+  expect(next).toBeDefined();
+  expect(post).toHaveBeenCalledWith('/ask-panel/confirm', {
+    proposalId: proposal.id,
+    confirmed: true,
+  });
+});

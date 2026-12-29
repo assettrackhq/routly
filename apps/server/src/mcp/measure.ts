@@ -13,8 +13,11 @@ import { type Caller, ownerOf } from './caller.js';
 export type Quantity = keyof Measurement;
 export type Seen = Set<Quantity>;
 
-/// Read the owner's units once for this call. A key with no owner reads the plain metric set.
+/// The units for this call. A stored proposal carries the units its arguments were written in, so
+/// confirmation reads those; otherwise the owner's units as they stand now, or the plain metric set
+/// for a key with no owner.
 export const measurementFor = async (caller: Caller): Promise<Measurement> => {
+  if (caller.measurement) return caller.measurement;
   const owner = ownerOf(caller);
   return owner ? await personMeasurement(owner) : PLAIN_MEASUREMENT;
 };

@@ -9,6 +9,7 @@ import type {
   AssistantOutcome,
   AssistantProposal,
   AssistantProposalTarget,
+  Measurement,
   Role,
 } from '@routly/contract';
 import { z } from 'zod';
@@ -27,6 +28,7 @@ import {
   type ProposalTurn,
 } from './caller.js';
 import { SERVED } from './handlers.js';
+import { measurementFor } from './measure.js';
 import { newProposalId, readProposalId } from './proposalId.js';
 import { proposalSummary, proposalTargets } from './proposalText.js';
 import { createFleetMcpServer } from './server.js';
@@ -44,6 +46,7 @@ type StoredProposal = {
   summary: string;
   targets: AssistantProposalTarget[];
   args: Record<string, unknown>;
+  measurement: Measurement;
   personId: string;
   orgId: string;
   role: Role;
@@ -98,8 +101,9 @@ export function createProposalTurn(): ProposalTurnWithList {
         const args: Record<string, unknown> = JSON.parse(
           JSON.stringify({ ...asked, dryRun: undefined }),
         );
+        const measurement = await measurementFor(caller);
         const targets = await proposalTargets(tool, args);
-        const summary = proposalSummary(title, targets);
+        const summary = proposalSummary(title, targets, args);
         const expiresAt = Math.ceil((Date.now() + limits.assistant.proposalTtl) / 1000) * 1000;
         const id = newProposalId(expiresAt);
         const record: StoredProposal = {
@@ -109,6 +113,7 @@ export function createProposalTurn(): ProposalTurnWithList {
           summary,
           targets,
           args,
+          measurement,
           personId: owner.id,
           orgId: owner.orgId,
           role: owner.role,
@@ -213,7 +218,8 @@ async function confirmInOrg(proposalId: string, askedBy: PersonCaller): Promise<
     return {
       ok: false,
       status: 502,
-      error: 'The change failed. Nothing was changed.',
+      error:
+        'The change failed, and its outcome is unknown. Check the current state before trying again.',
       code: 'WRITE_FAILED',
     };
   }
@@ -237,20 +243,28 @@ async function confirmInOrg(proposalId: string, askedBy: PersonCaller): Promise<
       code,
     };
   }
-  const text =
+  const base =
     answer.content
       .filter((part) => typeof part.text === 'string')
       .map((part) => part.text)
       .join(' ')
       .trim() || 'Done. The change was made.';
-  await writeAudit({
-    actorId: live.id,
-    actorName: `${live.name} (assistant)`,
-    actorKind: 'person',
-    action: 'assistant.confirm',
-    target: record.tool,
-    detail: { proposal: proposalId, tool: record.tool, outcome: 'confirmed' },
-  });
+  const details = shareShown(record.tool, answer.structuredContent);
+  const text = details ? `${base}\n${details}` : base;
+  /// The write has already committed: an audit failure is logged and the outcome still answers, so
+  /// the person is never told nothing changed when it did.
+  try {
+    await writeAudit({
+      actorId: live.id,
+      actorName: `${live.name} (assistant)`,
+      actorKind: 'person',
+      action: 'assistant.confirm',
+      target: record.tool,
+      detail: { proposal: proposalId, tool: record.tool, outcome: 'confirmed' },
+    });
+  } catch (err) {
+    failed('assistant confirm audit', err, { tool: record.tool, proposal: proposalId });
+  }
   return {
     ok: true,
     outcome: {
@@ -263,8 +277,25 @@ async function confirmInOrg(proposalId: string, askedBy: PersonCaller): Promise<
   };
 }
 
+/// The link and its one-time password come from `share_clip`'s structured answer and go only to
+/// the confirming person: never into the proposal, the provider conversation or an audit row.
+function shareShown(tool: string, structured: Record<string, unknown> | undefined): string {
+  if (tool !== 'share_clip' || !structured) return '';
+  const url = typeof structured.url === 'string' ? structured.url : '';
+  const hint = typeof structured.hint === 'string' ? structured.hint : '';
+  const password = typeof structured.password === 'string' ? structured.password : '';
+  return [url ? `Link: ${url}` : '', hint, password ? `Password: ${password}` : '']
+    .filter(Boolean)
+    .join('\n');
+}
+
 async function runConfirmed(record: StoredProposal, live: PersonCaller): Promise<Answer> {
-  const server = createFleetMcpServer({ key: null, person: live, confirmed: true });
+  const server = createFleetMcpServer({
+    key: null,
+    person: live,
+    confirmed: true,
+    measurement: record.measurement,
+  });
   const client = new Client({ name: 'routly-console-confirm', version: '1.0.0' });
   const [toClient, toServer] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(toServer), client.connect(toClient)]);
