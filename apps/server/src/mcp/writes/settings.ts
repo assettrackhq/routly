@@ -9,6 +9,9 @@ import { audited } from '../caller.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
 
+const SHARING =
+  '`defaultExpiryDays` and `whoMayShare`, which can only narrow what the roles allow.';
+
 export const SETTINGS_WRITES: Record<string, ToolShape> = {
   update_settings: {
     title: 'Change the settings',
@@ -20,12 +23,9 @@ export const SETTINGS_WRITES: Record<string, ToolShape> = {
       installName: z.string().optional().describe('What this install calls itself.'),
       fleetName: z.string().optional().describe('What the fleet is called on the screens.'),
       timezone: z.string().optional().describe('An IANA zone: the days every report is drawn in.'),
-      sharing: sharingRules
-        .optional()
-        .describe(
-          '`defaultExpiryDays` and `whoMayShare`, which can only narrow what the roles allow.',
-        ),
+      sharing: z.record(z.string(), z.unknown()).optional().describe(SHARING),
     },
+    providerInput: { sharing: sharingRules.optional().describe(SHARING) },
     run: async (input, caller) => {
       const fields = Object.keys(input).filter(
         (field) => field !== 'dryRun' && input[field] !== undefined,

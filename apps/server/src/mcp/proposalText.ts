@@ -1,5 +1,5 @@
-// What a proposed write would change, described from fleet rows the server reads: the model's
-// words are data and never become the summary or a target name.
+// What a proposed write would change, described from fleet rows the server reads: target names
+// come from the server, and the model's argument text reaches the summary only sanitized.
 import type { AssistantProposalTarget } from '@routly/contract';
 import { getAlert } from '../domain/alerts/index.js';
 import { getDashboard, getSavedReport } from '../domain/dashboards/index.js';
@@ -50,6 +50,7 @@ function previewPart(value: unknown, key: string, out: string[], depth: number):
   if (typeof value === 'string') {
     const text = clean(value).slice(0, PREVIEW_VALUE_MOST);
     if (text) out.push(`${key}: ${text}`);
+    else if (value === '') out.push(`${key}: ""`);
     return;
   }
   if (typeof value === 'number' || typeof value === 'boolean') {
@@ -57,6 +58,10 @@ function previewPart(value: unknown, key: string, out: string[], depth: number):
     return;
   }
   if (Array.isArray(value)) {
+    if (value.length === 0) {
+      out.push(`${key}: []`);
+      return;
+    }
     const simple = value
       .filter(
         (one) => typeof one === 'string' || typeof one === 'number' || typeof one === 'boolean',
@@ -72,7 +77,7 @@ function previewPart(value: unknown, key: string, out: string[], depth: number):
   for (const [inner, one] of Object.entries(value)) {
     if (out.length >= PREVIEW_PARTS) return;
     if (SHOWN_AS_TARGET.has(inner)) continue;
-    previewPart(one, `${key}.${inner}`, out, depth + 1);
+    previewPart(one, `${key}.${clean(inner)}`, out, depth + 1);
   }
 }
 
@@ -211,7 +216,6 @@ export function proposalSummary(
   const names = targets.map((one) => one.name).filter((name) => name !== '');
   const head = names.length ? `${title}: ${names.join(', ')}` : `${title}.`;
   const change = proposalChange(args);
-  if (!change) return head;
-  const full = `${head} (${change})`;
+  const full = change ? `${head} (${change})` : head;
   return full.length > SUMMARY_MOST ? `${full.slice(0, SUMMARY_MOST - 1)}…` : full;
 }

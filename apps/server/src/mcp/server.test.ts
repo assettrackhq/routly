@@ -508,6 +508,27 @@ it('names the fields the reports really use', async () => {
   );
 });
 
+it('keeps report shorthand and omitted sharing fields valid for keys and apps', async () => {
+  const client = await connect(keyFor('owner'));
+  try {
+    const saved = await call(client, 'save_report', {
+      name: 'Shorthand by unit',
+      spec: { source: 'trips', groupBy: ['unit'] },
+    });
+    expect(saved.isError).toBeUndefined();
+    expect((data(saved).spec as { groupBy?: unknown }).groupBy).toEqual([{ field: 'unitId' }]);
+
+    const settings = await call(client, 'update_settings', {
+      sharing: { defaultExpiryDays: 7 },
+      dryRun: true,
+    });
+    expect(settings.isError).toBeUndefined();
+    expect((data(settings).sharing as { whoMayShare?: unknown }).whoMayShare).toEqual([]);
+  } finally {
+    await client.close();
+  }
+});
+
 it('addresses one unit and one card, and refuses both without a key', async () => {
   await addEvent('r-1', 'veh-1');
   const client = await connect(keyFor('viewer'));

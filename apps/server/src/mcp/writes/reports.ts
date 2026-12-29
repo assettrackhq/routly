@@ -8,7 +8,7 @@ import {
 } from '../../domain/dashboards/index.js';
 import { installZone } from '../../domain/settings/index.js';
 import { actorOf, audited, type Caller, isAgent } from '../caller.js';
-import { over, template } from '../common.js';
+import { over, template, templateForProvider } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
 import { idempotencyKey, once } from './shared.js';
@@ -17,6 +17,8 @@ const NO_SUCH = 'List them first: ids come from `list_saved_reports`.';
 const roleOf = (caller: Caller): Role | undefined => (isAgent(caller) ? undefined : 'owner');
 const DRIVER_ACCESS =
   'Driver-scoped questions need drivers.read and are not available to API keys.';
+const OWN_SPEC = 'A template of your own instead of a saved one.';
+const NEW_QUESTION = 'A new question in place of the old one.';
 
 export const REPORT_WRITES: Record<string, ToolShape> = {
   run_report: {
@@ -24,9 +26,10 @@ export const REPORT_WRITES: Record<string, ToolShape> = {
     annotations: { ...WRITE, destructiveHint: false, idempotentHint: false },
     input: {
       reportId: z.string().optional().describe('A saved template, from `list_saved_reports`.'),
-      spec: template.optional().describe('A template of your own instead of a saved one.'),
+      spec: template.optional().describe(OWN_SPEC),
       ...over,
     },
+    providerInput: { spec: templateForProvider.optional().describe(OWN_SPEC) },
     run: async (input, caller) => {
       const result = await runReportCounted(input, await installZone(), roleOf(caller));
       if ('error' in result) {
@@ -56,6 +59,7 @@ export const REPORT_WRITES: Record<string, ToolShape> = {
       spec: template,
       idempotencyKey,
     },
+    providerInput: { spec: templateForProvider },
     run: (input, caller) =>
       once('save_report', caller, input, async () => {
         const row = await saveReport(input.name, input.spec, actorOf(caller), roleOf(caller));
@@ -79,8 +83,9 @@ export const REPORT_WRITES: Record<string, ToolShape> = {
     input: {
       reportId: z.string().describe('The saved report, from `list_saved_reports`.'),
       name: z.string().optional().describe('A new name.'),
-      spec: template.optional().describe('A new question in place of the old one.'),
+      spec: template.optional().describe(NEW_QUESTION),
     },
+    providerInput: { spec: templateForProvider.optional().describe(NEW_QUESTION) },
     run: async (input, caller) => {
       const id = String(input.reportId ?? '');
       if (input.name === undefined && input.spec === undefined) {

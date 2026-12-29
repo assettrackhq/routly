@@ -138,6 +138,20 @@ async function attempt(
   return answer;
 }
 
+function configFor(spec: (typeof SERVED)[number], shape: ToolShape, provider: boolean) {
+  const fields = { ...shape.input, ...(provider ? shape.providerInput : {}) };
+  return {
+    title: shape.title,
+    description: spec.does,
+    inputSchema: z.object(spec.writes ? { ...fields, dryRun: DRY_RUN } : fields),
+    annotations: { title: shape.title, ...shape.annotations },
+    /// What a client holding an OAuth token needs to call it: `read` for a tool that only
+    /// looks, `write` for one that changes something. A key or a person at a terminal needs
+    /// no scope. Declared per tool, so a chat app can tell which calls ask for write.
+    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [spec.writes ? 'write' : 'read'] }] },
+  };
+}
+
 /**
  * A server for one caller. Over HTTP the transport is built per request, so the key is captured
  * once and a server never answers for two keys. A stdio server lives as long as the process, so it
@@ -154,21 +168,16 @@ const REGISTERED = SERVED.flatMap((spec) => {
     {
       spec,
       shape,
-      config: {
-        title: shape.title,
-        description: spec.does,
-        inputSchema: z.object(spec.writes ? { ...shape.input, dryRun: DRY_RUN } : shape.input),
-        annotations: { title: shape.title, ...shape.annotations },
-        /// What a client holding an OAuth token needs to call it: `read` for a tool that only
-        /// looks, `write` for one that changes something. A key or a person at a terminal needs
-        /// no scope. Declared per tool, so a chat app can tell which calls ask for write.
-        _meta: { securitySchemes: [{ type: 'oauth2', scopes: [spec.writes ? 'write' : 'read'] }] },
-      },
+      config: configFor(spec, shape, false),
+      providerConfig: configFor(spec, shape, true),
     },
   ];
 });
 
-export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): McpServer {
+export function createFleetMcpServer(
+  who: Caller | (() => Promise<Caller>),
+  options: { provider?: boolean } = {},
+): McpServer {
   const server = new McpServer(
     { name: 'routly', version: VERSION },
     { instructions: INSTRUCTIONS },
@@ -182,13 +191,13 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
     return client ? { ...caller, client } : caller;
   };
 
-  for (const { spec, shape, config } of REGISTERED) {
+  for (const { spec, shape, config, providerConfig } of REGISTERED) {
     // A denied tool reaches neither the catalog nor its forged-call guard.
     const fixed = typeof who === 'function' ? null : who;
     if (fixed?.person && !assistantAllowed(spec, fixed.person, fixed.confirmed === true)) continue;
     server.registerTool(
       spec.name,
-      config,
+      options.provider ? providerConfig : config,
       /// The scope check is here and not in a middleware: `initialize` and `tools/list` must stay
       /// open, and this is the only place a call is about to touch the fleet.
       async (input): Promise<Answer> => {

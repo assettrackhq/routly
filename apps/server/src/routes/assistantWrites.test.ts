@@ -429,6 +429,26 @@ it('resolves every addressed unit in a group proposal instead of truncating targ
   expect(members).toHaveLength(21);
 });
 
+it('caps a large unit-group proposal summary and keeps the complete target list', async () => {
+  const owner = await person('owner');
+  const groupId = `assistant-large-group-${randomUUID()}`;
+  await db.insert(unitGroup).values({ id: groupId, name: `Large group ${groupId.slice(-8)}` });
+  const ids = Array.from({ length: 45 }, (_, index) => `assistant-large-${randomUUID()}-${index}`);
+  for (const id of ids)
+    await db.insert(vehicle).values({ id, ident: id, name: `Yard vehicle number ${id.slice(-8)}` });
+  useProvider([
+    { calls: [{ name: 'save_unit_group', args: { groupId, unitIds: ids } }] },
+    { text: 'Proposed.' },
+  ]);
+  const answer = (await (await ask('Group 45 units', owner.cookie)).json()) as {
+    proposals: { id: string; summary: string; targets: { id: string }[] }[];
+  };
+  const proposal = answer.proposals[0]!;
+  expect(proposal.targets).toHaveLength(46);
+  expect(proposal.summary.length).toBeLessThanOrEqual(320);
+  expect(proposal.summary.endsWith('…')).toBe(true);
+});
+
 it('gives a share link and password only to the confirming person', async () => {
   const owner = await person('owner');
   const mediaId = `assistant-clip-${randomUUID()}`;

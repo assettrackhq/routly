@@ -3,12 +3,16 @@ import { reportTemplate } from '@routly/contract';
 import { z } from 'zod';
 import { fail } from './wire.js';
 
+const TEMPLATE_DESCRIPTION =
+  'source, filter, groupBy, metrics, columns, sort, limit, totals — no window. `describe_schema` lists what each source can answer with.';
+
 /// A report template, as `save_report` keeps it and `run_report` runs it: no window and no units,
-/// which come with each run. The contract's closed shape keeps the provider's strict schema free
-/// of open records.
-export const template = reportTemplate.describe(
-  'source, filter, groupBy, metrics, columns, sort, limit, totals — no window. `describe_schema` lists what each source can answer with.',
-);
+/// which come with each run. Keys and apps may still send the shorthand `groupBy: ['unit']`, which
+/// `templateOf` normalizes on read; the provider is offered the contract's closed shape instead.
+export const template = z.record(z.string(), z.unknown()).describe(TEMPLATE_DESCRIPTION);
+
+/// The same template in the contract's closed shape, for the assistant's strict provider schema.
+export const templateForProvider = reportTemplate.describe(TEMPLATE_DESCRIPTION);
 
 /// Where a run looks: the window, and the units, which are every unit when both lists are empty.
 export const over = {

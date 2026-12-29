@@ -18,7 +18,7 @@ export async function openAssistantReads(person: PersonCaller, signal?: AbortSig
         ? { key: null, person: { ...found, orgId: person.orgId }, assistantTurn: turn }
         : { key: null };
     });
-  const server = createFleetMcpServer(current);
+  const server = createFleetMcpServer(current, { provider: true });
   const client = new Client({ name: 'routly-console-assistant', version: '1.0.0' });
   const [toProvider, toServer] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(toServer), client.connect(toProvider)]);
