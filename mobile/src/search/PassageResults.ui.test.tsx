@@ -91,7 +91,7 @@ const pass = {
 const units = { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' } as const;
 let tree: ReactTestRenderer | undefined;
 beforeEach(() => {
-  probe.pull.mockReset().mockResolvedValue({ id: 'pull-1' });
+  probe.pull.mockReset().mockResolvedValue({ id: 'pull-1', status: 'queued', mediaIds: [] });
   probe.navigate.mockReset();
   probe.allowed = true;
   probe.asked = false;
@@ -181,6 +181,33 @@ describe('passage result presentation', () => {
     await close();
     probe.asked = true;
     await render(<PassageResults find={findWith({})} />);
+    await act(async () => tree!.root.findByProps({ label: 'Open pulled clips' }).props.onPress());
+    expect(probe.navigate).toHaveBeenCalledWith({
+      pathname: '/videos',
+      params: { shelf: 'pulled' },
+    });
+    await close();
+  });
+
+  it('links a finished clip to the media item the pull stored', async () => {
+    probe.pull.mockResolvedValue({ id: 'pull-2', status: 'done', mediaIds: ['media-77'] });
+    await render(<PassRow unit={unit} pass={pass} units={units} zone="Europe/Berlin" />);
+    await act(async () => tree!.root.findByProps({ label: 'Get clip' }).props.onPress());
+    await act(async () => {});
+    await act(async () => tree!.root.findByProps({ label: 'Open clip' }).props.onPress());
+    expect(probe.navigate).toHaveBeenCalledWith({
+      pathname: '/media/[id]',
+      params: { id: 'media-77' },
+    });
+    await close();
+  });
+
+  it('links the pull list while the card has not stored the clip yet', async () => {
+    probe.pull.mockResolvedValue({ id: 'pull-3', status: 'queued', mediaIds: [] });
+    await render(<PassRow unit={unit} pass={pass} units={units} zone="Europe/Berlin" />);
+    await act(async () => tree!.root.findByProps({ label: 'Get clip' }).props.onPress());
+    await act(async () => {});
+    expect(tree!.root.findAllByProps({ label: 'Open clip' })).toHaveLength(0);
     await act(async () => tree!.root.findByProps({ label: 'Open pulled clips' }).props.onPress());
     expect(probe.navigate).toHaveBeenCalledWith({
       pathname: '/videos',

@@ -64,6 +64,24 @@ describe('passage request', () => {
     });
   });
 
+  it.each([
+    ['2026-03-29', 3, 60, 30, '2026-03-29T00:00:00.000Z', '2026-03-29T01:30:00.000Z'],
+    ['2026-10-25', 2, 120, 60, '2026-10-24T22:00:00.000Z', '2026-10-25T01:00:00.000Z'],
+  ])(
+    'counts real elapsed minutes across the %s clock change',
+    (day, hour, before, after, from, to) => {
+      expect(passageWindow(day, hour, before, after, 'Europe/Berlin')).toEqual({ from, to });
+    },
+  );
+
+  it('places a skipped local hour after the spring-forward gap instead of inventing an instant', () => {
+    // 02:00 does not exist on 2026-03-29 in Europe/Berlin; the reader helper resolves it to 03:00.
+    expect(passageWindow('2026-03-29', 2, 30, 30, 'Europe/Berlin')).toEqual({
+      from: '2026-03-29T00:30:00.000Z',
+      to: '2026-03-29T01:30:00.000Z',
+    });
+  });
+
   it('refuses malformed input without making a search', () => {
     expect(parseCoordinates('91, 0')).toBeNull();
     expect(parseCoordinates('Málaga')).toBeNull();

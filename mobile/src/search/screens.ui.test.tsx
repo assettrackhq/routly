@@ -254,6 +254,16 @@ describe('passage Find controls', () => {
     expect(JSON.stringify(tree.toJSON()).match(/Search cancelled/g)).toHaveLength(1);
     await act(async () => tree.unmount());
   });
+
+  it('shows a visible name for each choice group in the form', async () => {
+    const tree = await renderFind(undefined);
+    const text = JSON.stringify(tree.toJSON());
+    expect(text).toContain('Place entry');
+    expect(text).toContain('Radius in metres');
+    expect(text).toContain('Minutes before');
+    expect(text).toContain('Minutes after');
+    await act(async () => tree.unmount());
+  });
 });
 
 describe('grouped results', () => {

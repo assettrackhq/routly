@@ -1,6 +1,6 @@
 // Find a passage near a place. Towns, coordinates and the optional map use the same question.
 import { useLocalSearchParams } from 'expo-router';
-import { useRef } from 'react';
+import { type ReactNode, useRef } from 'react';
 import { Linking, ScrollView, type ScrollViewInstance, View } from 'react-native';
 import { readFailure } from '@/api/failure';
 import { go } from '@/flows/go';
@@ -11,6 +11,18 @@ import { parseCoordinates, RADIUS_INPUTS, RADIUS_MINUTES } from '@/search/passag
 import { usePassage } from '@/search/passageState';
 import { GUTTER, SPACE } from '@/theme';
 import { Busy, Button, Field, Group, Inset, ListRow, Refusal, Row, Segments, Txt } from '@/ui';
+
+/** A choice group's visible name: VoiceOver reads the same words as each segment's context. */
+function ChoiceField({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: SPACE.xs + 2 }}>
+      <Txt face="footnote" tone="muted">
+        {label}
+      </Txt>
+      {children}
+    </View>
+  );
+}
 
 export default function Find() {
   const find = usePassage(useLocalSearchParams<{ unit?: string; state?: string }>());
@@ -48,15 +60,17 @@ export default function Find() {
         title="Place"
         note="Coordinates are latitude, longitude. A town is located only on tap. No device position is read automatically. The map is optional."
       >
-        <Segments
-          label="Place entry"
-          chosen={find.place.isTown ? 'town' : 'coordinates'}
-          onChoose={(value) => find.choosePlace(value === 'town')}
-          choices={[
-            { value: 'town', label: 'Town' },
-            { value: 'coordinates', label: 'Coordinates' },
-          ]}
-        />
+        <ChoiceField label="Place entry">
+          <Segments
+            label="Place entry"
+            chosen={find.place.isTown ? 'town' : 'coordinates'}
+            onChoose={(value) => find.choosePlace(value === 'town')}
+            choices={[
+              { value: 'town', label: 'Town' },
+              { value: 'coordinates', label: 'Coordinates' },
+            ]}
+          />
+        </ChoiceField>
         {find.place.isTown ? (
           <>
             <Field
@@ -108,12 +122,14 @@ export default function Find() {
         </Txt>
       </Group>
       <Group title="Local time and distance">
-        <Segments
-          label="Radius in metres"
-          chosen={find.draft.radius}
-          onChoose={(value) => find.edit('radius', value)}
-          choices={RADIUS_INPUTS.map((value) => ({ value: String(value), label: String(value) }))}
-        />
+        <ChoiceField label="Radius in metres">
+          <Segments
+            label="Radius in metres"
+            chosen={find.draft.radius}
+            onChoose={(value) => find.edit('radius', value)}
+            choices={RADIUS_INPUTS.map((value) => ({ value: String(value), label: String(value) }))}
+          />
+        </ChoiceField>
         <Field
           label="Day (YYYY-MM-DD); blank means today"
           value={find.draft.day}
@@ -126,25 +142,29 @@ export default function Find() {
           onChangeText={(value) => find.edit('hour', value)}
           placeholder="07"
         />
-        <Row>
+        <Row top>
           <View style={{ flex: 1 }}>
-            <Segments
-              label="Minutes before"
-              chosen={String(find.draft.before)}
-              onChoose={(value) => find.edit('before', Number(value))}
-              choices={spreadBefore}
-            />
+            <ChoiceField label="Minutes before">
+              <Segments
+                label="Minutes before"
+                chosen={String(find.draft.before)}
+                onChoose={(value) => find.edit('before', Number(value))}
+                choices={spreadBefore}
+              />
+            </ChoiceField>
           </View>
           <View style={{ flex: 1 }}>
-            <Segments
-              label="Minutes after"
-              chosen={String(find.draft.after)}
-              onChoose={(value) => find.edit('after', Number(value))}
-              choices={RADIUS_MINUTES.map((value) => ({
-                value: String(value),
-                label: `${value}m`,
-              }))}
-            />
+            <ChoiceField label="Minutes after">
+              <Segments
+                label="Minutes after"
+                chosen={String(find.draft.after)}
+                onChoose={(value) => find.edit('after', Number(value))}
+                choices={RADIUS_MINUTES.map((value) => ({
+                  value: String(value),
+                  label: `${value}m`,
+                }))}
+              />
+            </ChoiceField>
           </View>
         </Row>
         <Txt face="footnote" tone="muted">
