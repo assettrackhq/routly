@@ -49,29 +49,42 @@ export function usePullClip() {
     const deadline = watching.until;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stopped = false;
+    // A page walk can outlast the deadline, so expiry cuts the outstanding read off instead of
+    // waiting for the round to notice.
+    const expiry = setTimeout(
+      () => {
+        stopped = true;
+        abort.abort();
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      },
+      Math.max(0, deadline - Date.now()),
+    );
+    const expired = () => stopped || abort.signal.aborted || Date.now() >= deadline;
 
     const round = async () => {
-      if (stopped || abort.signal.aborted) return;
-      if (Date.now() >= deadline) {
-        stopped = true;
-        return;
-      }
+      if (expired()) return;
       try {
         // The install lists newest first and an older unfinished request can be reused for a
         // new ask, so the watched id can sit past page one: walk the budgeted pages until it is
         // found, or until a short page or the reported total says the list has ended.
         for (let page = 1; page <= LIMITS.clipWatchPages; page += 1) {
+          if (expired()) return;
           const answer = await call(base, 'get', '/v1/sd/requests', {
             query: pullRequestQuery({ units: [watching.vehicleId] }, page, LIMITS.pageSize),
             signal: abort.signal,
           });
-          if (stopped || abort.signal.aborted) return;
+          if (expired()) return;
           const mine = answer.requests.find((one) => one.id === watching.id);
           if (mine) {
             setFound(mine);
             // A settled pull or one that already carries a file has nothing more to add.
             if (!stillMoving(mine.status) || firstPullMedia(mine) !== null) {
               stopped = true;
+              clearTimeout(expiry);
+              if (timer) clearTimeout(timer);
               setWatching((was) =>
                 was && was.id === watching.id ? { ...was, settled: true } : was,
               );
@@ -79,24 +92,24 @@ export function usePullClip() {
             }
             break;
           }
-          if (answer.requests.length < LIMITS.pageSize) break;
-          if (page * LIMITS.pageSize >= answer.total) break;
+          // The install may cap the requested page size; its effective size decides both whether
+          // this page was short and whether the page covers the reported total.
+          const size = answer.pageSize > 0 ? answer.pageSize : LIMITS.pageSize;
+          if (answer.requests.length < size) break;
+          if (page * size >= answer.total) break;
         }
       } catch (reason) {
         if (stopped || abort.signal.aborted) return;
         if (reason instanceof ApiError && reason.status === 401) lost();
       }
-      if (stopped || abort.signal.aborted) return;
-      if (Date.now() >= deadline) {
-        stopped = true;
-        return;
-      }
+      if (expired()) return;
       timer = setTimeout(() => void round(), LIMITS.pollMs);
     };
     void round();
     return () => {
       stopped = true;
       abort.abort();
+      clearTimeout(expiry);
       if (timer) clearTimeout(timer);
     };
   }, [watching, focused, base, lost]);

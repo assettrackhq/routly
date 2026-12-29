@@ -160,6 +160,9 @@ describe('clip request watch', () => {
     await act(async () => {
       app.state = 'background';
       for (const listener of app.listeners) listener('background');
+    });
+    await act(async () => {});
+    await act(async () => {
       app.state = 'active';
       for (const listener of app.listeners) listener('active');
     });
@@ -279,6 +282,121 @@ describe('clip request watch', () => {
       await Promise.resolve();
     });
     expect(probe.calls.filter((one) => one.method === 'get')).toHaveLength(2);
+    await act(async () => tree?.unmount());
+  });
+
+  it('reads the page size the install answered with when deciding the walk has ended', async () => {
+    // The server may cap a requested page size: here 25 was asked for and 10 came back.
+    probe.call.mockImplementation(
+      async (_base: string, method: string, path: string, options?: Record<string, unknown>) => {
+        const query = options?.query as Record<string, unknown> | undefined;
+        probe.calls.push({
+          method,
+          path,
+          query,
+          signal: options?.signal as AbortSignal | undefined,
+        });
+        if (method === 'post' && path === '/v1/sd/requests') return queued();
+        if (method === 'get' && path === '/v1/sd/requests' && query?.page === '1') {
+          const newer = Array.from({ length: 10 }, (_, at) => queued({ id: `newer-${at}` }));
+          return { requests: newer, total: 15, page: 1, pageSize: 10 };
+        }
+        if (method === 'get' && path === '/v1/sd/requests' && query?.page === '2') {
+          return {
+            requests: [queued({ status: 'done', progress: 1, mediaIds: ['clip-paged'] })],
+            total: 15,
+            page: 2,
+            pageSize: 10,
+          };
+        }
+        throw new Error(`unexpected ${method} ${path} page ${String(query?.page)}`);
+      },
+    );
+    vi.useFakeTimers();
+    await act(async () => {
+      tree = create(<Asking />);
+    });
+    await act(async () => {
+      await clip!.pull(ask);
+    });
+    await act(async () => {});
+    expect(probe.calls.filter((one) => one.method === 'get').map((one) => one.query?.page)).toEqual(
+      ['1', '2'],
+    );
+    expect(clip?.media).toBe('clip-paged');
+    await act(async () => tree?.unmount());
+  });
+
+  it('cuts off a page walk at the deadline and accepts no clip found after it', async () => {
+    let held: ((answer: unknown) => void) | undefined;
+    probe.call.mockImplementation(
+      async (_base: string, method: string, path: string, options?: Record<string, unknown>) => {
+        const query = options?.query as Record<string, unknown> | undefined;
+        probe.calls.push({
+          method,
+          path,
+          query,
+          signal: options?.signal as AbortSignal | undefined,
+        });
+        if (method === 'post' && path === '/v1/sd/requests') return queued();
+        if (method === 'get' && path === '/v1/sd/requests' && query?.page === '1') {
+          const newer = Array.from({ length: LIMITS.pageSize }, (_, at) =>
+            queued({ id: `newer-${at}` }),
+          );
+          return {
+            requests: newer,
+            total: LIMITS.pageSize * 3,
+            page: 1,
+            pageSize: LIMITS.pageSize,
+          };
+        }
+        if (method === 'get' && path === '/v1/sd/requests' && query?.page === '2') {
+          return new Promise((resolve) => {
+            held = resolve;
+          });
+        }
+        throw new Error(`unexpected ${method} ${path} page ${String(query?.page)}`);
+      },
+    );
+    vi.useFakeTimers();
+    await act(async () => {
+      tree = create(<Asking />);
+    });
+    await act(async () => {
+      await clip!.pull(ask);
+    });
+    await act(async () => {});
+    const gets = () => probe.calls.filter((one) => one.method === 'get');
+    expect(gets().map((one) => one.query?.page)).toEqual(['1', '2']);
+    const second = gets()[1];
+    expect(second?.signal?.aborted).toBe(false);
+
+    // The watch deadline passes while page two is still out.
+    await act(async () => {
+      vi.advanceTimersByTime(LIMITS.clipWatchMs);
+      await Promise.resolve();
+    });
+    expect(second?.signal?.aborted).toBe(true);
+
+    // A later answer carrying the watched row with a stored file must not land as found.
+    await act(async () => {
+      held?.({
+        requests: [queued({ status: 'done', progress: 1, mediaIds: ['late'] })],
+        total: LIMITS.pageSize * 3,
+        page: 2,
+        pageSize: LIMITS.pageSize,
+      });
+      await Promise.resolve();
+    });
+    await act(async () => {});
+    expect(gets().map((one) => one.query?.page)).toEqual(['1', '2']);
+    expect(clip?.media).toBeNull();
+    await act(async () => {
+      vi.advanceTimersByTime(LIMITS.pollMs * 3);
+      await Promise.resolve();
+    });
+    expect(gets()).toHaveLength(2);
+    expect(clip?.media).toBeNull();
     await act(async () => tree?.unmount());
   });
 
