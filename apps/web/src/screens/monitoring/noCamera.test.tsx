@@ -24,23 +24,47 @@ import { events } from '@/mock/fixtures';
 import { unit } from '@/mock/fixtures/units';
 import { CardChips } from './CardChips';
 import { EventsTable } from './modules/events';
+import { type Rows, rowsCodec } from './rows';
 import { type MonitoringUrl, useUnitUrl } from './url';
 
 const van = unit('v1', 'Van 1', 'AB 1', 'moving', {});
 const tracker = unit('v3', 'Tracker 3', 'AB 3', 'moving', { cameraChannels: null, channels: [] });
 const drawn = (node: React.ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>);
 
-function Module({ of, module, who = 'owner' }: { of: Unit; module: string; who?: Me['role'] }) {
-  const url = { module, set: () => {} } as unknown as MonitoringUrl;
-  return `at ${useUnitUrl(url, of, { role: who } as Me).module}`;
+function Module({
+  of,
+  module,
+  who = 'owner',
+  rows = rowsCodec.decode(''),
+}: {
+  of: Unit;
+  module: string | null;
+  who?: Me['role'];
+  rows?: Rows;
+}) {
+  const url = {
+    module,
+    named: module !== null,
+    set: () => {},
+    panesOf: () => ({ eventId: null, tripBegin: null, sensorKeys: [] }),
+  } as unknown as MonitoringUrl;
+  return `at ${useUnitUrl(url, of, { role: who } as Me, rows).module}`;
 }
 
 it('opens no video module for it from an address', () => {
   expect(drawn(<Module of={van} module="video" />)).toBe('at video');
-  expect(drawn(<Module of={tracker} module="video" />)).toBe('at null');
+  expect(drawn(<Module of={tracker} module="video" />)).toBe('at info');
   expect(drawn(<Module of={tracker} module="trips" />)).toBe('at trips');
   expect(drawn(<Module of={tracker} module="commands" />)).toBe('at commands');
-  expect(drawn(<Module of={van} module="commands" who="viewer" />)).toBe('at null');
+  expect(drawn(<Module of={van} module="commands" who="viewer" />)).toBe('at info');
+});
+
+it('opens the first visible tab when the address names no module', () => {
+  const off = rowsCodec.decode('info:0,timeline:0,video:0,commands:0');
+  const videoFirst = rowsCodec.decode('video:1,info:1,timeline:1,commands:1');
+  expect(drawn(<Module of={van} module={null} rows={off} />)).toBe('at null');
+  expect(drawn(<Module of={van} module={null} rows={videoFirst} />)).toBe('at video');
+  expect(drawn(<Module of={tracker} module={null} rows={videoFirst} />)).toBe('at info');
 });
 
 it('shows no chip of its card or lens, and keeps the chip while the card is edited', () => {

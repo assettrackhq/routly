@@ -107,6 +107,17 @@ function TabsDemo() {
           ]}
         />
       </Row>
+      <Row title="Segmented accent">
+        <Segmented
+          value={seg}
+          onChange={setSeg}
+          options={[
+            { value: 'list', label: m.common_term_list() },
+            { value: 'map', label: m.common_term_map() },
+          ]}
+          tone="accent"
+        />
+      </Row>
       <Row title="LineTabs">
         <LineTabs
           value={tab}

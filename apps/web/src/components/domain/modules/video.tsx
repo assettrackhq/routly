@@ -6,7 +6,7 @@ import { UnitFootage } from '@/components/domain/video/footage';
 import { UnitLive } from '@/components/domain/video/live';
 import { LensLive, SquareArrowOutUpRight } from '@/components/icons';
 import { Link } from '@/components/nav';
-import { buttonStyles } from '@/components/ui/button';
+import { Button, buttonStyles } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/feedback';
 import { ScrollArea } from '@/components/ui/scroll';
 import { Segmented } from '@/components/ui/tabs';
@@ -31,12 +31,15 @@ export function VideoModule({
   when,
   media,
   onMedia,
+  held,
 }: {
   unit: Unit;
   me: Me;
   when: When;
   media?: string | null;
   onMedia: (media: Media | null) => void;
+  /** Opened by itself, not by a person: the live tab keeps a running recording's pictures back. */
+  held?: boolean;
 }) {
   const [params, setParams] = useKeptSearchParams();
   const asked = params.get('video') as VideoTab | null;
@@ -70,7 +73,7 @@ export function VideoModule({
       ) : (
         <ScrollArea className="flex-1">
           {tab === 'live' ? (
-            <LiveModule unit={unit} me={me} wide={false} />
+            <LiveModule unit={unit} me={me} wide={false} held={held && asked === null} />
           ) : (
             <FootageModule unit={unit} me={me} when={when} wide={false} />
           )}
@@ -86,6 +89,7 @@ export function LiveModule({
   me,
   wide = false,
   only,
+  held = false,
 }: {
   unit: Unit;
   me: Me;
@@ -93,6 +97,8 @@ export function LiveModule({
   wide?: boolean;
   /** The channels offered and streamed; all of them when absent. */
   only?: number[];
+  /** Opened by itself, not by a person: a recording already running keeps its pictures back until Watch. */
+  held?: boolean;
 }) {
   const shown = only ? restrictChannels(unit, only) : unit;
   const kept = (list: number[]) => (only ? list.filter((n) => only.includes(n)) : list);
@@ -104,11 +110,13 @@ export function LiveModule({
   // recording's; turning one on starts it, the last one off ends it.
   const [watched, setWatched] = useState<number[]>([]);
   const [watchedUnit, setWatchedUnit] = useState(unit.id);
+  const [waiting, setWaiting] = useState(held && running !== undefined);
   // A camera picked on another unit is not picked on this one.
   if (watchedUnit !== unit.id) {
     setWatchedUnit(unit.id);
     setWatched([]);
-  }
+    setWaiting(held && running !== undefined);
+  } else if (waiting && !running) setWaiting(false);
   const on = kept(mayRecord ? (running?.channels ?? []) : watched);
   if (!unit.connected)
     return <EmptyState icon={<LensLive />} title={m.monitoring_empty_camera_quiet()} />;
@@ -117,8 +125,10 @@ export function LiveModule({
   const toggle = (n: number) => {
     if (!mayRecord) return setWatched(toggleWatched(on, n));
     if (on.includes(n)) dropChannel(unit.id, n);
-    else if (running) addChannel(unit, n);
-    else record(unit, [n]);
+    else if (running) {
+      setWaiting(false);
+      addChannel(unit, n);
+    } else record(unit, [n]);
   };
   const pending = recs.find((r) => r.endedAt !== null) ?? null;
   return (
@@ -131,6 +141,15 @@ export function LiveModule({
       onCamera={toggle}
       onCameras={(picked) => record(unit, kept(picked))}
       fill={wide && on.length > 0}
+      cover={
+        waiting ? (
+          <div className="grid place-items-center p-4">
+            <Button variant="outline" size="sm" onClick={() => setWaiting(false)}>
+              {m.monitoring_button_watch()}
+            </Button>
+          </div>
+        ) : undefined
+      }
       extra={
         <Link
           to={`/?view=live&unit=${unit.id}`}

@@ -1,23 +1,9 @@
 // A unit without a camera in Monitoring: never offered for video, whatever the address asks, while
 // a unit with one keeps all of it. The demo fleet is all cameras, so its answer is changed here.
 import { expect, type Page, test } from '@playwright/test';
-import type { EventDetails, EventPage, Units } from '@routly/contract';
+import type { EventDetails, EventPage } from '@routly/contract';
+import { fleet } from './fleet.ts';
 import { read } from './read.ts';
-
-type Fleet = Record<'tracker' | 'camera' | 'quiet', Units['vehicles'][number]>;
-
-/** The first unit has no camera and is on the line, the second has one online, the third offline. */
-async function fleet(page: Page): Promise<Fleet> {
-  const answer = await read<Units>(page, '/v1/vehicles');
-  const [first, second, third] = answer.vehicles;
-  const tracker = { ...first, connected: true, cameraChannels: null, channels: [] };
-  const camera = { ...second, connected: true };
-  const quiet = { ...third, connected: false };
-  await page.route('**/v1/vehicles', (route) =>
-    route.fulfill({ json: { ...answer, vehicles: [tracker, camera, quiet] } }),
-  );
-  return { tracker, camera, quiet };
-}
 
 /** The windows up on the live wall. */
 const wall = (page: Page) => page.locator('section[style*="z-index"]');
@@ -100,12 +86,18 @@ test('a camera on the wall still counts when the picked group leaves its unit ou
   await expect(save).toBeEnabled();
 });
 
-test('a video module in the address is the card for a unit without a camera', async ({ page }) => {
+test('a video module in the address opens the first tab for a unit without a camera', async ({
+  page,
+}) => {
   const { tracker, camera } = await fleet(page);
   for (const module of ['video', 'live', 'media', 'footage']) {
     await page.goto(`/?unit=${tracker.id}&module=${module}&video=history`);
     await expect(page.getByRole('button', { name: /^Timeline/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /^Video/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Info/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(page).toHaveURL(`/?unit=${tracker.id}`);
   }
   await page.goto(`/?unit=${camera.id}&module=video&video=library`);

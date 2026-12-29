@@ -6,7 +6,8 @@ import type { Me, Trip, Unit } from '@/api';
 import { hasCamera } from '@/domain/camera';
 import { overlayOpen } from '@/lib/keys';
 import { useKeptSearchParams } from '@/lib/searchParams';
-import { asModule, isVideo } from './modules';
+import { asModule, isVideo, type ModuleKey } from './modules';
+import { type Rows, shownTabs } from './rows';
 
 export type UrlPatch = Record<string, string | null>;
 
@@ -20,7 +21,6 @@ export const CLOSE_UNIT: UrlPatch = { unit: null, ...CLOSE_MODULE };
 export function useMonitoringUrl() {
   const [params, setParams] = useKeptSearchParams();
   const module = asModule(params.get('module'));
-  const carded = module === 'events' || module === 'trips' || module === 'timeline';
 
   /**
    * Which unit is picked and which of its modules is open belong in the URL, not in state:
@@ -43,10 +43,19 @@ export function useMonitoringUrl() {
     );
   }
 
-  const sensorKeys =
-    module === 'sensors' || module === 'info'
-      ? (params.get('sensor') ?? '').split(',').filter(Boolean)
-      : [];
+  function panesOf(module: ModuleKey | null) {
+    const carded = module === 'events' || module === 'trips' || module === 'timeline';
+    const sensorKeys =
+      module === 'sensors' || module === 'info'
+        ? (params.get('sensor') ?? '').split(',').filter(Boolean)
+        : [];
+    return {
+      eventId: carded ? params.get('event') : null,
+      /** The picked trip, named by its start as the server names it. */
+      tripBegin: carded ? params.get('trip') : null,
+      sensorKeys,
+    };
+  }
 
   const view = VIEWS.find((v) => v === params.get('view')) ?? 'map';
   return {
@@ -55,10 +64,10 @@ export function useMonitoringUrl() {
     groupId: params.get('group'),
     unitId: params.get('unit'),
     module,
-    eventId: carded ? params.get('event') : null,
-    /** The picked trip, named by its start as the server names it. */
-    tripBegin: carded ? params.get('trip') : null,
-    sensorKeys,
+    /** Whether the address names the module; the first tab opens unnamed. */
+    named: module !== null,
+    ...panesOf(module),
+    panesOf,
     videoHistory: params.get('video') === 'history',
     /** Playback: the units on its clock, its span, the unit its pane shows and the moment. */
     playback: {
@@ -77,10 +86,16 @@ export type MonitoringUrl = ReturnType<typeof useMonitoringUrl>;
 
 /**
  * The address as this person may see the picked unit: a video module of a unit without a camera, and
- * the commands for a person who may send none, are the unit's card. They leave the address, so they
- * do not open on the next unit picked.
+ * the commands for a person who may send none, leave the address, so they do not open on the next unit
+ * picked. No module in the address is the unit's first visible tab, derived here and not written, so
+ * it adds no history step.
  */
-export function useUnitUrl(url: MonitoringUrl, unit: Unit | null, me: Me): MonitoringUrl {
+export function useUnitUrl(
+  url: MonitoringUrl,
+  unit: Unit | null,
+  me: Me,
+  rows: Rows,
+): MonitoringUrl {
   const none =
     (unit !== null && !hasCamera(unit) && isVideo(url.module)) ||
     (url.module === 'commands' && !can(me, 'unit.control'));
@@ -88,10 +103,23 @@ export function useUnitUrl(url: MonitoringUrl, unit: Unit | null, me: Me): Monit
   useEffect(() => {
     if (none) url.set({ ...CLOSE_MODULE, video: null }, true);
   }, [none]);
-  return none ? { ...url, module: null } : url;
+  const asked = none ? null : url.module;
+  const module = asked ?? (unit ? (shownTabs(rows, unit, me)[0] ?? null) : null);
+  return module === url.module ? url : { ...url, module, named: false, ...url.panesOf(module) };
 }
 
-/** Esc closes one level, the way a stack of panels is expected to behave. */
+/**
+ * The open tab, kept for another picked unit that shows it too and left unnamed where it is that
+ * unit's first. Anything else, a module that is no tab among them, gives way to the first tab.
+ */
+export function keepTab(open: ModuleKey | null, unit: Unit, rows: Rows, me: Me): UrlPatch {
+  const tabs = shownTabs(rows, unit, me);
+  if (open === null || !tabs.some((key) => key === open))
+    return { module: null, sensor: null, video: null };
+  return { module: open === tabs[0] ? null : open };
+}
+
+/** Esc closes one level: what a tab opened beside it, then the unit. A tab is not a level. */
 export function useEscapeStack(
   url: MonitoringUrl,
   trip: Trip | null,
@@ -105,8 +133,7 @@ export function useEscapeStack(
       else if (trip) url.set({ trip: null });
       else if (url.sensorKeys.length) url.set({ sensor: null });
       else if (closeMedia) closeMedia();
-      else if (url.module) url.set(CLOSE_MODULE);
-      else if (url.unitId) url.set({ unit: null });
+      else if (url.unitId) url.set({ ...CLOSE_UNIT, video: null });
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);

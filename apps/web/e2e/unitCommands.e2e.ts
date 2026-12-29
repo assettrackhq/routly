@@ -26,7 +26,10 @@ test("the card's Commands tab opens the pane, and its title the unit's own tab",
   await expect(send('Second')).toBeVisible();
   await expect(page.getByText('Another model')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
-  await page.getByRole('link', { name: /^Commands/ }).click();
+  await page
+    .getByRole('navigation', { name: 'Path' })
+    .getByRole('link', { name: unit.name })
+    .click();
   await expect(page).toHaveURL(new RegExp(`/units/${unit.id}\\?tab=commands$`));
 });
 
@@ -70,7 +73,7 @@ test('Escape from the live module leaves the header Live switch without focus', 
   await page.goto(`/?unit=${unit.id}&module=live`);
   await expect(page.getByRole('button', { name: 'Info', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
-  await expect(page).not.toHaveURL(/module=/);
+  await expect(page).not.toHaveURL(/unit=/);
   await expect(page.getByRole('button', { name: 'Live', exact: true })).not.toBeFocused();
 });
 
@@ -78,38 +81,45 @@ test('switching from Info to Commands opens the module at its top', async ({ pag
   const { unit, send } = await stand(page);
   await page.setViewportSize({ width: 1280, height: 360 });
   await page.goto(`/?unit=${unit.id}&module=info`);
-  const bodyOf = (name: string) =>
-    page.getByRole('region', { name, exact: true }).locator('div.overflow-y-auto').first();
-  const scroll = (body: ReturnType<typeof bodyOf>) =>
-    body.evaluate((el) => ({
+  const panel = page.getByRole('region', { name: unit.name, exact: true });
+  const scroller = panel.locator('div.overflow-y-auto').first();
+  const scroll = () =>
+    scroller.evaluate((el) => ({
       top: el.scrollTop,
       height: el.scrollHeight,
       client: el.clientHeight,
     }));
-  const info = bodyOf('Info');
   await expect
     .poll(async () => {
-      const { height, client } = await scroll(info);
+      const { height, client } = await scroll();
       return height > client;
     })
     .toBe(true);
-  await info.evaluate((el) => {
+  await scroller.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });
-  await expect.poll(async () => (await scroll(info)).top).toBeGreaterThan(0);
+  await expect.poll(async () => (await scroll()).top).toBeGreaterThan(0);
 
   await page.getByRole('button', { name: 'Commands', exact: true }).click();
   await expect(page).toHaveURL(/module=commands/);
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
   await expect(send('First')).toBeVisible();
-  const commands = bodyOf('Commands');
+  const strip = panel.locator('div.sticky.top-0').first();
   await expect
-    .poll(async () => {
-      const { height, client } = await scroll(commands);
-      return height > client;
-    })
-    .toBe(true);
-  await expect.poll(async () => (await scroll(commands)).top).toBe(0);
+    .poll(async () =>
+      strip.evaluate((el) => {
+        const outer = el.closest('div.overflow-y-auto') as HTMLElement;
+        const content = el.nextElementSibling as HTMLElement;
+        const scrollerBox = outer.getBoundingClientRect();
+        const stripBox = el.getBoundingClientRect();
+        const contentBox = content.getBoundingClientRect();
+        return Math.max(
+          Math.abs(stripBox.top - scrollerBox.top),
+          Math.abs(contentBox.top - stripBox.bottom),
+        );
+      }),
+    )
+    .toBeLessThanOrEqual(2);
 });
 
 test('a hidden tab leaves the card at once, an open tab keeps no history step, and focus follows it', async ({
@@ -134,6 +144,10 @@ test('a hidden tab leaves the card at once, an open tab keeps no history step, a
   await page.keyboard.press('Enter');
   await page.goBack();
   await expect(page).not.toHaveURL(/module=/);
+  await expect(page.getByRole('button', { name: 'Info', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(commands).toBeFocused();
 
   await page.keyboard.press('Enter');
@@ -141,8 +155,7 @@ test('a hidden tab leaves the card at once, an open tab keeps no history step, a
   await expect(commands).toHaveAttribute('aria-pressed', 'true');
   await expect(commands).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(page).not.toHaveURL(/module=/);
-  await expect(commands).toBeFocused();
+  await expect(page).not.toHaveURL(/unit=/);
 });
 
 test('a command asks first, from Cancel, and says Queue for a unit that is offline', async ({
@@ -242,7 +255,7 @@ test('a refusal is shown in the question, and Escape closes that before the pane
   await expect(check).toHaveCount(0);
   await expect(page).toHaveURL(/module=commands/);
   await page.keyboard.press('Escape');
-  await expect(page).not.toHaveURL(/module=/);
+  await expect(page).not.toHaveURL(/unit=/);
 });
 
 test('a unit goes in and out of a group by itself, from its card', async ({ page }) => {
@@ -292,6 +305,7 @@ test('an operator has Commands and no groups, a viewer neither, by link too', as
   await page.goto(pane);
   await expect(page).not.toHaveURL(/module=/);
   await expect(page.getByRole('button', { name: /^Info/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Info/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: /^Commands/ })).toHaveCount(0);
   await expect(send('First')).toHaveCount(0);
   await more.click();

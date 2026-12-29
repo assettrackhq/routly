@@ -24,6 +24,12 @@ export function unitRows(rows: Rows, unit: Unit, me: Me): Rows {
   return rows.filter((r) => !hidden.includes(r.key));
 }
 
+/** The tabs this unit shows, in the saved order. */
+export const shownTabs = (rows: Rows, unit: Unit, me: Me): CardRow[] =>
+  unitRows(rows, unit, me)
+    .filter((row) => row.on)
+    .map((row) => row.key);
+
 /** The tab `key` shown or hidden. */
 export const showRow = (rows: Rows, key: CardRow, on: boolean) =>
   rows.map((r) => (r.key === key ? { ...r, on } : r));

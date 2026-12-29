@@ -134,7 +134,6 @@
   "monitoring_tip_stop": "Parked {duration} from {time}",
   "monitoring_title_badges": "Badges in the list",
   "monitoring_title_hotspots": "Event hotspots",
-  "monitoring_title_module": "Module",
   "monitoring_title_trips_today": "Trips today",
   "monitoring_empty_group_commands": "No saved command fits this group.",
   "monitoring_text_group_commands_loading": "Loading saved commands…"

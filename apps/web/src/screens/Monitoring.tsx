@@ -30,15 +30,22 @@ import { useMoment } from './monitoring/moment';
 import { NO_TRACK, useMapOverlay } from './monitoring/overlay';
 import { UnitPanels } from './monitoring/Panels';
 import { PlaybackView } from './monitoring/replay';
+import { useCardRows } from './monitoring/rows';
 import { UnitList } from './monitoring/UnitList';
-import { CLOSE_MODULE, useEscapeStack, useMonitoringUrl, useUnitUrl } from './monitoring/url';
+import {
+  CLOSE_MODULE,
+  keepTab,
+  useEscapeStack,
+  useMonitoringUrl,
+  useUnitUrl,
+} from './monitoring/url';
 
 const NO_MARKS: Mark[] = [];
 const NO_UNITS: Unit[] = [];
 
 export function Monitoring({ me }: { me: Me }) {
   const address = useMonitoringUrl();
-  const { view, unitId, sensorKeys, set } = address;
+  const { view, unitId, set } = address;
   const recs = useRecordings();
   const [sensorTrack, setSensorTrack] = useState<TrackPoint[]>(NO_TRACK);
   const [cursor, setCursor] = useState<{ lat: number; lon: number } | null>(null);
@@ -74,9 +81,10 @@ export function Monitoring({ me }: { me: Me }) {
       onBadges={view === 'map' ? () => setBadging(true) : undefined}
     />
   );
+  const [rows, setRows] = useCardRows();
   const chosen = units?.find((unit) => unit.id === unitId) ?? null;
-  const url = useUnitUrl(address, chosen, me);
-  const { module } = url;
+  const url = useUnitUrl(address, chosen, me, rows);
+  const { module, sensorKeys } = url;
   const { trip, reloadTrip, points } = useMapOverlay(chosen, url, when);
   const [chips, setChips] = useCardChips(unitId);
   // A new ref per view lets the observer attach when the map pane comes back into the tree.
@@ -84,9 +92,19 @@ export function Monitoring({ me }: { me: Me }) {
   const row = useMemo<RefObject<HTMLDivElement | null>>(() => ({ current: null }), [view]);
   const dock = useDock(row);
   const covered = useCovered(row);
-  const setUrl = useRef(url.set);
-  setUrl.current = url.set;
-  const select = useCallback((id: string) => setUrl.current({ unit: id, trip: null }), []);
+  const pick = (id: string) => {
+    const next = chosen && units?.find((unit) => unit.id === id);
+    // What was open beside the last unit is that unit's.
+    url.set({
+      unit: id,
+      trip: null,
+      event: null,
+      ...(next ? keepTab(module, next, rows, me) : {}),
+    });
+  };
+  const latestPick = useRef(pick);
+  latestPick.current = pick;
+  const select = useCallback((id: string) => latestPick.current(id), []);
   // The pressed sensor joins the picks every chart shares, and the address names them all, as the
   // unit's own list of sensors does.
   const openSensor = (id: string, key: string | null) => {
@@ -242,6 +260,8 @@ export function Monitoring({ me }: { me: Me }) {
                   unitsLabel={title}
                   me={me}
                   url={url}
+                  rows={rows}
+                  onRows={setRows}
                   when={when}
                   trip={trip}
                   onTripSaved={reloadTrip}
