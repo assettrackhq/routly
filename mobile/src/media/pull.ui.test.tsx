@@ -157,6 +157,14 @@ describe('clip request watch', () => {
       await Promise.resolve();
     });
     expect(reads()).toBe(settled);
+    await act(async () => {
+      app.state = 'background';
+      for (const listener of app.listeners) listener('background');
+      app.state = 'active';
+      for (const listener of app.listeners) listener('active');
+    });
+    await act(async () => {});
+    expect(reads()).toBe(settled);
     await act(async () => tree?.unmount());
   });
 
@@ -179,6 +187,42 @@ describe('clip request watch', () => {
     const stopped = reads();
     await act(async () => {
       vi.advanceTimersByTime(LIMITS.pollMs * 4);
+      await Promise.resolve();
+    });
+    expect(reads()).toBe(stopped);
+    expect(clip?.media).toBeNull();
+    await act(async () => tree?.unmount());
+  });
+
+  it('does not revive an expired watch when the app returns to the foreground', async () => {
+    vi.useFakeTimers();
+    await act(async () => {
+      tree = create(<Asking />);
+    });
+    await act(async () => {
+      await clip!.pull(ask);
+    });
+    await act(async () => {});
+    expect(reads()).toBeGreaterThan(0);
+
+    await act(async () => {
+      vi.advanceTimersByTime(LIMITS.clipWatchMs);
+      await Promise.resolve();
+    });
+    await act(async () => {});
+    const stopped = reads();
+
+    await act(async () => {
+      app.state = 'background';
+      for (const listener of app.listeners) listener('background');
+    });
+    await act(async () => {
+      app.state = 'active';
+      for (const listener of app.listeners) listener('active');
+    });
+    await act(async () => {});
+    await act(async () => {
+      vi.advanceTimersByTime(LIMITS.pollMs * 2);
       await Promise.resolve();
     });
     expect(reads()).toBe(stopped);

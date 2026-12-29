@@ -23,6 +23,15 @@ export interface PullAsk {
 const stillMoving = (status: SdRequest['status']): boolean =>
   status === 'queued' || status === 'waiting' || status === 'running';
 
+/// One ask's watch. The deadline and the settled flag belong to the request, not to the focus
+/// effect run: toggling the app or leaving the row must not revive an expired watch.
+interface Watch {
+  id: string;
+  vehicleId: string;
+  until: number;
+  settled: boolean;
+}
+
 export function usePullClip() {
   const made = useSend('post', '/v1/sd/requests');
   const { base, lost } = useSession();
@@ -31,13 +40,13 @@ export function usePullClip() {
   const [asked, setAsked] = useState(false);
   // A fresh 201 is queued with no files: the stored media id only appears when the queue row is
   // read again, so the row watches the request the install created for a bounded time.
-  const [watching, setWatching] = useState<{ id: string; vehicleId: string } | null>(null);
+  const [watching, setWatching] = useState<Watch | null>(null);
   const [found, setFound] = useState<SdRequest | null>(null);
 
   useEffect(() => {
-    if (!watching || !focused || !base) return;
+    if (!watching || !focused || !base || watching.settled || Date.now() >= watching.until) return;
     const abort = new AbortController();
-    const deadline = Date.now() + LIMITS.clipWatchMs;
+    const deadline = watching.until;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stopped = false;
 
@@ -63,6 +72,9 @@ export function usePullClip() {
             // A settled pull or one that already carries a file has nothing more to add.
             if (!stillMoving(mine.status) || firstPullMedia(mine) !== null) {
               stopped = true;
+              setWatching((was) =>
+                was && was.id === watching.id ? { ...was, settled: true } : was,
+              );
               return;
             }
             break;
@@ -98,7 +110,13 @@ export function usePullClip() {
       else feel.refused();
       setAsked(request !== null);
       setFound(request);
-      if (request) setWatching({ id: request.id, vehicleId: request.vehicleId });
+      if (request)
+        setWatching({
+          id: request.id,
+          vehicleId: request.vehicleId,
+          until: Date.now() + LIMITS.clipWatchMs,
+          settled: false,
+        });
       return request;
     },
     [made.send],
