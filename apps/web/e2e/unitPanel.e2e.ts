@@ -22,6 +22,10 @@ const markerOf = (page: Page, name: string) =>
     .locator('.maplibregl-marker')
     .and(page.getByRole('button', { name: `Select ${name}`, exact: true }));
 
+/** The tab is the selected one. */
+const opened = (panel: Locator, name: string) =>
+  expect(panel.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+
 async function pick(page: Page, unit: Unit) {
   await line(page, unit.name).getByRole('button', { name: unit.name, exact: true }).click();
   const panel = panelOf(page, unit);
@@ -47,8 +51,7 @@ test('picking a unit in the list opens Info, and Back, the arrow and Escape all 
 
   const checkOpen = async () => {
     const panel = await pick(page, unit);
-    const info = panel.getByRole('button', { name: 'Info', exact: true });
-    await expect(info).toHaveAttribute('aria-pressed', 'true');
+    await opened(panel, 'Info');
     await expect(panel.getByText('Position', { exact: true })).toBeVisible();
     await expect(page).not.toHaveURL(/module=/);
     return panel;
@@ -78,10 +81,7 @@ test('picking a unit on the map opens Info too', async ({ page }) => {
 
   const panel = panelOf(page, unit);
   await expect(panel).toBeVisible();
-  await expect(panel.getByRole('button', { name: 'Info', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await opened(panel, 'Info');
   await expect(panel.getByText('Position', { exact: true })).toBeVisible();
   await expect(page).not.toHaveURL(/module=/);
   await page.goBack();
@@ -97,24 +97,15 @@ test('pressing Timeline then browser Back shows Info again, and a second Back th
   await page.goto('/');
   const panel = await pick(page, unit);
   await panel.getByRole('button', { name: 'Info', exact: true }).click();
-  await expect(panel.getByRole('button', { name: 'Info', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await opened(panel, 'Info');
 
   await panel.getByRole('button', { name: 'Timeline', exact: true }).click();
   await expect(page).toHaveURL(/module=timeline/);
-  await expect(panel.getByRole('button', { name: 'Timeline', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await opened(panel, 'Timeline');
 
   await page.goBack();
   await expect(page).not.toHaveURL(/module=/);
-  await expect(panel.getByRole('button', { name: 'Info', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await opened(panel, 'Info');
   await page.goBack();
   await expect(page).not.toHaveURL(/unit=/);
   await expect(line(page, unit.name)).toBeVisible();
@@ -161,20 +152,14 @@ test('the first visible tab opens with no module in the address and no write on 
 
   {
     const panel = await open('info:0,commands:1,timeline:1,video:1');
-    await expect(panel.getByRole('button', { name: 'Commands', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await opened(panel, 'Commands');
     await expect(panel.getByRole('heading', { name: 'History' })).toBeVisible();
     expect(writes).toEqual([]);
   }
 
   {
     const panel = await open('video:1,info:1,timeline:1,commands:1');
-    await expect(panel.getByRole('button', { name: 'Video', exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await opened(panel, 'Video');
     await expect(panel.locator('[data-segment="history"]')).toBeVisible();
     expect(writes).toEqual([]);
     expect(live).toEqual([]);
@@ -198,38 +183,23 @@ test('another unit keeps the open tab, or falls back to Info when it has no came
   await page.goto('/');
   const cameraPanel = await pick(page, camera);
   await cameraPanel.getByRole('button', { name: 'Timeline', exact: true }).click();
-  await expect(cameraPanel.getByRole('button', { name: 'Timeline', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await opened(cameraPanel, 'Timeline');
 
   await pickMarker(page, tracker);
   const trackerPanel = panelOf(page, tracker);
   await expect(trackerPanel).toBeVisible();
-  await expect(trackerPanel.getByRole('button', { name: 'Timeline', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await opened(trackerPanel, 'Timeline');
 
   await page.goBack();
   await expect(cameraPanel).toBeVisible();
-  await expect(cameraPanel.getByRole('button', { name: 'Timeline', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await opened(cameraPanel, 'Timeline');
   await cameraPanel.getByRole('button', { name: 'Video', exact: true }).click();
-  await expect(cameraPanel.getByRole('button', { name: 'Video', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await opened(cameraPanel, 'Video');
 
   await pickMarker(page, tracker);
   await expect(trackerPanel).toBeVisible();
   await expect(page).not.toHaveURL(/module=/);
-  await expect(trackerPanel.getByRole('button', { name: 'Info', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await opened(trackerPanel, 'Info');
 });
 
 test('the summary and More stay on every tab, and More lists the checkboxes', async ({ page }) => {
@@ -243,10 +213,7 @@ test('the summary and More stay on every tab, and More lists the checkboxes', as
 
   for (const name of names) {
     await panel.getByRole('button', { name, exact: true }).click();
-    await expect(panel.getByRole('button', { name, exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    await opened(panel, name);
     await expect(panel.getByText(where, { exact: true }).first()).toBeVisible();
     await expect(summary.locator('span[title]').first()).toBeVisible();
     await expect(more).toBeVisible();
@@ -283,20 +250,14 @@ test('hiding the open tab opens the next, and showing it again keeps the open on
   await page.goto(`/?unit=${unit.id}`);
   const panel = panelOf(page, unit);
   const more = panel.getByRole('button', { name: 'More', exact: true });
-  await expect(panel.getByRole('button', { name: 'Info', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await opened(panel, 'Info');
 
   await more.click();
   await page.getByRole('checkbox', { name: 'Info' }).click();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('checkbox')).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Info', exact: true })).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: 'Timeline', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await opened(panel, 'Timeline');
 
   await more.click();
   await page.getByRole('checkbox', { name: 'Info' }).click();
@@ -306,8 +267,5 @@ test('hiding the open tab opens the next, and showing it again keeps the open on
     'aria-pressed',
     'false',
   );
-  await expect(panel.getByRole('button', { name: 'Timeline', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await opened(panel, 'Timeline');
 });

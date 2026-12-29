@@ -93,13 +93,13 @@ export function Monitoring({ me }: { me: Me }) {
   const dock = useDock(row);
   const covered = useCovered(row);
   const pick = (id: string) => {
-    const next = chosen && units?.find((unit) => unit.id === id);
+    const next = units?.find((unit) => unit.id === id);
     // What was open beside the last unit is that unit's.
     url.set({
       unit: id,
       trip: null,
       event: null,
-      ...(next ? keepTab(module, next, rows, me) : {}),
+      ...(next ? keepTab(module, next, rows, me, url.videoLive) : {}),
     });
   };
   const latestPick = useRef(pick);

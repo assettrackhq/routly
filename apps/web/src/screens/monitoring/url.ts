@@ -69,6 +69,8 @@ export function useMonitoringUrl() {
     ...panesOf(module),
     panesOf,
     videoHistory: params.get('video') === 'history',
+    /** Live was pressed in the Video tab, not opened by itself. */
+    videoLive: params.get('video') === 'live',
     /** Playback: the units on its clock, its span, the unit its pane shows and the moment. */
     playback: {
       unitIds: (params.get('units') ?? '').split(',').filter(Boolean),
@@ -111,12 +113,20 @@ export function useUnitUrl(
 /**
  * The open tab, kept for another picked unit that shows it too and left unnamed where it is that
  * unit's first. Anything else, a module that is no tab among them, gives way to the first tab.
+ * `live`, pressed on the last unit, is not asked of one whose Video opens by itself: no stream starts.
  */
-export function keepTab(open: ModuleKey | null, unit: Unit, rows: Rows, me: Me): UrlPatch {
+export function keepTab(
+  open: ModuleKey | null,
+  unit: Unit,
+  rows: Rows,
+  me: Me,
+  live: boolean,
+): UrlPatch {
   const tabs = shownTabs(rows, unit, me);
   if (open === null || !tabs.some((key) => key === open))
     return { module: null, sensor: null, video: null };
-  return { module: open === tabs[0] ? null : open };
+  if (open !== tabs[0]) return { module: open };
+  return live ? { module: null, video: null } : { module: null };
 }
 
 /** Esc closes one level: what a tab opened beside it, then the unit. A tab is not a level. */
