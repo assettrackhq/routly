@@ -69,7 +69,7 @@ function previewPart(value: unknown, key: string, out: string[], depth: number):
     return;
   }
   if (typeof value !== 'object' || depth >= 2) return;
-  for (const [inner, one] of Object.entries(value as Record<string, unknown>)) {
+  for (const [inner, one] of Object.entries(value)) {
     if (out.length >= PREVIEW_PARTS) return;
     if (SHOWN_AS_TARGET.has(inner)) continue;
     previewPart(one, `${key}.${inner}`, out, depth + 1);
