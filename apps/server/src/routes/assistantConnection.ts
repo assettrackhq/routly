@@ -19,16 +19,35 @@ const INSECURE = { error: 'The ChatGPT connection must be deposited over HTTPS.'
 
 type Socket = { remoteAddress?: string; encrypted?: boolean };
 
+/// A socket property whose getter threw. Unknown state is refused, never treated as absent.
+const UNREADABLE = Symbol('unreadable');
+
 function field(value: unknown, key: string): unknown {
-  return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+  try {
+    return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+  } catch {
+    return UNREADABLE;
+  }
 }
 
-/// The Node socket behind the request, or null under app.request() in a test.
-function nodeSocket(c: Context): Socket | null {
-  const socket = field(field(c.env, 'incoming'), 'socket');
+/// The Node socket behind the request, null under app.request() in a test, or UNREADABLE when
+/// an accessor threw: the caller must then refuse instead of trusting the URL.
+function nodeSocket(c: Context): Socket | null | typeof UNREADABLE {
+  let env: unknown;
+  try {
+    env = c.env;
+  } catch {
+    return UNREADABLE;
+  }
+  const incoming = field(env, 'incoming');
+  if (incoming === UNREADABLE) return UNREADABLE;
+  if (typeof incoming !== 'object' || incoming === null) return null;
+  const socket = field(incoming, 'socket');
+  if (socket === UNREADABLE) return UNREADABLE;
   if (typeof socket !== 'object' || socket === null) return null;
   const remoteAddress = field(socket, 'remoteAddress');
   const encrypted = field(socket, 'encrypted');
+  if (remoteAddress === UNREADABLE || encrypted === UNREADABLE) return UNREADABLE;
   return {
     remoteAddress: typeof remoteAddress === 'string' ? remoteAddress : undefined,
     encrypted: typeof encrypted === 'boolean' ? encrypted : undefined,
@@ -49,6 +68,7 @@ function loopbackPeer(ip: string): boolean {
 /// in a test stands in as a loopback development host.
 function secureTransport(c: Context): boolean {
   const socket = nodeSocket(c);
+  if (socket === UNREADABLE) return false;
   if (!socket) return loopbackHost(new URL(c.req.url).host);
   if (socket.encrypted === true) return true;
   const peer = socket.remoteAddress ?? '';

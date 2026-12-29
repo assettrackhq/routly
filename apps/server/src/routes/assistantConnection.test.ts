@@ -540,6 +540,66 @@ it('refuses plain-http deposits, support sessions and API keys', async () => {
   }
 });
 
+it('refuses the deposit when reading a socket field throws, never falling back on the URL or headers', async () => {
+  const boom = () => {
+    throw new Error('socket accessor exploded');
+  };
+  const throwing = (target: object, key: string) =>
+    Object.defineProperty(target, key, { get: boom, enumerable: true });
+  const post = (path: string, env: Record<string, unknown>, headers?: Record<string, string>) =>
+    call('POST', path, { body: {}, env, headers });
+  const secure = 'https://fleet.example.com/v1/ask-panel/connection';
+  const loopback = 'http://127.0.0.1:5181/v1/ask-panel/connection';
+
+  const envThrows: Record<string, unknown> = {};
+  throwing(envThrows, 'incoming');
+  expect((await post(secure, envThrows)).status).toBe(403);
+  expect((await post(loopback, envThrows)).status).toBe(403);
+
+  const proxyEnv = new Proxy(
+    { incoming: { socket: {} } },
+    {
+      get() {
+        throw new Error('proxy trap exploded');
+      },
+    },
+  );
+  expect((await post(secure, proxyEnv as Record<string, unknown>)).status).toBe(403);
+
+  const incomingThrows: Record<string, unknown> = {};
+  throwing(incomingThrows, 'socket');
+  expect((await post(secure, { incoming: incomingThrows })).status).toBe(403);
+  expect((await post(loopback, { incoming: incomingThrows })).status).toBe(403);
+
+  const peerThrows: Record<string, unknown> = { encrypted: false };
+  throwing(peerThrows, 'remoteAddress');
+  expect((await post(secure, { incoming: { socket: peerThrows } })).status).toBe(403);
+  expect((await post(loopback, { incoming: { socket: peerThrows } })).status).toBe(403);
+
+  /// A throwing encrypted flag on an otherwise loopback-looking request is unknown, not plain
+  /// http: the loopback development path must not accept it.
+  const tlsThrows: Record<string, unknown> = { remoteAddress: '127.0.0.1' };
+  throwing(tlsThrows, 'encrypted');
+  expect((await post(secure, { incoming: { socket: tlsThrows } })).status).toBe(403);
+  expect((await post(loopback, { incoming: { socket: tlsThrows } })).status).toBe(403);
+
+  /// Nor may X-Forwarded-Proto: https through a trusted proxy turn an unreadable socket into TLS.
+  const edge = limits.edge as { trustedProxies: number };
+  const was = edge.trustedProxies;
+  edge.trustedProxies = 1;
+  try {
+    const proxied: Record<string, unknown> = { remoteAddress: '172.18.0.4' };
+    throwing(proxied, 'encrypted');
+    expect(
+      (await post(secure, { incoming: { socket: proxied } }, { 'x-forwarded-proto': 'https' }))
+        .status,
+    ).toBe(403);
+  } finally {
+    edge.trustedProxies = was;
+  }
+  expect(await allRows()).toHaveLength(0);
+});
+
 it('binds an issued client to the approved person and verified subject and isolates both people', async () => {
   const seeded = await seedConnection({
     userId: 'cg-ana',
