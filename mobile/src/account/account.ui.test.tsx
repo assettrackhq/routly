@@ -13,7 +13,12 @@ import { TwoFactor } from './TwoFactor';
 
 const probe = vi.hoisted(() => ({
   buttons: [] as Array<{ label: string; disabled?: boolean; onPress: () => void }>,
-  fields: [] as Array<{ label: string; value: string; onChangeText: (value: string) => void }>,
+  fields: [] as Array<{
+    label: string;
+    value: string;
+    secure?: boolean;
+    onChangeText: (value: string) => void;
+  }>,
   ask: vi.fn(),
   call: vi.fn(),
   amend: vi.fn(),
@@ -75,7 +80,12 @@ vi.mock('@/ui', () => ({
     probe.buttons.push(props);
     return <button type="button">{props.label}</button>;
   },
-  Field: (props: { label: string; value: string; onChangeText: (value: string) => void }) => {
+  Field: (props: {
+    label: string;
+    value: string;
+    secure?: boolean;
+    onChangeText: (value: string) => void;
+  }) => {
     probe.fields.push(props);
     return <input aria-label={props.label} readOnly value={props.value} />;
   },
@@ -155,6 +165,21 @@ beforeEach(() => {
 });
 
 describe('native two-step verification', () => {
+  it('requests secure entry for the password and authenticator code', async () => {
+    probe.call.mockResolvedValueOnce({
+      secret: 'FIXTURE-SECRET',
+      uri: 'otpauth://totp/fixture?secret=FIXTURE-SECRET',
+    });
+    const widget = await mount(<TwoFactor />);
+    await press('Turn on two-step verification');
+    expect(probe.fields.find((field) => field.label.startsWith('Password'))?.secure).toBe(true);
+    await enter('Password', 'fixture-password');
+    await press('Start setup');
+    const code = probe.fields.find((field) => field.label.startsWith('Authenticator code'));
+    expect(code?.secure).toBe(true);
+    widget.unmount();
+  });
+
   it('keeps setup off until confirmation, then protects one-time codes until kept', async () => {
     probe.call.mockResolvedValueOnce({
       secret: 'FIXTURE-SECRET',

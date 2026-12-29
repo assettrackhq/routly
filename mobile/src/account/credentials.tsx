@@ -38,6 +38,7 @@ export function CredentialFields({
           onChangeText={onCode}
           keyboard="number-pad"
           fill="oneTimeCode"
+          secure
         />
       ) : null}
     </View>
