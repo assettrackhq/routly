@@ -58,6 +58,7 @@ export function Segments<T extends string>({
           <Pressable
             key={choice.value}
             accessibilityRole="button"
+            accessibilityLabel={label ? `${label}, ${choice.label}` : undefined}
             accessibilityState={{ selected: on }}
             onPress={() => {
               if (!on) feel.select();

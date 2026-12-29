@@ -100,6 +100,13 @@ export function PassRow({
             <Txt face="footnote" tone="muted">
               Asked the SD card. {PULL_LANDS}
             </Txt>
+            {clip.media ? (
+              <Button
+                label="Open clip"
+                kind="tinted"
+                onPress={go(to('media', { id: clip.media }))}
+              />
+            ) : null}
             <Button
               label="Open pulled clips"
               kind="plain"
