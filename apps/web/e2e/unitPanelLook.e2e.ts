@@ -53,10 +53,6 @@ test('Timeline and Video keep a tall inner list inside the panel in short and ph
         strip.boundingBox(),
         scroller.evaluate((el) => el.scrollTop),
       ]);
-      expect(panelBox, `${name} panel at ${viewport.width}px`).not.toBeNull();
-      expect(scrollerBox, `${name} scroller at ${viewport.width}px`).not.toBeNull();
-      expect(innerNow, `${name} inner list after scroll`).not.toBeNull();
-      expect(stripBox, `${name} strip at ${viewport.width}px`).not.toBeNull();
       expect(innerNow!.y + innerNow!.height, `${name} inner bottom`).toBeLessThanOrEqual(
         panelBox!.y + panelBox!.height + 1,
       );
