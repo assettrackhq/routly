@@ -115,6 +115,11 @@ function strictSchema(value: unknown, optional = false): unknown {
       for (const key of ['anyOf', 'oneOf']) delete schema[key];
     }
   }
+  /// Strict mode wants `additionalProperties: false` on every closed object; the SDK's draft-7
+  /// conversion leaves it off zod objects. Open records keep their schema and their tool is not
+  /// offered, because closing them would change the keys they exist for.
+  if (schema.type === 'object' && schema.additionalProperties === undefined)
+    schema.additionalProperties = false;
   const types = Array.isArray(schema.type) ? schema.type : [schema.type];
   if (schema.type === undefined) return optional ? { anyOf: [schema, { type: 'null' }] } : schema;
   if (optional) {

@@ -159,6 +159,10 @@ type Handler = (input: Record<string, unknown>, caller: Caller) => Answer | Prom
 export interface ToolShape {
   title: string;
   input: z.ZodRawShape;
+  /// Fields that replace `input`'s own when the tool is offered to the assistant's provider: an
+  /// input a key or app must keep permissive (report shorthand, sharing's default) can still reach
+  /// strict mode as a closed shape. Only the assistant's server registers these.
+  providerInput?: z.ZodRawShape;
   annotations: {
     readOnlyHint: boolean;
     destructiveHint: boolean;

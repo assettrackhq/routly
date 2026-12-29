@@ -1,5 +1,5 @@
-// What a proposed write would change, described from fleet rows the server reads: the model's
-// words are data and never become the summary or a target name.
+// What a proposed write would change, described from fleet rows the server reads: target names
+// come from the server, and the model's argument text reaches the summary only sanitized.
 import type { AssistantProposalTarget } from '@routly/contract';
 import { getAlert } from '../domain/alerts/index.js';
 import { getDashboard, getSavedReport } from '../domain/dashboards/index.js';
@@ -13,11 +13,85 @@ type TargetKind = AssistantProposalTarget['kind'];
 type Target = AssistantProposalTarget;
 
 const NAME_MOST = 80;
+const SUMMARY_MOST = 320;
+const PREVIEW_PARTS = 8;
+const PREVIEW_VALUE_MOST = 60;
 
 const clean = (value: unknown): string =>
   typeof value === 'string'
     ? displayText(value).replace(/\s+/g, ' ').trim().slice(0, NAME_MOST)
     : '';
+
+/// The arguments a preview skips: the ones already shown as targets, and the two that describe
+/// the call rather than the change.
+const SHOWN_AS_TARGET = new Set([
+  'dryRun',
+  'idempotencyKey',
+  'unitId',
+  'vehicleId',
+  'eventId',
+  'zoneId',
+  'groupId',
+  'alertId',
+  'reportId',
+  'dashboardId',
+  'mediaId',
+  'unitIds',
+  'zoneIds',
+  'begin',
+]);
+
+function previewPart(value: unknown, key: string, out: string[], depth: number): void {
+  if (out.length >= PREVIEW_PARTS) return;
+  if (value === null) {
+    out.push(`${key}: none`);
+    return;
+  }
+  if (typeof value === 'string') {
+    const text = clean(value).slice(0, PREVIEW_VALUE_MOST);
+    if (text) out.push(`${key}: ${text}`);
+    else if (value === '') out.push(`${key}: ""`);
+    return;
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    out.push(`${key}: ${String(value)}`);
+    return;
+  }
+  if (Array.isArray(value)) {
+    if (value.length === 0) {
+      out.push(`${key}: []`);
+      return;
+    }
+    const simple = value
+      .filter(
+        (one) => typeof one === 'string' || typeof one === 'number' || typeof one === 'boolean',
+      )
+      .slice(0, 6)
+      .map((one) => clean(String(one)).slice(0, PREVIEW_VALUE_MOST))
+      .filter(Boolean);
+    if (simple.length) out.push(`${key}: ${simple.join(', ')}`);
+    else if (value.length) out.push(`${key}: ${value.length} items`);
+    return;
+  }
+  if (typeof value !== 'object' || depth >= 2) return;
+  for (const [inner, one] of Object.entries(value)) {
+    if (out.length >= PREVIEW_PARTS) return;
+    if (SHOWN_AS_TARGET.has(inner)) continue;
+    previewPart(one, `${key}.${clean(inner)}`, out, depth + 1);
+  }
+}
+
+/// What the write would change, from its stored arguments as sanitized labels: model-written values
+/// are data and never instructions.
+function proposalChange(args: Record<string, unknown>): string {
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(args)) {
+    if (parts.length >= PREVIEW_PARTS) break;
+    if (SHOWN_AS_TARGET.has(key) || value === undefined) continue;
+    previewPart(value, key, parts, 0);
+  }
+  return parts.join('; ');
+}
 
 const target = (kind: TargetKind, id: string, name: string): Target => ({ kind, id, name });
 
@@ -110,7 +184,7 @@ export async function proposalTargets(
   }
   if (Array.isArray(args.unitIds)) {
     const ids = args.unitIds.filter((id): id is string => typeof id === 'string');
-    for (const unit of await unitTargets(ids.slice(0, 20))) push(unit);
+    for (const unit of await unitTargets(ids)) push(unit);
   }
   if (Array.isArray(args.zoneIds)) {
     const wanted = new Set(args.zoneIds.filter((id): id is string => typeof id === 'string'));
@@ -132,8 +206,16 @@ export async function proposalTargets(
   return targets;
 }
 
-/// The server's own sentence: a fixed tool title plus the resolved entity names as plain labels.
-export function proposalSummary(title: string, targets: Target[]): string {
+/// The server's own sentence: a fixed tool title, the resolved entity names, and the change's
+/// sanitized arguments, so two different patches never read alike.
+export function proposalSummary(
+  title: string,
+  targets: Target[],
+  args: Record<string, unknown> = {},
+): string {
   const names = targets.map((one) => one.name).filter((name) => name !== '');
-  return names.length ? `${title}: ${names.join(', ')}` : `${title}.`;
+  const head = names.length ? `${title}: ${names.join(', ')}` : `${title}.`;
+  const change = proposalChange(args);
+  const full = change ? `${head} (${change})` : head;
+  return full.length > SUMMARY_MOST ? `${full.slice(0, SUMMARY_MOST - 1)}…` : full;
 }

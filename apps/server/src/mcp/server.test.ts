@@ -218,7 +218,7 @@ const SAMPLE: Record<string, Record<string, unknown>> = {
   },
   share_clip: { mediaId: 'med-1' },
   run_report: { reportId: 'trips', from: '2026-01-01', to: '2026-01-01' },
-  save_report: { name: 'nope', spec: {} },
+  save_report: { name: 'nope', spec: { source: 'trips' } },
   update_saved_report: { reportId: 'trips' },
   run_dashboard: { dashboardId: 'dash-1' },
   save_dashboard: { name: 'nope', definition: { widgets: [] } },
@@ -506,6 +506,27 @@ it('names the fields the reports really use', async () => {
       'widgets[].view.kind',
     ]),
   );
+});
+
+it('keeps report shorthand and omitted sharing fields valid for keys and apps', async () => {
+  const client = await connect(keyFor('owner'));
+  try {
+    const saved = await call(client, 'save_report', {
+      name: 'Shorthand by unit',
+      spec: { source: 'trips', groupBy: ['unit'] },
+    });
+    expect(saved.isError).toBeUndefined();
+    expect((data(saved).spec as { groupBy?: unknown }).groupBy).toEqual([{ field: 'unitId' }]);
+
+    const settings = await call(client, 'update_settings', {
+      sharing: { defaultExpiryDays: 7 },
+      dryRun: true,
+    });
+    expect(settings.isError).toBeUndefined();
+    expect((data(settings).sharing as { whoMayShare?: unknown }).whoMayShare).toEqual([]);
+  } finally {
+    await client.close();
+  }
 });
 
 it('addresses one unit and one card, and refuses both without a key', async () => {
