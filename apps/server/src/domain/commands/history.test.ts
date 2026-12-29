@@ -51,7 +51,7 @@ const sentOf = async (...rows: ReturnType<typeof row>[]) =>
   );
 
 it('says how each unit of a group send stands now, and why one was left out', async () => {
-  const { run } = (await runTemplate(template.id, { kind: 'group', groupId: 'hg' }, 1, actor))!;
+  const run = (await runTemplate(template.id, { kind: 'group', groupId: 'hg' }, 1, actor))!;
   const [first] = run.targets;
   await db
     .update(unitCommand)
@@ -77,7 +77,7 @@ it('says how each unit of a group send stands now, and why one was left out', as
 });
 
 it('names the template of a removal written without one, and none for a direct command', async () => {
-  const { run } = (await runTemplate(template.id, { kind: 'unit', unitId: 'h2' }, 1, actor))!;
+  const run = (await runTemplate(template.id, { kind: 'unit', unitId: 'h2' }, 1, actor))!;
   const id = run.targets[0]!.commandId!;
   await db
     .update(unitCommand)
@@ -132,7 +132,7 @@ it('hides pasted credentials in names, errors and refusals and leaves ordinary t
     },
     actor,
   );
-  const { run } = (await runTemplate(hidden.id, { kind: 'group', groupId: 'hg2' }, 1, actor))!;
+  const run = (await runTemplate(hidden.id, { kind: 'group', groupId: 'hg2' }, 1, actor))!;
   const h4 = run.targets.find((one) => one.unitId === 'h4')!;
   const h5 = run.targets.find((one) => one.unitId === 'h5')!;
   await db.update(unitCommand).set({ error: secret }).where(eq(unitCommand.id, h4.commandId!));

@@ -119,6 +119,7 @@ const checkUnit = (
   unitId,
   unitName,
   protocol: 'teltonika',
+  speed: 0,
   refusal: null,
   removed: [],
   replaced: [],
@@ -386,6 +387,7 @@ it('sends the checked unit ids, confirmed removals and one question id and reads
     groupId: 'g1',
     revision: 3,
     checkedUnitIds: ['u1', 'u2', 'u3'],
+    checkedReceiverIds: ['u1', 'u2'],
     expectedRemovals: {
       u1: [],
       u2: ['old', 'older', 'old-switch'],
@@ -576,6 +578,7 @@ it('shows statuses failed first after sending and removes only the queued comman
     groupId: 'g1',
     revision: 3,
     checkedUnitIds: ['u1', 'u2', 'u3'],
+    checkedReceiverIds: ['u1', 'u2'],
     id: expect.any(String),
   });
   expect(

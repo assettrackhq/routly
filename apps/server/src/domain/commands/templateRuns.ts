@@ -1,12 +1,17 @@
-// Submit the immutable target snapshot first. Only compatible targets enter the existing command
-// queue; an incompatible target is an outcome in its own right and never stops the other units.
-import type { CommandState, DeviceProtocol, Role } from '@routly/contract';
-import { count, desc, eq, inArray, or } from 'drizzle-orm';
+// A run is stored whole: its targets, their commands in the existing queue and its audit row. An
+// incompatible target is an outcome in its own right and never stops the other units.
+import type { CommandState, CommandTemplateRun, DeviceProtocol, Role } from '@routly/contract';
+import { and, count, desc, eq, inArray, or } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
+import { DAY_MS } from '../../config/time.js';
 import { db, type Tx } from '../../db/client.js';
-import { commandTemplateRun, commandTemplateTarget, unitCommand } from '../../db/schema.js';
+import { audit, commandTemplateRun, commandTemplateTarget, unitCommand } from '../../db/schema.js';
+import { writeAudit } from '../../infra/audit.js';
 import { newId } from '../../infra/id.js';
-import { enqueueCommand } from './queue.js';
+import { failed } from '../../infra/log.js';
+import { redact } from '../../infra/redact.js';
+import { deliver } from './deliver.js';
+import { queueCommand } from './queue.js';
 import { compatibility, decideTemplate, refusalSentence, type Target } from './templateDecision.js';
 import { type Actor, lockedTemplate, TemplateConflictError, templateChanged } from './templates.js';
 
@@ -17,6 +22,7 @@ type TargetRow = typeof commandTemplateTarget.$inferSelect;
 export type RunOptions = {
   id?: string;
   checkedUnitIds?: readonly string[];
+  checkedReceiverIds?: readonly string[];
   expectedRemovals?: Readonly<Record<string, readonly string[]>>;
 };
 
@@ -25,12 +31,20 @@ const runIdConflict = () =>
 const membersChanged = () =>
   new TemplateConflictError('the group changed since the check; check it again before sending');
 
+const receiversChanged = () =>
+  new TemplateConflictError(
+    'the units that can take the command changed since the check; check it again before sending',
+  );
+
+const RUN_ACTION = 'commands.template.run';
+
+/// Locked, so repeats of one id take turns.
 async function runWithId(tx: Tx, id: string) {
   const [row] = await tx
     .select()
     .from(commandTemplateRun)
     .where(eq(commandTemplateRun.id, id))
-    .limit(1);
+    .for('update');
   return row ?? null;
 }
 
@@ -51,48 +65,86 @@ function sameMembers(actual: readonly string[], checked: readonly string[]): boo
   return have.length === saw.length && have.every((id, index) => id === saw[index]);
 }
 
-// A replay waits for the creator's post-commit queue loop to link every compatible target;
-// an unsettled replay is reported as such.
-async function settledRun(id: string) {
-  const deadline = Date.now() + 5_000;
-  for (;;) {
-    const run = await templateRun(id);
-    if (!run) return null;
-    const pending = run.targets.some((one) => one.compatible && one.commandId === null);
-    if (!pending) return { run, settled: true };
-    if (Date.now() >= deadline) return { run, settled: false };
-    await new Promise((done) => setTimeout(done, 50));
-  }
+/// The run's one audit row, in the transaction the caller holds: a send whose row cannot be written
+/// does not happen. The targets are as they were queued; how each ended is read beside the row.
+async function logRun(tx: Tx, run: CommandTemplateRun, actor: Actor): Promise<void> {
+  await writeAudit(
+    {
+      actorId: run.actorId,
+      actorName: run.actorName ?? '',
+      ip: actor.ip,
+      action: RUN_ACTION,
+      target: run.id,
+      detail: {
+        templateId: run.templateId,
+        templateName: run.templateName,
+        revision: run.templateRevision,
+        command: run.command,
+        protocol: run.protocol,
+        properties: run.properties,
+        profiles: run.profiles,
+        target: run.groupId === null ? { unitId: run.unitIds[0] } : { groupId: run.groupId },
+        targets: run.targets.map(({ reply: _, error: __, ...one }) => one),
+        unitIds: run.unitIds,
+        sentAt: run.createdAt,
+      },
+    },
+    tx,
+  );
 }
 
+/// Runs stored before the audit row joined their transaction may lack it. The caller holds the
+/// run's row lock, so of two repeats at once the second one finds what the first one wrote. A run
+/// older than the log is kept has lost its row to retention, which is not a gap to fill.
+async function logMissingRun(tx: Tx, id: string, actor: Actor): Promise<void> {
+  const [logged] = await tx
+    .select({ id: audit.id })
+    .from(audit)
+    .where(and(eq(audit.action, RUN_ACTION), eq(audit.target, redact(id))))
+    .limit(1);
+  if (logged) return;
+  const run = await templateRun(id);
+  if (run && Date.parse(run.createdAt) > Date.now() - limits.retention.auditDays * DAY_MS)
+    await logRun(tx, run, actor);
+}
+
+/**
+ * Stores the run, the outcome of every target and the audit row in one transaction, then sends. A
+ * server that stops before the commit leaves nothing, so repeating the id sends afresh under every
+ * check; one that stops after it leaves queued commands, which the dispatch sweep sends.
+ */
 export async function runTemplate(
   templateId: string,
   target: Target,
   revision: number,
   actor: Actor & { role: Role },
   options: RunOptions = {},
-) {
+): Promise<CommandTemplateRun | null> {
   const prepared = await db.transaction(async (tx) => {
     const current = await lockedTemplate(tx, templateId);
     if (options.id) {
       const existing = await runWithId(tx, options.id);
       if (existing) {
         if (!sameRun(existing, templateId, target, actor)) throw runIdConflict();
-        return { existing: existing.id };
+        await logMissingRun(tx, existing.id, actor);
+        return { runId: existing.id, queued: [] };
       }
     }
     const decided = await decideTemplate(tx, current, target, revision, actor.role);
     if ('error' in decided) return decided;
     const { template, body, members } = decided;
-    if (
-      target.kind === 'group' &&
-      options.checkedUnitIds &&
-      !sameMembers(
-        members.map((one) => one.id),
-        options.checkedUnitIds,
-      )
-    )
-      throw membersChanged();
+    const checked = members.map((unit) => ({
+      unit,
+      reason: compatibility(unit, template.command, template.protocol, template.profiles),
+    }));
+    if (target.kind === 'group') {
+      const ids = (rows: typeof checked) => rows.map((one) => one.unit.id);
+      const receivers = checked.filter((one) => one.reason === null);
+      if (options.checkedUnitIds && !sameMembers(ids(checked), options.checkedUnitIds))
+        throw membersChanged();
+      if (options.checkedReceiverIds && !sameMembers(ids(receivers), options.checkedReceiverIds))
+        throw receiversChanged();
+    }
     const runId = options.id ?? newId();
     const [inserted] = await tx
       .insert(commandTemplateRun)
@@ -112,90 +164,69 @@ export async function runTemplate(
       })
       .onConflictDoNothing({ target: commandTemplateRun.id })
       .returning({ id: commandTemplateRun.id });
-    if (!inserted) {
-      const existing = await runWithId(tx, runId);
-      if (existing && sameRun(existing, templateId, target, actor))
-        return { existing: existing.id };
-      throw runIdConflict();
-    }
-    const targets = members.map((unit) => {
-      const reason = compatibility(unit, template.command, template.protocol, template.profiles);
-      return {
+    // The template's lock keeps two sends of it apart, so the id was taken by another template's.
+    if (!inserted) throw runIdConflict();
+
+    const targets: (typeof commandTemplateTarget.$inferInsert)[] = [];
+    const queued: NonNullable<Awaited<ReturnType<typeof queueCommand>>>[] = [];
+    // Every unit's queue stays locked until the commit: one order for all sends, or two groups
+    // sharing units would wait on each other.
+    for (const { unit, reason } of checked.sort((a, b) => (a.unit.id < b.unit.id ? -1 : 1))) {
+      const row = {
         id: newId(),
         runId,
         unitId: unit.id,
         unitName: unit.name,
         protocol: unit.protocol ?? unit.expectedProtocol,
-        compatible: reason === null,
-        refusal: reason === null ? null : refusalSentence(unit.name, reason),
       };
-    });
+      const refuse = (refusal: string) => targets.push({ ...row, compatible: false, refusal });
+      if (reason !== null) {
+        refuse(refusalSentence(unit.name, reason));
+        continue;
+      }
+      const expectedRemovals =
+        target.kind === 'unit'
+          ? target.expectedRemovals
+          : options.expectedRemovals && [...(options.expectedRemovals[unit.id] ?? [])];
+      try {
+        // A savepoint of its own: a refused unit takes back its own writes and no other unit's.
+        const one = await tx.transaction(() =>
+          queueCommand(
+            unit.id,
+            { ...body, ...(expectedRemovals && { expectedRemovals }) },
+            actor,
+            undefined,
+            row.id,
+          ),
+        );
+        if (one) {
+          queued.push(one);
+          targets.push({ ...row, compatible: true, commandId: one.row.id });
+        } else refuse('The target disappeared before its command was queued. No command was sent.');
+      } catch (cause) {
+        refuse(`The command could not be queued: ${(cause as Error).message}`);
+      }
+    }
     if (targets.length) await tx.insert(commandTemplateTarget).values(targets);
-    return { data: { runId, template, body, targets } };
+    await logRun(tx, (await templateRun(runId))!, actor);
+    return { runId, queued };
   });
   if ('error' in prepared) {
     if (prepared.error === 'conflict') throw templateChanged();
     return null;
   }
-  if ('existing' in prepared && typeof prepared.existing === 'string') {
-    const settled = await settledRun(prepared.existing);
-    return settled ? { ...settled, audit: null, template: null, target, created: false } : null;
+  for (const { row, reach } of prepared.queued) {
+    if (!reach) continue;
+    // Its command is stored: one that fails here is the sweep's to send, and the rest still go.
+    await deliver(row, reach).catch((err: unknown) =>
+      failed('a group command not sent at once', err, { commandId: row.id }),
+    );
   }
-  const { body, targets, template } = prepared.data;
-  for (const row of targets.filter((one) => one.compatible)) {
-    try {
-      const expected =
-        target.kind === 'unit'
-          ? target.expectedRemovals !== undefined
-            ? { expectedRemovals: target.expectedRemovals }
-            : {}
-          : options.expectedRemovals !== undefined
-            ? { expectedRemovals: [...(options.expectedRemovals[row.unitId] ?? [])] }
-            : {};
-      const sent = await enqueueCommand(
-        row.unitId,
-        { ...body, ...expected },
-        actor,
-        undefined,
-        row.id,
-      );
-      if (sent)
-        await db
-          .update(commandTemplateTarget)
-          .set({ commandId: sent.id })
-          .where(eq(commandTemplateTarget.id, row.id));
-      else
-        await db
-          .update(commandTemplateTarget)
-          .set({
-            compatible: false,
-            refusal: 'The target disappeared before its command was queued. No command was sent.',
-          })
-          .where(eq(commandTemplateTarget.id, row.id));
-    } catch (cause) {
-      // INSERT commits first. Reconcile its immutable backlink without emitting a fabricated
-      // refusal or retrying dispatch when only the target UPDATE failed.
-      const [queued] = await db
-        .select({ id: unitCommand.id })
-        .from(unitCommand)
-        .where(eq(unitCommand.templateTargetId, row.id))
-        .limit(1);
-      if (!queued)
-        await db
-          .update(commandTemplateTarget)
-          .set({
-            compatible: false,
-            refusal: `The command could not be queued: ${(cause as Error).message}`,
-          })
-          .where(eq(commandTemplateTarget.id, row.id));
-    }
-  }
-  const run = await templateRun(prepared.data.runId);
-  return run ? { run, settled: true, audit: run, template, target, created: true } : null;
+  return templateRun(prepared.runId);
 }
 
 /** One submission carries every one of its targets, bounded by the group limit when it was made. */
-export async function templateRun(runId: string) {
+export async function templateRun(runId: string): Promise<CommandTemplateRun | null> {
   return (
     (await templateResults(undefined, 1, limits.commandTemplateGroup, runId, true)).runs[0] ?? null
   );

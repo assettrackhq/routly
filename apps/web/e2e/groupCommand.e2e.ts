@@ -85,6 +85,7 @@ test('the group lightning checks every unit, sends to the group and keeps failed
         groupId: group.id,
         revision: template.revision,
         checkedUnitIds: vehicles.map((unit) => unit.id),
+        checkedReceiverIds: [vehicles[0]!.id, vehicles[1]!.id],
         expectedRemovals: {
           [vehicles[0]!.id]: [],
           [vehicles[1]!.id]: ['old'],

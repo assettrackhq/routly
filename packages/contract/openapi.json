@@ -5528,16 +5528,6 @@
               }
             }
           },
-          "202": {
-            "description": "The answer.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CommandTemplateRun"
-                }
-              }
-            }
-          },
           "400": {
             "description": "A refusal.",
             "content": {
@@ -22062,6 +22052,10 @@
               }
             ]
           },
+          "speed": {
+            "type": "number",
+            "description": "The unit's last known speed in km/h; above 0 it is moving."
+          },
           "refusal": {
             "type": ["string", "null"]
           },
@@ -22080,7 +22074,7 @@
             "description": "Open commands of the same output this send replaces; empty when none is replaced."
           }
         },
-        "required": ["unitId", "unitName", "protocol", "refusal", "removed", "replaced"],
+        "required": ["unitId", "unitName", "protocol", "speed", "refusal", "removed", "replaced"],
         "additionalProperties": false
       },
       "CommandTemplateConflict": {
@@ -22578,6 +22572,14 @@
               },
               "checkedUnitIds": {
                 "description": "The unit ids the check showed for this group; when present, the run refuses with 409 if the group now has different members.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "checkedReceiverIds": {
+                "description": "The unit ids the check showed as receiving the command, now or queued; when present, the run refuses with 409 if other units can take it now. Omit for the legacy behavior.",
                 "type": "array",
                 "items": {
                   "type": "string",

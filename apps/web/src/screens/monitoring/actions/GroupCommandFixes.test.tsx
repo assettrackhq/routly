@@ -114,6 +114,7 @@ const unit = (
   unitId,
   unitName,
   protocol: 'teltonika',
+  speed: 0,
   refusal: null,
   removed: [],
   replaced: [],
@@ -176,12 +177,15 @@ const run: CommandTemplateRun = {
   ],
 };
 
-async function open(answer: CommandTemplateCheck | Error = check) {
+async function open(
+  answer: CommandTemplateCheck | Error = check,
+  shown: CommandTemplate = template,
+) {
   if (answer instanceof Error) post.mockRejectedValueOnce(answer);
   else post.mockResolvedValueOnce(answer);
   let root!: ReactTestRenderer;
   await act(async () => {
-    root = create(<GroupCommandDialog group={group} template={template} onClose={() => {}} />);
+    root = create(<GroupCommandDialog group={group} template={shown} onClose={() => {}} />);
   });
   return root;
 }
@@ -208,6 +212,7 @@ it('sends only queued confirmed removals for every checked unit and shows the re
     groupId: 'g1',
     revision: 3,
     checkedUnitIds: ['u1', 'u2', 'u3'],
+    checkedReceiverIds: ['u1', 'u2'],
     expectedRemovals: {
       u1: [],
       u2: ['removed-old', 'replaced-queued'],
@@ -310,4 +315,66 @@ it('says what to do when the template changed in the group window', async () => 
   expect(body(root)).toContain('This template was changed. Close and choose it again.');
   expect(body(root)).not.toContain('this template has moved on; read its new revision');
   act(() => root.unmount());
+});
+
+it('names the moving units that will receive an output switch, and only for the switch', async () => {
+  const output: CommandTemplate = {
+    ...template,
+    id: 'output',
+    name: 'Night mode',
+    command: 'output.set' as const,
+    properties: { index: 1, on: false },
+  };
+  const moving: CommandTemplateCheck = {
+    ...check,
+    templateId: output.id,
+    templateName: output.name,
+    command: 'output.set',
+    properties: output.properties,
+    receivesNow: [unit('u1', 'Van 1', { speed: 54 })],
+    queued: [unit('u2', 'Van 2', { speed: 12 }), unit('u4', 'Van 4', { speed: 0 })],
+    refused: [unit('u3', 'Van 3', { speed: 80, refusal: 'Model Other, not FMB tracker' })],
+  };
+  const root = await open(moving, output);
+  expect(body(root)).toContain('2 units that will receive it are moving.');
+  const list = root.root.findByProps({ 'aria-labelledby': 'moving-units' });
+  const rows = list.findAllByType('li').map((row) => text(row));
+  expect(rows).toHaveLength(2);
+  expect(rows.find((one) => one.includes('Van 1'))).toContain('54 km/h');
+  expect(rows.find((one) => one.includes('Van 2'))).toContain('12 km/h');
+  expect(text(list)).not.toContain('Van 3');
+  expect(text(list)).not.toContain('Van 4');
+  act(() => root.unmount());
+
+  const one = await open(
+    {
+      ...moving,
+      queued: [unit('u2', 'Van 2', { speed: 0 }), unit('u4', 'Van 4', { speed: 0 })],
+    },
+    output,
+  );
+  expect(body(one)).toContain('1 unit that will receive it is moving.');
+  act(() => one.unmount());
+
+  const still = await open(
+    {
+      ...moving,
+      receivesNow: [unit('u1', 'Van 1', { speed: 0 })],
+      queued: [unit('u2', 'Van 2', { speed: 0 }), unit('u4', 'Van 4', { speed: 0 })],
+    },
+    output,
+  );
+  expect(body(still)).not.toContain('that will receive it are moving.');
+  expect(body(still)).not.toContain('that will receive it is moving.');
+  expect(still.root.findAllByProps({ 'aria-labelledby': 'moving-units' })).toHaveLength(0);
+  act(() => still.unmount());
+
+  const restart = await open(
+    { ...moving, command: template.command, properties: template.properties },
+    template,
+  );
+  expect(body(restart)).not.toContain('that will receive it are moving.');
+  expect(body(restart)).not.toContain('that will receive it is moving.');
+  expect(restart.root.findAllByProps({ 'aria-labelledby': 'moving-units' })).toHaveLength(0);
+  act(() => restart.unmount());
 });

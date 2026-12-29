@@ -180,3 +180,76 @@ it('refuses only a group unit whose queue changed since the check', () => {
   });
   expect(list(first.id).waiting).toContainEqual(waiting[0]);
 });
+
+it('answers a repeated group run after its group was removed and refuses the id for another group', () => {
+  const group = unitGroups.find((one) => one.id === 'g1')!;
+  const index = unitGroups.indexOf(group);
+  const body = {
+    kind: 'group',
+    groupId: 'g1',
+    revision: 1,
+    id: 'run-id-removed-group',
+  };
+  const first = template('ct2', 'run', body) as CommandTemplateRun;
+  const counts = Object.fromEntries(group.unitIds.map((id) => [id, list(id).commands.length]));
+  unitGroups.splice(index, 1);
+  try {
+    const again = template('ct2', 'run', body) as CommandTemplateRun;
+    expect(again).toEqual(first);
+    for (const id of group.unitIds) expect(list(id).commands).toHaveLength(counts[id]!);
+
+    const other = template('ct2', 'run', { ...body, groupId: 'g2' });
+    expect(other).toBeInstanceOf(Response);
+    expect((other as Response).status).toBe(409);
+  } finally {
+    unitGroups.splice(index, 0, group);
+  }
+});
+
+it('refuses a group run when the units that can take it changed since the check', async () => {
+  const group = unitGroups.find((one) => one.id === 'g1')!;
+  const counts = Object.fromEntries(group.unitIds.map((id) => [id, list(id).commands.length]));
+  const body = {
+    kind: 'group',
+    groupId: 'g1',
+    revision: 1,
+  };
+  const missing = template('ct2', 'run', {
+    ...body,
+    id: 'run-id-missing-receiver',
+    checkedReceiverIds: ['v1'],
+  });
+  expect(missing).toBeInstanceOf(Response);
+  expect((missing as Response).status).toBe(409);
+  expect(await (missing as Response).json()).toEqual({
+    error:
+      'the units that can take the command changed since the check; check it again before sending',
+  });
+  for (const id of group.unitIds) expect(list(id).commands).toHaveLength(counts[id]!);
+
+  const right = template('ct2', 'run', {
+    ...body,
+    id: 'run-id-right-receivers',
+    checkedReceiverIds: ['v1', 'v4'],
+  });
+  expect(right).not.toBeInstanceOf(Response);
+
+  const legacy = template('ct2', 'run', {
+    ...body,
+    id: 'run-id-no-receivers',
+  });
+  expect(legacy).not.toBeInstanceOf(Response);
+});
+
+it('answers each unit speed in a check', () => {
+  const checked = template('ct1', 'check', {
+    kind: 'group',
+    groupId: 'g1',
+  }) as CommandTemplateCheck;
+  const seen = [...checked.receivesNow, ...checked.queued, ...checked.refused];
+  expect(seen.map((one) => one.unitId).sort()).toEqual(['v1', 'v3', 'v4']);
+  for (const one of seen) {
+    const unit = units.find((entry) => entry.id === one.unitId)!;
+    expect(one.speed).toBe(unit.position.speed ?? 0);
+  }
+});

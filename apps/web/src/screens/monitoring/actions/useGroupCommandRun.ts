@@ -114,7 +114,8 @@ export function useGroupCommandRun({
     sending.current = true;
     setBusy(true);
     setError(null);
-    const checkedUnits = [...check.receivesNow, ...check.queued, ...check.refused];
+    const receivers = [...check.receivesNow, ...check.queued];
+    const checkedUnits = [...receivers, ...check.refused];
     const checkedUnitIds = checkedUnits.map((one) => one.unitId);
     // The check lists a sent switch under replaced too, while the queue only compares waiting ones.
     const expectedRemovals = Object.fromEntries(
@@ -132,6 +133,7 @@ export function useGroupCommandRun({
         revision: template.revision,
         id: questionId,
         checkedUnitIds,
+        checkedReceiverIds: receivers.map((one) => one.unitId),
         expectedRemovals,
       });
       const receipt = receiptOf(answer);
