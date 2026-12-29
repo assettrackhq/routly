@@ -43,17 +43,20 @@ vi.mock('@/components/ui/modal', () => ({
   Modal: ({
     open,
     title,
+    hint,
     footer,
     children,
   }: {
     open: boolean;
     title: string;
+    hint?: string;
     footer: React.ReactNode;
     children: React.ReactNode;
   }) =>
     open ? (
       <div role="dialog" aria-label={title}>
         <h2>{title}</h2>
+        {hint ? <p>{hint}</p> : null}
         <div>{children}</div>
         <footer>{footer}</footer>
       </div>
@@ -202,7 +205,7 @@ it('sends only queued confirmed removals for every checked unit and shows the re
   const root = await open();
   post.mockResolvedValueOnce(run);
   await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
+    button(root, 'Send')!.props.onClick();
     await Promise.resolve();
     await Promise.resolve();
   });
@@ -279,7 +282,7 @@ it('hides the lost warning once every unit in the table has a final state', asyn
     ],
   });
   await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
+    button(root, 'Send')!.props.onClick();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
@@ -294,7 +297,7 @@ it('keeps the lost warning while a unit in the table still waits', async () => {
   post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
   get.mockResolvedValueOnce(run);
   await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
+    button(root, 'Send')!.props.onClick();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
@@ -315,66 +318,4 @@ it('says what to do when the template changed in the group window', async () => 
   expect(body(root)).toContain('This template was changed. Close and choose it again.');
   expect(body(root)).not.toContain('this template has moved on; read its new revision');
   act(() => root.unmount());
-});
-
-it('names the moving units that will receive an output switch, and only for the switch', async () => {
-  const output: CommandTemplate = {
-    ...template,
-    id: 'output',
-    name: 'Night mode',
-    command: 'output.set' as const,
-    properties: { index: 1, on: false },
-  };
-  const moving: CommandTemplateCheck = {
-    ...check,
-    templateId: output.id,
-    templateName: output.name,
-    command: 'output.set',
-    properties: output.properties,
-    receivesNow: [unit('u1', 'Van 1', { speed: 54 })],
-    queued: [unit('u2', 'Van 2', { speed: 12 }), unit('u4', 'Van 4', { speed: 0 })],
-    refused: [unit('u3', 'Van 3', { speed: 80, refusal: 'Model Other, not FMB tracker' })],
-  };
-  const root = await open(moving, output);
-  expect(body(root)).toContain('2 units that will receive it are moving.');
-  const list = root.root.findByProps({ 'aria-labelledby': 'moving-units' });
-  const rows = list.findAllByType('li').map((row) => text(row));
-  expect(rows).toHaveLength(2);
-  expect(rows.find((one) => one.includes('Van 1'))).toContain('54 km/h');
-  expect(rows.find((one) => one.includes('Van 2'))).toContain('12 km/h');
-  expect(text(list)).not.toContain('Van 3');
-  expect(text(list)).not.toContain('Van 4');
-  act(() => root.unmount());
-
-  const one = await open(
-    {
-      ...moving,
-      queued: [unit('u2', 'Van 2', { speed: 0 }), unit('u4', 'Van 4', { speed: 0 })],
-    },
-    output,
-  );
-  expect(body(one)).toContain('1 unit that will receive it is moving.');
-  act(() => one.unmount());
-
-  const still = await open(
-    {
-      ...moving,
-      receivesNow: [unit('u1', 'Van 1', { speed: 0 })],
-      queued: [unit('u2', 'Van 2', { speed: 0 }), unit('u4', 'Van 4', { speed: 0 })],
-    },
-    output,
-  );
-  expect(body(still)).not.toContain('that will receive it are moving.');
-  expect(body(still)).not.toContain('that will receive it is moving.');
-  expect(still.root.findAllByProps({ 'aria-labelledby': 'moving-units' })).toHaveLength(0);
-  act(() => still.unmount());
-
-  const restart = await open(
-    { ...moving, command: template.command, properties: template.properties },
-    template,
-  );
-  expect(body(restart)).not.toContain('that will receive it are moving.');
-  expect(body(restart)).not.toContain('that will receive it is moving.');
-  expect(restart.root.findAllByProps({ 'aria-labelledby': 'moving-units' })).toHaveLength(0);
-  act(() => restart.unmount());
 });

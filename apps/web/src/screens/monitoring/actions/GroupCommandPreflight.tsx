@@ -1,85 +1,45 @@
-// What a group would do with the command before it is sent: the check, its refusal, or a lost
-// answer, read the same way by the dialog and the output switch's own question.
-import type { CommandTemplate, CommandTemplateCheck } from '@routly/contract';
+// What a group's question shows before the command is sent: the names of the units that will
+// receive it, or one line saying why there are none to show.
+import type { CommandTemplateCheckUnit } from '@routly/contract';
 import { Skeletons } from '@/components/ui/feedback';
-import { Problem, Warning } from '@/components/ui/notice';
-import { speed } from '@/format';
+import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
-import { GroupCommandCheck } from './GroupCommandCheck';
-import { CommandFacts } from './GroupCommandFacts';
 
-type Preflight = {
-  check: CommandTemplateCheck | null;
+export function GroupCommandPreflight({
+  groupName,
+  receivers,
+  checkError,
+  lost,
+  error,
+}: {
+  groupName: string;
+  /** Null until a check has answered. */
+  receivers: CommandTemplateCheckUnit[] | null;
   checkError: string | null;
   lost: boolean;
-};
-
-/** The dialog's question body: what it does first, then the check or what stopped it. */
-export function GroupCommandPreflight({
-  template,
-  error,
-  ...preflight
-}: Preflight & { template: CommandTemplate; error: string | null }) {
-  const { check, checkError, lost } = preflight;
+  error: string | null;
+}) {
+  const stopped = lost ? m.commands_error_lost() : checkError;
   return (
     <>
-      <CommandFacts template={template} />
-      {lost ? (
-        <Problem error={m.commands_error_lost()} />
-      ) : checkError ? (
-        <Problem error={checkError} />
-      ) : null}
-      {check ? (
-        <GroupCommandCheck check={check} />
-      ) : !lost && !checkError ? (
-        <Skeletons n={3} className="h-10" />
-      ) : null}
+      <Problem error={stopped} />
       <Problem error={error} />
-    </>
-  );
-}
-
-/** Every unit on the move that will get the command, now or from its queue. */
-function MovingUnits({ check }: { check: CommandTemplateCheck }) {
-  const moving = [...check.receivesNow, ...check.queued].filter((one) => one.speed > 0);
-  if (!moving.length) return null;
-  return (
-    <Warning>
-      <p id="moving-units">{m.commands_dialog_group_moving({ count: moving.length })}</p>
-      <ul
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a long list scrolls, and a keyboard has to reach it
-        tabIndex={0}
-        aria-labelledby="moving-units"
-        className="mt-1 max-h-40 overflow-y-auto focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        {moving.map((one) => (
-          <li key={one.unitId} className="flex justify-between gap-3">
-            <span className="min-w-0 font-medium">{one.unitName}</span>
-            <span className="shrink-0 tabular-nums">{speed(one.speed)}</span>
-          </li>
-        ))}
-      </ul>
-    </Warning>
-  );
-}
-
-/** The output dialog draws its own facts, and keeps the check under a lost answer or a refusal. */
-export function GroupCommandOutputPreflight({ check, checkError, lost }: Preflight) {
-  return (
-    <>
-      {lost ? (
-        <Problem error={m.commands_error_lost()} />
-      ) : checkError ? (
-        <Problem error={checkError} />
-      ) : null}
-      {check ? (
-        <>
-          <MovingUnits check={check} />
-          <GroupCommandCheck check={check} />
-        </>
-      ) : !lost && !checkError ? (
-        <Skeletons n={3} className="h-10" />
-      ) : null}
+      {receivers?.length ? (
+        <ul
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a long list scrolls, and a keyboard has to reach it
+          tabIndex={0}
+          aria-label={groupName}
+          className="grid max-h-[50vh] gap-1 overflow-y-auto wrap-anywhere focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {receivers.map((one) => (
+            <li key={one.unitId}>{one.unitName}</li>
+          ))}
+        </ul>
+      ) : receivers ? (
+        <p>{m.commands_empty_group()}</p>
+      ) : stopped ? null : (
+        <Skeletons n={1} className="h-5" />
+      )}
     </>
   );
 }

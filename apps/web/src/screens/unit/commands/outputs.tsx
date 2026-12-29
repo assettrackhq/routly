@@ -1,4 +1,4 @@
-// Switching an output can stop a vehicle, so the dialog makes the person type the target's name and
+// Switching an output can stop a vehicle, so the dialog makes the person type the unit's name and
 // says out loud when the vehicle is moving or will get the order later.
 import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -9,15 +9,13 @@ import { Problem, Warning } from '@/components/ui/notice';
 import { speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
-/** Asks for the target's name before an output switches; a group uses the same rule as one unit. */
+/** Asks for the unit's name before an output switches. */
 export function OutputDialog({
   name,
-  title,
-  connected = true,
-  movingSpeed = 0,
+  connected,
+  movingSpeed,
   index,
   on,
-  verb,
   busy,
   ready,
   error,
@@ -26,16 +24,12 @@ export function OutputDialog({
   children,
 }: {
   name: string;
-  /** A group's question also names its template and the word group; one unit uses the default. */
-  title?: string;
-  /** False for an offline unit, which gets the order when it connects. Omitted for a group. */
-  connected?: boolean;
-  /** The unit's current speed; a moving vehicle gets a warning. A group names its own in children. */
-  movingSpeed?: number;
+  /** False for an offline unit, which gets the order when it connects. */
+  connected: boolean;
+  /** The unit's current speed; a moving vehicle gets a warning. */
+  movingSpeed: number;
   index: number;
   on: boolean;
-  /** What the button says; omitted for one unit, where staying connected picks Send or Queue. */
-  verb?: string;
   busy: boolean;
   /** False until what the question has to say is known. */
   ready: boolean;
@@ -54,7 +48,7 @@ export function OutputDialog({
     <Modal
       open
       onClose={onClose}
-      title={title ?? (on ? m.commands_dialog_output_on(say) : m.commands_dialog_output_off(say))}
+      title={on ? m.commands_dialog_output_on(say) : m.commands_dialog_output_off(say)}
       footer={
         <>
           <Button variant="ghost" onClick={onClose} data-autofocus>
@@ -63,7 +57,9 @@ export function OutputDialog({
           <Button variant="danger" disabled={!named || busy || !ready} onClick={onSend}>
             {busy
               ? m.common_badge_working()
-              : (verb ?? (connected ? m.commands_button_send() : m.commands_button_queue()))}
+              : connected
+                ? m.commands_button_send()
+                : m.commands_button_queue()}
           </Button>
         </>
       }

@@ -5,8 +5,7 @@ import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { m } from '@/paraglide/messages.js';
-import { OutputDialog } from '@/screens/unit/commands/outputs';
-import { GroupCommandOutputPreflight, GroupCommandPreflight } from './GroupCommandPreflight';
+import { GroupCommandPreflight } from './GroupCommandPreflight';
 import { GroupCommandSent } from './GroupCommandSent';
 import { useGroupCommandCheck } from './useGroupCommandCheck';
 import { useGroupCommandRun } from './useGroupCommandRun';
@@ -40,42 +39,18 @@ export function GroupCommandDialog({
     closeRef.current?.focus();
   }, [run]);
 
-  const sends = check ? check.receivesNow.length + check.queued.length : 0;
-  const sendLabel = check ? m.commands_button_send_to({ count: sends }) : m.commands_button_send();
-  const title = run
-    ? m.commands_title_group_sent({ command: template.name, group: group.name })
-    : m.commands_dialog_group_title({ command: template.name, group: group.name });
-
-  if (!run && template.command === 'output.set') {
-    const properties = template.properties as { index: number; on: boolean };
-    const say = { command: template.name, group: group.name, index: String(properties.index) };
-    return (
-      <OutputDialog
-        name={group.name}
-        title={
-          properties.on
-            ? m.commands_dialog_group_output_on(say)
-            : m.commands_dialog_group_output_off(say)
-        }
-        index={properties.index}
-        on={properties.on}
-        verb={sendLabel}
-        busy={busy}
-        ready={Boolean(check) && sends > 0}
-        error={error}
-        onSend={() => void send(check)}
-        onClose={onClose}
-      >
-        <GroupCommandOutputPreflight check={check} checkError={checkError} lost={lost} />
-      </OutputDialog>
-    );
-  }
+  const receivers = check ? [...check.receivesNow, ...check.queued] : null;
 
   return (
     <Modal
       open
       onClose={onClose}
-      title={title}
+      title={
+        run
+          ? m.commands_title_group_sent({ command: template.name, group: group.name })
+          : template.name
+      }
+      hint={run ? undefined : group.name}
       footer={
         run ? (
           <>
@@ -97,10 +72,10 @@ export function GroupCommandDialog({
             </Button>
             <Button
               variant="primary"
-              disabled={!check || sends === 0 || busy}
+              disabled={!receivers?.length || busy}
               onClick={() => void send(check)}
             >
-              {busy ? m.common_badge_working() : sendLabel}
+              {busy ? m.common_badge_working() : m.commands_button_send()}
             </Button>
           </>
         )
@@ -118,8 +93,8 @@ export function GroupCommandDialog({
           />
         ) : (
           <GroupCommandPreflight
-            template={template}
-            check={check}
+            groupName={group.name}
+            receivers={receivers}
             checkError={checkError}
             lost={lost}
             error={error}

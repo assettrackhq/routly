@@ -12,7 +12,7 @@ import { fullNameOf } from './meta';
 import { commandsPath } from './send';
 
 /** The fields the dropped and replaced warnings name a command with. */
-export const queueSaid = (c: UnitCommand) => ({
+const queueSaid = (c: UnitCommand) => ({
   command: fullNameOf(c),
   at: dayAt(c.createdAt),
   name: c.askedBy ?? m.commands_text_system(),

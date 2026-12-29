@@ -38,20 +38,8 @@
   "commands_panel_history": "History",
   "commands_dialog_output_on": "Switch output {index} on for {name}?",
   "commands_dialog_output_off": "Switch output {index} off for {name}?",
-  "commands_dialog_group_output_on": "Send “{command}” to the whole group {group}: switch output {index} on?",
-  "commands_dialog_group_output_off": "Send “{command}” to the whole group {group}: switch output {index} off?",
   "commands_dialog_output_body": "Whatever is wired to this output acts on it. If it is a starter relay, the engine will not start again until the output is switched back.",
   "commands_dialog_moving": "{name} is moving at {speed}. Cutting the engine on the move is dangerous: wait until the vehicle has stopped.",
-  "commands_dialog_group_moving": [
-    {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
-      "match": {
-        "countPlural=one": "1 unit that will receive it is moving. Cutting the engine on the move is dangerous: wait until the vehicle has stopped.",
-        "countPlural=*": "{count} units that will receive it are moving. Cutting the engine on the move is dangerous: wait until the vehicles have stopped."
-      }
-    }
-  ],
   "commands_dialog_offline": "{name} is offline. The command waits in the queue and runs the moment the device connects, wherever the vehicle is then.",
   "commands_field_type_name": "Type {name} to go ahead",
   "commands_field_keys": "Parameter ids",
@@ -60,13 +48,11 @@
   "commands_button_add_value": "Add a value",
   "commands_field_text": "Command text",
   "commands_button_send": "Send",
-  "commands_button_send_to": "Send to {count}",
   "commands_button_queue": "Queue",
   "commands_button_order_label": "{command} — {verb}",
   "commands_button_remove_label": "Remove — {command}, {at}",
   "commands_button_remove_queued": "Remove {count} queued",
   "commands_dialog_confirm": "{command} on {name}?",
-  "commands_dialog_group_title": "Send “{command}” to the whole group {group}?",
   "commands_title_group_sent": "{command}, {group}",
   "commands_table_by": "Sent by",
   "commands_table_command": "Command",
@@ -92,11 +78,10 @@
   "commands_text_kind": "{kind}: {values}",
   "commands_tip_group": "Sent to the group {name}",
   "commands_text_full": "Queue full. Sending another command may remove the oldest waiting one.",
-  "commands_text_receives_now": "Receives it now",
-  "commands_text_will_not_receive": "Will not receive it",
   "commands_dialog_full": "The queue is full.",
   "commands_dialog_dropped": "“{command}” from {at}, sent by {name}, will be removed.",
   "commands_dialog_replaced": "“{command}” from {at}, sent by {name}, waits for the same output and will be replaced.",
+  "commands_empty_group": "No unit can receive this command.",
   "commands_empty_unit_text": "No template fits its model.",
   "commands_badge_refused": "Refused",
   "commands_receipt_group_sent": "Sent to the group.",
@@ -172,6 +157,5 @@
   ],
   "commands_error_lost": "The answer was lost. Some units may have received it.",
   "commands_error_template_changed": "This template was changed. Close and choose it again.",
-  "commands_text_queued": "Queued",
   "commands_text_queue_changed": "Its queue changed, so nothing was sent to it. Send it from the unit itself."
 }

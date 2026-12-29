@@ -58,28 +58,21 @@ test('the group lightning checks every unit, sends to the group and keeps failed
       ).toBeVisible();
       await page.getByRole('button', { name: `${template.name} 2 of 3`, exact: true }).click();
 
-      const dialog = page.getByRole('dialog', {
-        name: `Send “${template.name}” to the whole group ${group.name}?`,
-      });
+      const dialog = page.getByRole('dialog', { name: template.name, exact: true });
       await expect(dialog).toBeVisible();
       expect(checked()).toEqual({ kind: 'group', groupId: group.id, revision: template.revision });
       await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
-      await expect(dialog.getByText('Receives it now', { exact: true })).toBeVisible();
-      await expect(dialog.getByText(vehicles[0]!.name, { exact: true })).toBeVisible();
-      await expect(dialog.getByText('Queued', { exact: true })).toBeVisible();
-      await expect(dialog).not.toContainText('Waits for its turn, or until it connects.');
-      await expect(dialog.getByText(vehicles[1]!.name, { exact: true })).toBeVisible();
-      await expect(dialog.getByText('The queue is full.', { exact: true })).toBeVisible();
-      await expect(dialog.getByText(/“Read settings: 0x0029”.*will be removed\./)).toBeVisible();
-      await expect(dialog.getByText('Will not receive it', { exact: true })).toBeVisible();
-      await expect(dialog.getByText(vehicles[2]!.name, { exact: true })).toBeVisible();
-      await expect(dialog.getByText(reason, { exact: true })).toBeVisible();
-      await expect(dialog).not.toContainText('No command was sent.');
-      await expect(dialog.getByRole('button', { name: 'Send to 2', exact: true })).toBeEnabled();
+      const list = dialog.getByRole('list', { name: group.name });
+      await expect(list.getByRole('listitem')).toHaveText([vehicles[0]!.name, vehicles[1]!.name]);
+      await expect(dialog).not.toContainText(vehicles[2]!.name);
+      await expect(dialog).not.toContainText('The queue is full.');
+      await expect(dialog).not.toContainText(reason);
+      await expect(dialog).not.toContainText('will be removed');
+      await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
       await expectLinesApart(page);
       await shot('check', theme, width);
 
-      await dialog.getByRole('button', { name: 'Send to 2', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Send', exact: true }).click();
       expect(sent()).toMatchObject({
         kind: 'group',
         groupId: group.id,
@@ -97,11 +90,7 @@ test('the group lightning checks every unit, sends to the group and keeps failed
         name: `${template.name}, ${group.name}`,
       });
       await expect(sentDialog).toBeVisible();
-      await expect(
-        page.getByRole('dialog', {
-          name: `Send “${template.name}” to the whole group ${group.name}?`,
-        }),
-      ).toHaveCount(0);
+      await expect(page.getByRole('dialog', { name: template.name, exact: true })).toHaveCount(0);
       await expect(
         sentDialog.getByRole('button', { name: 'Close', exact: true }).last(),
       ).toBeFocused();
@@ -141,10 +130,8 @@ test('a sent window refreshes its statuses from the read endpoint and stops when
     .getByRole('button', { name: `Send a command to the whole group ${group.name}` })
     .click();
   await page.getByRole('button', { name: `${template.name} 2 of 3`, exact: true }).click();
-  const dialog = page.getByRole('dialog', {
-    name: `Send “${template.name}” to the whole group ${group.name}?`,
-  });
-  await dialog.getByRole('button', { name: 'Send to 2', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: template.name, exact: true });
+  await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   const sent = page.getByRole('dialog', { name: `${template.name}, ${group.name}` });
   const row = sent.getByRole('table').getByRole('row').filter({ hasText: vehicles[0]!.name });
   await expect(row).toContainText('Queued');
