@@ -4,12 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const gateway = vi.hoisted(() => ({ on: false, ask: vi.fn() }));
+const gateway = vi.hoisted(() => ({ on: false, ask: vi.fn(), outcome: vi.fn() }));
 vi.mock('../../infra/gateway.js', async (original) => ({
   ...(await original<typeof import('../../infra/gateway.js')>()),
   gatewayConfigured: () => gateway.on,
   askCommand: gateway.ask,
-  commandOutcome: async () => ({ kind: 'answered', text: 'ok', rttMs: 5 }),
+  commandOutcome: gateway.outcome,
 }));
 vi.mock('../../infra/audit.js', async (original) => {
   const actual = await original<typeof import('../../infra/audit.js')>();
@@ -73,6 +73,7 @@ beforeEach(async () => {
   await db.delete(unitCommand);
   gateway.on = false;
   gateway.ask.mockReset();
+  gateway.outcome.mockReset().mockResolvedValue({ kind: 'answered', text: 'ok', rttMs: 5 });
 });
 afterEach(() => vi.mocked(writeAudit).mockClear());
 
@@ -103,6 +104,22 @@ it('leaves commands the sweep sends when the server stops while sending', async 
   const later = new Date(Date.now() + limits.commands.stuckAfter + 1000);
   await dispatchCommands(later);
   expect((await commands()).map((one) => one.state)).toEqual(units.map(() => 'answered'));
+});
+
+it('counts the tries the sweep made while the group was still being sent', async () => {
+  gateway.on = true;
+  gateway.outcome.mockResolvedValue({ kind: 'retry', error: null });
+  // While the first unit is asked, the sweep spends all but one of the last unit's tries.
+  gateway.ask.mockImplementationOnce(async () => {
+    await db
+      .update(unitCommand)
+      .set({ attempts: limits.commands.attempts - 1 })
+      .where(eq(unitCommand.vehicleId, 'w3'));
+    return {};
+  });
+  await send(randomUUID());
+  const last = (await commands()).find((one) => one.vehicleId === 'w3');
+  expect(last).toMatchObject({ state: 'failed', attempts: limits.commands.attempts });
 });
 
 it('writes a missing log entry once on a repeat, from the stored run, and sends nothing', async () => {
