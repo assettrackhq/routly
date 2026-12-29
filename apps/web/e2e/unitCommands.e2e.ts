@@ -14,6 +14,10 @@ const as = (page: Page, role: string) =>
     await route.fulfill({ response: answer, json: { ...json, role } });
   });
 
+// Playwright hides the scrollbars, yet Chromium keeps their gutter: the console then measures none
+// and lays a panel out narrower than anybody sees it.
+test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } });
+
 test("the card's Commands tab opens the pane, and its title the unit's own tab", async ({
   page,
 }) => {
