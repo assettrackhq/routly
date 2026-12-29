@@ -1,6 +1,9 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "settings_text_audit_assistant_question": "Consented fleet question requested",
+  "settings_text_audit_assistant_connect": "ChatGPT plan connected",
+  "settings_text_audit_assistant_disconnect": "ChatGPT plan disconnected",
+  "settings_text_audit_assistant_handoff": "ChatGPT sign-in approved",
   "settings_text_audit_assistant_read": "Assistant fleet read",
   "settings_text_audit_assistant_question_refused": "Fleet question refused",
 
