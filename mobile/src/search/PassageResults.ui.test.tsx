@@ -14,6 +14,7 @@ const probe = vi.hoisted(() => ({
   navigate: vi.fn(),
   allowed: true,
   asked: false,
+  media: null as string | null,
   actions: [] as string[],
 }));
 vi.mock('@/api/access', () => ({
@@ -27,7 +28,13 @@ vi.mock('@/api/access', () => ({
 vi.mock('@/flows/go', () => ({ go: (href: unknown) => () => probe.navigate(href) }));
 vi.mock('@/media', () => ({
   PULL_LANDS: 'The clip lands under Videos › Pulled.',
-  usePullClip: () => ({ pull: probe.pull, asked: probe.asked, busy: false, error: null }),
+  usePullClip: () => ({
+    pull: probe.pull,
+    asked: probe.asked,
+    busy: false,
+    error: null,
+    media: probe.media,
+  }),
 }));
 vi.mock('react-native', () => ({ View: 'View', Pressable: 'Pressable', Text: 'Text' }));
 vi.mock('@/ui', async () => {
@@ -95,6 +102,7 @@ beforeEach(() => {
   probe.navigate.mockReset();
   probe.allowed = true;
   probe.asked = false;
+  probe.media = null;
   probe.actions = [];
 });
 async function render(row: React.ReactElement) {
@@ -189,29 +197,32 @@ describe('passage result presentation', () => {
     await close();
   });
 
-  it('links a finished clip to the media item the pull stored', async () => {
-    probe.pull.mockResolvedValue({ id: 'pull-2', status: 'done', mediaIds: ['media-77'] });
+  it('offers the pull list after asking while no clip is stored yet', async () => {
+    probe.pull.mockResolvedValue({ id: 'pull-1', status: 'queued', mediaIds: [] });
+    probe.asked = true;
     await render(<PassRow unit={unit} pass={pass} units={units} zone="Europe/Berlin" />);
-    await act(async () => tree!.root.findByProps({ label: 'Get clip' }).props.onPress());
-    await act(async () => {});
-    await act(async () => tree!.root.findByProps({ label: 'Open clip' }).props.onPress());
-    expect(probe.navigate).toHaveBeenCalledWith({
-      pathname: '/media/[id]',
-      params: { id: 'media-77' },
-    });
-    await close();
-  });
-
-  it('links the pull list while the card has not stored the clip yet', async () => {
-    probe.pull.mockResolvedValue({ id: 'pull-3', status: 'queued', mediaIds: [] });
-    await render(<PassRow unit={unit} pass={pass} units={units} zone="Europe/Berlin" />);
-    await act(async () => tree!.root.findByProps({ label: 'Get clip' }).props.onPress());
-    await act(async () => {});
     expect(tree!.root.findAllByProps({ label: 'Open clip' })).toHaveLength(0);
     await act(async () => tree!.root.findByProps({ label: 'Open pulled clips' }).props.onPress());
     expect(probe.navigate).toHaveBeenCalledWith({
       pathname: '/videos',
       params: { shelf: 'pulled' },
+    });
+    await close();
+  });
+
+  it('opens the stored clip once the queue read finds its media id', async () => {
+    probe.asked = true;
+    probe.media = null;
+    await render(<PassRow unit={unit} pass={pass} units={units} zone="Europe/Berlin" />);
+    expect(tree!.root.findAllByProps({ label: 'Open clip' })).toHaveLength(0);
+    probe.media = 'media-77';
+    await act(async () => {
+      tree!.update(<PassRow unit={unit} pass={pass} units={units} zone="Europe/Berlin" />);
+    });
+    await act(async () => tree!.root.findByProps({ label: 'Open clip' }).props.onPress());
+    expect(probe.navigate).toHaveBeenCalledWith({
+      pathname: '/media/[id]',
+      params: { id: 'media-77' },
     });
     await close();
   });

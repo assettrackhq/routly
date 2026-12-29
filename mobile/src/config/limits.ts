@@ -131,6 +131,11 @@ export const LIMITS = {
   /** Seconds either side of a moment that a clip asked of the SD card covers. */
   clipPadS: num(process.env.EXPO_PUBLIC_FS_CLIP_PAD_S, 30),
 
+  /** How long a result row reads the pull queue after "Get clip" for the stored file id. A fresh
+   *  ask is queued with no files, and a camera that never dials in inside this window stays under
+   *  Videos › Pulled rather than keeping the row polling the install for good. */
+  clipWatchMs: num(process.env.EXPO_PUBLIC_FS_CLIP_WATCH_MS, 2 * 60 * 1000),
+
   /** Seconds either side of an event that its speed chart reads. */
   chartPadS: num(process.env.EXPO_PUBLIC_FS_CHART_PAD_S, 60),
 

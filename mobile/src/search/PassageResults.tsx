@@ -1,16 +1,14 @@
 // A passage answer is kept apart from the next draft; a server refusal is not an empty result.
-import { useState } from 'react';
 import { useAccess } from '@/api/access';
 import { ApiError } from '@/api/client';
 import { readFailure } from '@/api/failure';
-import type { Pass, SdRequest, Unit } from '@/api/schema';
+import type { Pass, Unit } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
 import { usableChannels } from '@/domain/channels';
 import { around } from '@/domain/find';
 import { go } from '@/flows/go';
 import { dateTime, shortDistance, speed } from '@/lib/format';
 import { PULL_LANDS, usePullClip } from '@/media';
-import { firstPullMedia } from '@/media/pulls';
 import { to } from '@/navigation/routes';
 import { Busy, Button, Empty, Group, Inset, ListRow, Refusal, Txt, unitTitle } from '@/ui';
 import type { usePassage } from './passageState';
@@ -71,20 +69,12 @@ export function PassRow({
 }) {
   const clip = usePullClip();
   const access = useAccess();
-  const [asked, setAsked] = useState<SdRequest | null>(null);
   const channels = unit ? usableChannels(unit).map(({ n }) => n) : [];
   const canPull = access.can('sd.request');
   const get = async () => {
     if (!unit || !canPull || channels.length === 0) return;
-    const made = await clip.pull({
-      vehicleId: unit.id,
-      channels,
-      ...around(pass.at, LIMITS.clipPadS),
-    });
-    if (made) setAsked(made);
+    await clip.pull({ vehicleId: unit.id, channels, ...around(pass.at, LIMITS.clipPadS) });
   };
-  const shown = clip.asked || asked !== null;
-  const media = asked ? firstPullMedia(asked) : null;
   return (
     <>
       <ListRow
@@ -98,20 +88,24 @@ export function PassRow({
       <Inset gap={8}>
         {canPull && channels.length > 0 ? (
           <Button
-            label={shown ? 'Clip asked' : 'Get clip'}
+            label={clip.asked ? 'Clip asked' : 'Get clip'}
             kind="tinted"
             busy={clip.busy}
-            disabled={shown || clip.busy}
+            disabled={clip.asked || clip.busy}
             onPress={() => void get()}
           />
         ) : null}
-        {shown ? (
+        {clip.asked ? (
           <>
             <Txt face="footnote" tone="muted">
               Asked the SD card. {PULL_LANDS}
             </Txt>
-            {media ? (
-              <Button label="Open clip" kind="tinted" onPress={go(to('media', { id: media }))} />
+            {clip.media ? (
+              <Button
+                label="Open clip"
+                kind="tinted"
+                onPress={go(to('media', { id: clip.media }))}
+              />
             ) : null}
             <Button
               label="Open pulled clips"
