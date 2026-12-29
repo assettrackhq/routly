@@ -148,7 +148,7 @@ export function RecordingChoice({ rec }: { rec: Rec }) {
         disabled={rec.busy}
         onClick={() => void decide(rec.key, 'discard')}
       >
-        {m.parts_button_discard()}
+        {m.common_button_discard()}
       </Button>
     </span>
   );

@@ -27,7 +27,11 @@ export function handleAssistant(
     if (method === 'DELETE') return refusal('No ChatGPT connection is stored for you.', 404);
     return undefined;
   }
-  if (root !== 'ask-panel' || one !== 'ask' || method !== 'POST') return undefined;
+  if (root !== 'ask-panel' || method !== 'POST') return undefined;
+  if (one === 'confirm') {
+    return refusal('This change is not one the assistant proposed here. Nothing was changed.', 404);
+  }
+  if (one !== 'ask') return undefined;
   if (!settings.assistantEnabled)
     return refusal('Routly Answers is off. An owner can enable it under Settings → General.', 409);
   if (body.confirmed !== true)
@@ -37,5 +41,6 @@ export function handleAssistant(
   return {
     model: 'demo.read-only',
     text: 'This is a synthetic demo response, not a ChatGPT answer.\nNo question or fleet data was sent to a provider. This untrusted text describes only the demo fleet and made no change.',
+    proposals: [],
   };
 }

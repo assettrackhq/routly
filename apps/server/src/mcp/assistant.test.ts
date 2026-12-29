@@ -1,8 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { afterEach, expect, it, vi } from 'vitest';
 import { db } from '../db/client.js';
+import { withOrg } from '../db/org.js';
 import { alert, audit, dashboard, driver, ORG, savedReport, user } from '../db/schema.js';
 import { saveAlert } from '../domain/alerts/index.js';
+import { readSettings } from '../domain/settings/index.js';
 import { openAssistantReads } from './assistant.js';
 import { NOT_FOR_PROVIDER } from './caller.js';
 import { READS } from './tools/index.js';
@@ -175,6 +177,21 @@ it('persists only the person, tool and refusal, never tool-argument values', asy
   expect(calls.at(-1)).toMatchObject({ target: '', detail: { tool: 'zone_visits' } });
   for (const value of ['A fleet name quoted from the question', 'sk-fixture-never-log'])
     expect(JSON.stringify(row)).not.toContain(value);
+});
+it('offers a role-held write only as a proposal and runs nothing before confirmation', async () => {
+  const before = (await withOrg(ORG, () => readSettings())).fleetName;
+  const session = await start('owner');
+  expect(session.tools.map((tool) => tool.name)).toContain('update_settings');
+  const answer = await session.call('update_settings', { fleetName: 'Never write this' });
+  expect(answer).toMatchObject({ proposed: true, proposalId: expect.any(String) });
+  expect(session.proposals).toHaveLength(1);
+  expect((await withOrg(ORG, () => readSettings())).fleetName).toBe(before);
+  const rows = await db.select().from(audit);
+  expect(rows.some((row) => row.action === 'assistant.propose')).toBe(true);
+  expect(JSON.stringify(rows)).not.toContain('Never write this');
+  const viewer = await start('viewer');
+  expect(viewer.tools.map((tool) => tool.name)).not.toContain('update_settings');
+  await denied(viewer, 'update_settings', { fleetName: 'Never write this' });
 });
 it('refuses forged private reads and writes with the live role', async () => {
   const session = await start('owner');

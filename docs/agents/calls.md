@@ -116,7 +116,9 @@ A refusal is an ordinary tool result with `isError: true`, built by `fail(code, 
 ```
 
 - `code` is stable and meant for a program: `bad_request`, `invalid` (a value was refused
-  with its path), `too_many` (the answer would be over the limit: ask for less), `not_found`,
+  with its path), `too_many` (the answer would be over the limit: ask for less),
+  `too_many_proposals` (the answer already holds as many proposed changes as it may: confirm or
+  discard one, then ask again), `not_found`,
   `conflict` (the record changed since it was read, or something else already holds what was asked
   for: read it again before another try), `not_allowed`, `units_locked` (units are added by the
   provider of this install), `no_key`, `unknown_key`, `expired`, `key_reused`, `internal`,

@@ -17,7 +17,9 @@ export async function askAssistant(
   const signal = AbortSignal.any([input.signal, AbortSignal.timeout(limits.assistant.timeout)]);
   const reads = await openAssistantReads(input.person, signal);
   try {
-    return await assistant.answer({ ...input, signal, ...reads });
+    const { proposals, ...io } = reads;
+    const answer = await assistant.answer({ ...input, signal, ...io });
+    return { ...answer, proposals };
   } finally {
     await reads.close();
   }

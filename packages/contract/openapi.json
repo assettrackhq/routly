@@ -17,7 +17,7 @@
   "paths": {
     "/v1/ask-panel/ask": {
       "post": {
-        "summary": "Ask a read-only question over the signed-in person’s fleet data.",
+        "summary": "Ask a question over the signed-in person’s fleet data; a change the model asks for is only proposed.",
         "parameters": [],
         "responses": {
           "200": {
@@ -97,6 +97,104 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AssistantAsk"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ask-panel/confirm": {
+      "post": {
+        "summary": "Confirm one change the assistant proposed, as the signed-in person.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConfirmError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConfirmError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConfirmError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConfirmError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConfirmError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConfirmError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssistantConfirm"
               }
             }
           }
@@ -20983,9 +21081,15 @@
           },
           "model": {
             "type": "string"
+          },
+          "proposals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantProposal"
+            }
           }
         },
-        "required": ["text", "model"],
+        "required": ["text", "model", "proposals"],
         "additionalProperties": false
       },
       "AssistantAsk": {
@@ -21002,6 +21106,44 @@
           }
         },
         "required": ["question", "confirmed"],
+        "additionalProperties": false
+      },
+      "AssistantConfirm": {
+        "type": "object",
+        "properties": {
+          "proposalId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "confirmed": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": ["proposalId", "confirmed"],
+        "additionalProperties": false
+      },
+      "AssistantConfirmError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "enum": [
+              "THE_ASSISTANT_IS_OFF",
+              "UNKNOWN_PROPOSAL",
+              "PROPOSAL_STALE",
+              "PROPOSAL_USED",
+              "NOT_ALLOWED",
+              "WRITE_REFUSED",
+              "WRITE_FAILED"
+            ]
+          }
+        },
+        "required": ["error"],
         "additionalProperties": false
       },
       "AssistantError": {
@@ -21028,6 +21170,90 @@
           }
         },
         "required": ["error"],
+        "additionalProperties": false
+      },
+      "AssistantOutcome": {
+        "type": "object",
+        "properties": {
+          "proposalId": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": ["proposalId", "tool", "title", "summary", "text"],
+        "additionalProperties": false
+      },
+      "AssistantProposal": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string",
+            "description": "The MCP write tool the confirmation would run."
+          },
+          "title": {
+            "type": "string",
+            "description": "What the change does, in the server’s own words."
+          },
+          "summary": {
+            "type": "string",
+            "description": "What would change and the entities it addresses, written by the server."
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssistantProposalTarget"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "UTC time after which confirmation is refused."
+          }
+        },
+        "required": ["id", "tool", "title", "summary", "targets", "expiresAt"],
+        "additionalProperties": false
+      },
+      "AssistantProposalTarget": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "unit",
+              "event",
+              "trip",
+              "zone",
+              "zoneGroup",
+              "unitGroup",
+              "alert",
+              "report",
+              "dashboard",
+              "settings",
+              "other"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name in the fleet; empty when the row is gone."
+          }
+        },
+        "required": ["kind", "id", "name"],
         "additionalProperties": false
       },
       "Attention": {

@@ -103,7 +103,11 @@ it('requires a person, confirmation and a real guarded read', async () => {
   });
   expect(accessGuard).toHaveBeenCalledWith(null, identity, false, 'list_units');
   expect(faults).toEqual([]);
-  expect(await response.clone().json()).toEqual({ text: 'No units returned.', model: 'gpt-4.1' });
+  expect(await response.clone().json()).toEqual({
+    text: 'No units returned.',
+    model: 'gpt-4.1',
+    proposals: [],
+  });
   expect(response.status, JSON.stringify(faults)).toBe(200);
   const rows = await db.select().from(audit);
   expect(rows.some((row) => row.actorId === named.id && row.action === 'assistant.ask')).toBe(true);

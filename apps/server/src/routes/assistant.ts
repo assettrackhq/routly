@@ -1,10 +1,16 @@
-import { type AssistantErrorCode, assistantQuestion } from '@routly/contract';
+import {
+  type AssistantConfirmCode,
+  type AssistantErrorCode,
+  assistantConfirm,
+  assistantQuestion,
+} from '@routly/contract';
 import { type Context, Hono } from 'hono';
 import type { z } from 'zod';
 import { currentOrg } from '../db/org.js';
 import { askAssistant, ProviderError } from '../domain/assistant/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
 import { failed } from '../infra/log.js';
+import { confirmProposal } from '../mcp/proposals.js';
 import { bodyOf, signedIn, type Vars } from './kit.js';
 export const askPanel = new Hono<Vars>();
 const failureStatuses = {
@@ -26,7 +32,8 @@ export function failureStatus(code: string) {
 askPanel.post('/ask', signedIn, async (c) => {
   if (c.get('actingFor'))
     return c.json({ error: 'A support session cannot use the assistant.' }, 403);
-  const me = c.get('user')!;
+  const me = c.get('user');
+  if (!me) return c.json({ error: 'Sign in first.' }, 401);
   const person = {
     id: me.id,
     name: me.name,
@@ -54,6 +61,31 @@ askPanel.post('/ask', signedIn, async (c) => {
       { error: 'The assistant is unavailable. No fleet change was made.', code: 'PROVIDER_FAILED' },
       502,
     );
+  }
+});
+askPanel.post('/confirm', signedIn, async (c) => {
+  if (c.get('actingFor'))
+    return c.json({ error: 'A support session cannot confirm a proposed change.' }, 403);
+  const me = c.get('user');
+  if (!me) return c.json({ error: 'Sign in first.' }, 401);
+  const person = { id: me.id, name: me.name, role: me.role, orgId: currentOrg() };
+  const body = await bodyOf<z.infer<typeof assistantConfirm>>(c);
+  const parsed = assistantConfirm.safeParse(body);
+  if (!parsed.success) {
+    await attempted(c, person, 'invalid_confirm', 'assistant.refused');
+    return c.json({ error: 'Confirm a proposed change first.' }, 400);
+  }
+  try {
+    const result = await confirmProposal({ proposalId: parsed.data.proposalId, person });
+    if (result.ok) return c.json(result.outcome);
+    return c.json({ error: result.error, code: result.code }, result.status);
+  } catch (error) {
+    failed('assistant confirm', error, {});
+    const body: { error: string; code: AssistantConfirmCode } = {
+      error: 'The change failed. Nothing was changed.',
+      code: 'WRITE_FAILED',
+    };
+    return c.json(body, 502);
   }
 });
 async function attempted(
