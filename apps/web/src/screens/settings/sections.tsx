@@ -10,6 +10,7 @@ import { ContentColumn } from '@/components/layout/ContentContext';
 import { RowSection } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import {
+  ChatGptSection,
   ConnectedAppsSection,
   DeleteAccountSection,
   KeysSection,
@@ -43,6 +44,7 @@ export function AccountSection({ me, refresh }: { me: Me; refresh: () => void })
         <TwoFactorSection me={me} refresh={refresh} />
       </RowSection>
       <PasskeysSection me={me} refresh={refresh} />
+      <ChatGptSection me={me} refresh={refresh} />
       <RowSection title={m.account_panel_connected_apps()}>
         <ConnectedAppsSection me={me} refresh={refresh} />
       </RowSection>

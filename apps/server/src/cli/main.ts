@@ -6,6 +6,7 @@ import { readApiKey } from '../access/apikey.js';
 import { createFleetMcpServer } from '../mcp/server.js';
 import { deps, install } from '../ports/index.js';
 import { openDeps } from '../ports/open.js';
+import { chatgpt } from './chatgpt.js';
 import {
   askRecompute,
   backupTo,
@@ -55,6 +56,10 @@ A running install, over its MCP endpoint (ROUTLY_URL, ROUTLY_KEY):
                                       key it hands back in ~/.config/routly (mode 0600);
                                       ROUTLY_KEY still wins over it
   routly logout [--url <install>] forget the stored key; revoking it is the console's
+  routly chatgpt connect [--url <install>]
+                                      connect your own ChatGPT plan: approve a code in the
+                                      console and sign in to ChatGPT in your browser; the
+                                      tokens go to the install over HTTPS and stay sealed
   routly tools                    the tools it serves, and which of them write
   routly schema <tool>            what a tool takes, as JSON Schema
   routly call <tool> [--field value …] [--input '{…}' | --input -]
@@ -279,6 +284,7 @@ const REMOTE: Record<string, (words: string[], flags: Flags) => Promise<void>> =
   call,
   login,
   logout,
+  chatgpt,
 };
 
 /// A malformed --url or ROUTLY_URL throws from `new URL` wherever it is first read; it is the

@@ -1,4 +1,10 @@
-import { type Appearance, DEVICE_STATES, type Measurement, type Notifying } from '@routly/contract';
+import {
+  type Appearance,
+  DEVICE_PURPOSES,
+  DEVICE_STATES,
+  type Measurement,
+  type Notifying,
+} from '@routly/contract';
 import { bigint, index, integer, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 import { type Action, ROLES } from '../../access/rbac.js';
 import { byOrg, organization, orgId, type Row, stamp } from './shared.js';
@@ -214,6 +220,13 @@ export const deviceLogin = pgTable(
     actions: jsonb('actions').$type<Action[]>(),
     keyExpiresAt: stamp('key_expires_at'),
     keyId: text('key_id'),
+    /// `login` mints a key; `chatgpt` hands the home computer's poll a one-time deposit secret so
+    /// the approved person's ChatGPT plan tokens can be posted to the install.
+    purpose: text('purpose', { enum: DEVICE_PURPOSES }).notNull().default('login'),
+    /// The SHA-256 of that deposit secret, never the secret itself.
+    depositHash: text('deposit_hash'),
+    /// Set the once the deposit secret is spent, so it works only for the first POST.
+    depositUsedAt: stamp('deposit_used_at'),
   },
   (t) => [index('device_login_expiry').on(t.expiresAt), byOrg('device_login', t)],
 );

@@ -1,7 +1,7 @@
 import type { Role } from '@routly/contract';
 
-export type AssistantPerson = { id: string; name: string; role: Role };
-export type AssistantCredential = { accessToken: string };
+export type AssistantPerson = { id: string; name: string; role: Role; orgId?: string };
+export type AssistantCredential = { accessToken: string; model?: string };
 
 export interface AssistantRequest {
   question: string;

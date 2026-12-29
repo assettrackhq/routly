@@ -13,6 +13,10 @@ const errorCode = z.enum([
   'BAD_RESPONSE',
   'TOO_BIG',
   'ROUND_LIMIT',
+  'ACCESS_REVOKED',
+  'PLAN_NOT_ELIGIBLE',
+  'USAGE_EXHAUSTED',
+  'UNREACHABLE',
 ]);
 export type AssistantErrorCode = z.infer<typeof errorCode>;
 const error = apiError.extend({ code: errorCode.optional() }).meta({ id: 'AssistantError' });

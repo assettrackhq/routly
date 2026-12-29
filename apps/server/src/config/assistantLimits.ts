@@ -11,5 +11,10 @@ export const assistantLimits = {
     model: process.env.FS_CHATGPT_MODEL || 'gpt-4.1',
     ...assistantProtocol,
     callsMost: 8,
+    chatgpt: {
+      /// A token this close to expiry is renewed before a question goes out, so the call does not
+      /// race the expiry clock.
+      refreshLeewayMs: num('FS_CHATGPT_REFRESH_LEEWAY_SECONDS', 60) * SECOND_MS,
+    },
   },
 };

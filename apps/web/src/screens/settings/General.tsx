@@ -245,7 +245,7 @@ export function GeneralForm({
                 disabled={!mayWrite}
                 onChange={(assistantEnabled) => keep({ assistantEnabled })}
                 label={m.assistant_nav_ask()}
-                hint={m.assistant_text_privacy()}
+                hint={m.assistant_tip_switch()}
               />
             </div>
           ),

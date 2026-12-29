@@ -153,6 +153,42 @@ Which key a command sends, first match wins:
 stays valid until it is revoked under Account → API keys, which is where a lost laptop is dealt
 with, or until its owner is removed.
 
+## Connecting the assistant: `routly chatgpt connect`
+
+`routly chatgpt connect` connects the asking person's own ChatGPT plan to the install so the
+console's assistant can answer with it. Disconnecting is under Account in the console.
+
+```mermaid
+sequenceDiagram
+  participant C as routly chatgpt connect
+  participant B as the person's browser
+  participant O as OpenAI
+  participant S as the install
+  C->>S: POST /v1/device {client, purpose: chatgpt}
+  S-->>C: deviceCode, userCode, verifyPath, hostId
+  C->>C: listen on 127.0.0.1, make PKCE S256 verifier, state and nonce
+  C->>B: open the approval page and the ChatGPT authorize URL
+  B->>S: approve the code
+  B->>O: authorize as dynamic_agent_client (hostId, agent_name_hint Routly, PKCE, state, nonce)
+  O->>B: redirect to http://127.0.0.1:…/callback?code&state&client_id
+  B->>C: code, state, issued client_id
+  C->>O: exchange code + PKCE verifier
+  O-->>C: ID token, refresh token, access token
+  C->>C: verify state and the granted plan scope
+  C->>S: POST /v1/ask-panel/connection (approved device secret, HTTPS)
+  S->>S: verify ID token nonce, issuer, audience, expiry, subject and scope; seal per person
+```
+
+- The approval reuses the device-code page: the person approves the code their own terminal printed
+  and the waiting CLI deposits the credential over the install's URL. The browser is opened on a
+  desktop and the addresses are printed for a headless box; the deposit is JSON over HTTPS, refused
+  on a plain-http public origin, with loopback development as the one exception.
+- The install never accepts a credential without the ID token's signature, `iss`, `aud`, `exp`,
+  `nonce`, `sub`, workspace and the `chatgpt.tokens.use.direct` scope. The issued `client_id` is
+  bound to that subject and workspace, so one person's credential cannot be used or ended by another.
+- Account shows the connection and Disconnect ends it: the refresh token is revoked at OpenAI and
+  the sealed credential deleted here; when OpenAI does not confirm the revocation the console says so.
+
 ## Why the key never comes from a flag
 
 A flag would put the key in the process list, where `ps` shows it to every user of the machine, and

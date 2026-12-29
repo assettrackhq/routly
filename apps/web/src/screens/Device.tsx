@@ -158,9 +158,11 @@ export function Request({ code, onAgain }: { code: string; onAgain: () => void }
     );
   if (!data) return <Skeleton className="h-96 w-full" />;
   const name = typed || data.client;
+  const chatgpt = data.purpose === 'chatgpt';
 
   async function approve() {
-    const ok = await send(() => api.post(`${path}/approve`, { name }).catch(tooMany));
+    const body = chatgpt ? {} : { name };
+    const ok = await send(() => api.post(`${path}/approve`, body).catch(tooMany));
     if (ok) setDone('approved');
   }
 
@@ -170,7 +172,7 @@ export function Request({ code, onAgain }: { code: string; onAgain: () => void }
   }
 
   const decided = done ?? (data.state === 'pending' ? null : data.state);
-  if (decided) return <Decided approved={decided !== 'denied'} />;
+  if (decided) return <Decided approved={decided !== 'denied'} chatgpt={chatgpt} />;
 
   return (
     <Approval
@@ -202,10 +204,13 @@ export function Approval({
   onApprove: () => void;
   onDeny: () => void;
 }) {
+  const chatgpt = data.purpose === 'chatgpt';
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-title font-semibold">{m.settings_title_device_confirm()}</h1>
+        <h1 className="text-title font-semibold">
+          {chatgpt ? m.settings_title_device_chatgpt() : m.settings_title_device_confirm()}
+        </h1>
         <p className="mt-1 text-body text-muted-foreground">{m.settings_text_device_match()}</p>
       </div>
       <p className="rounded-xl border border-border bg-muted/40 py-3 text-center font-mono text-figure-lg tracking-[0.3em]">
@@ -217,25 +222,31 @@ export function Approval({
         <ValueRow icon={Clock} label={m.settings_term_device_asked()} value={at(data.createdAt)} />
         <ValueRow icon={Hourglass} label={m.common_term_expires()} value={at(data.expiresAt)} />
       </RowGroup>
-      <RowGroup title={m.settings_term_key()}>
-        <FieldRow
-          icon={Tag}
-          label={m.common_term_name()}
-          value={name}
-          blank
-          onInput={onName}
-          onCommit={onName}
-        />
-      </RowGroup>
+      {chatgpt ? (
+        <p className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-body text-muted-foreground">
+          {m.settings_text_device_chatgpt()}
+        </p>
+      ) : (
+        <RowGroup title={m.settings_term_key()}>
+          <FieldRow
+            icon={Tag}
+            label={m.common_term_name()}
+            value={name}
+            blank
+            onInput={onName}
+            onCommit={onName}
+          />
+        </RowGroup>
+      )}
       <p className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-body">
-        {m.settings_tip_device_only_yours()}
+        {chatgpt ? m.settings_tip_device_chatgpt() : m.settings_tip_device_only_yours()}
       </p>
       <Problem error={failed} />
       <div className="flex flex-col gap-2">
         <Button
           variant="primary"
           className="w-full justify-center"
-          disabled={busy || !name.trim()}
+          disabled={busy || (!chatgpt && !name.trim())}
           onClick={onApprove}
         >
           {m.settings_button_device_approve()}
@@ -248,17 +259,22 @@ export function Approval({
   );
 }
 
-function Decided({ approved }: { approved: boolean }) {
+function Decided({ approved, chatgpt }: { approved: boolean; chatgpt: boolean }) {
   const Icon = approved ? ShieldCheck : CircleX;
+  const text = approved
+    ? chatgpt
+      ? m.settings_text_device_approved_chatgpt()
+      : m.settings_text_device_approved()
+    : chatgpt
+      ? m.settings_text_device_denied_chatgpt()
+      : m.settings_text_device_denied();
   return (
     <div className="flex flex-col items-center py-4 text-center">
       <Icon className={approved ? 'size-10 text-success' : 'size-10 text-muted-foreground'} />
       <h1 className="mt-3 text-title font-semibold">
         {approved ? m.settings_title_device_approved() : m.settings_title_device_denied()}
       </h1>
-      <p className="mt-1 text-body text-muted-foreground">
-        {approved ? m.settings_text_device_approved() : m.settings_text_device_denied()}
-      </p>
+      <p className="mt-1 text-body text-muted-foreground">{text}</p>
     </div>
   );
 }

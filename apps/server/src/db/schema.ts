@@ -3,6 +3,7 @@
 
 export * from './schema/access.js';
 export * from './schema/alerts.js';
+export * from './schema/chatgpt.js';
 export * from './schema/commands.js';
 export * from './schema/commandTemplates.js';
 export * from './schema/drivers.js';

@@ -8,6 +8,8 @@ export type {
   ApiRequestPage,
   AuditEntry,
   AuditPage,
+  ChatGptConnection,
+  ChatGptDisconnected,
   DeviceRequest,
   Invite,
   KeyMade,

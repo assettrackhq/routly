@@ -1,6 +1,7 @@
 // Signing a terminal in through the console (RFC 8628's device flow, minus OAuth's envelope): the
 // terminal holds a long device code, a person types the short user code into the console.
 import { randomBytes, randomInt } from 'node:crypto';
+import type { DEVICE_PURPOSES } from '@routly/contract';
 import { and, eq, gt, isNull, lt } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';
@@ -37,7 +38,9 @@ export const startWait = (ip: string): Promise<number> =>
     limits.access.deviceStartWindow,
   );
 
-export async function startDevice(input: { client: string; ip: string }) {
+type Purpose = (typeof DEVICE_PURPOSES)[number];
+
+export async function startDevice(input: { client: string; ip: string; purpose?: Purpose }) {
   const now = new Date();
   /// Nothing sweeps this table: a request that starts another clears what has run out instead.
   await acrossOrgs(() => db.delete(deviceLogin).where(lt(deviceLogin.expiresAt, now)));
@@ -51,6 +54,7 @@ export async function startDevice(input: { client: string; ip: string }) {
       userCode,
       client: input.client,
       ip: input.ip,
+      purpose: input.purpose ?? 'login',
       expiresAt,
     }),
   );
@@ -91,20 +95,27 @@ async function decide(
   return rows[0] ?? 'decided';
 }
 
-export const approveDevice = (typed: string, terms: Terms, by: Approver) =>
-  decide(typed, {
+export async function approveDevice(typed: string, terms: Terms | null, by: Approver) {
+  const found = await findDevice(typed);
+  if (!found) return 'missing';
+  if (found.state !== 'pending') return 'decided';
+  /// A ChatGPT handoff mints no key, so there is no key name to record; its one-time deposit
+  /// secret is minted on the terminal's next poll, as a login key is.
+  return decide(typed, {
     state: 'approved',
     approverId: by.id,
     approverName: by.name,
-    keyName: terms.name,
+    ...(found.purpose === 'chatgpt' ? {} : { keyName: terms?.name ?? found.client }),
   });
+}
 
 export const denyDevice = (typed: string, by: Approver) =>
   decide(typed, { state: 'denied', approverId: by.id, approverName: by.name });
 
 export type Collected =
   | { state: 'pending' | 'denied' | 'expired' | 'used' | 'unknown' }
-  | { state: 'minted'; key: ApiKey; token: string; org: string; login: DeviceLogin };
+  | { state: 'minted'; key: ApiKey; token: string; org: string; login: DeviceLogin }
+  | { state: 'deposit'; deposit: string; org: string; login: DeviceLogin };
 
 /**
  * What a poll gets. The first poll after approval marks the row used and mints the key in the same
@@ -185,6 +196,19 @@ async function collect(hash: string, now: Date): Promise<Collected> {
       }),
     );
     return { state: 'denied' };
+  }
+  if (login.purpose === 'chatgpt') {
+    const deposit = randomBytes(32).toString('base64url');
+    await withOrg(org, () =>
+      db
+        .update(deviceLogin)
+        .set({
+          depositHash: hashApiKey(deposit),
+          expiresAt: new Date(now.getTime() + limits.access.deviceLife),
+        })
+        .where(eq(deviceLogin.id, login.id)),
+    );
+    return { state: 'deposit', deposit, org, login };
   }
   const made = await withOrg(org, () =>
     createApiKey({ name: login.keyName ?? login.client, owner: approver }),

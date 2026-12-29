@@ -15,6 +15,10 @@ const failureStatuses = {
   unsupported_model: 409,
   TOO_BIG: 400,
   ROUND_LIMIT: 400,
+  ACCESS_REVOKED: 409,
+  PLAN_NOT_ELIGIBLE: 409,
+  USAGE_EXHAUSTED: 409,
+  UNREACHABLE: 502,
 } as const satisfies Record<AssistantErrorCode, 400 | 409 | 502>;
 export function failureStatus(code: string) {
   return failureStatuses[code as AssistantErrorCode] as 400 | 409 | 502 | undefined;

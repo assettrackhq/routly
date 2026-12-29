@@ -1,4 +1,5 @@
 import { limits } from '../../config/limits.js';
+import { ChatGptError } from '../../infra/chatgpt.js';
 import type {
   AssistantCredential,
   AssistantPerson,
@@ -163,7 +164,17 @@ export function createChatGptAssistant(
 ) {
   return {
     async answer(request: AssistantRequest) {
-      const secret = await credential(request.person);
+      let secret: Awaited<ReturnType<typeof credential>>;
+      try {
+        secret = await credential(request.person);
+      } catch (error) {
+        if (error instanceof ChatGptError && error.code === 'revoked')
+          fail(
+            'Your ChatGPT connection is no longer valid. Disconnect and connect again.',
+            'ACCESS_REVOKED',
+          );
+        fail('OpenAI could not be reached to renew the ChatGPT connection.', 'UNREACHABLE');
+      }
       if (!secret) fail('Connect your ChatGPT account before asking.', 'NOT_CONNECTED');
       const input: unknown[] = [
         { role: 'user', content: [{ type: 'input_text', text: request.question }] },
@@ -175,18 +186,21 @@ export function createChatGptAssistant(
         parameters: strictSchema(tool.inputSchema),
         strict: true,
       }));
-      const supported = [
-        { model: 'gpt-4.1', temperature: 0 },
-        { model: 'gpt-5.4', reasoning: { effort: 'low' } },
-      ].find(({ model }) => limits.assistant.model === model);
-      if (!supported) fail('Supported models are gpt-4.1 and gpt-5.4.', 'unsupported_model');
-      const { model: _, ...options } = supported;
+      /// A model the account's own list offered is used as it stands; the install's configured
+      /// model is the fallback and must be one this build knows how to phrase.
+      const known: Record<string, Record<string, unknown>> = {
+        'gpt-4.1': { temperature: 0 },
+        'gpt-5.4': { reasoning: { effort: 'low' } },
+      };
+      const model = secret.model ?? limits.assistant.model;
+      if (!secret.model && !(model in known))
+        fail('Supported models are gpt-4.1 and gpt-5.4.', 'unsupported_model');
       const defaults = {
-        model: limits.assistant.model,
+        model,
         instructions: INSTRUCTIONS,
         tools,
         store: false,
-        ...options,
+        ...(known[model] ?? {}),
         stream: true,
         max_output_tokens: 20_000,
       };
@@ -196,30 +210,44 @@ export function createChatGptAssistant(
         if (Buffer.byteLength(body) > limits.assistant.requestBytes) {
           fail('The provider request is too large; narrow the question.', 'TOO_BIG');
         }
-        const response = await fetcher(ENDPOINT, {
-          method: 'POST',
-          headers: {
-            authorization: `Bearer ${secret.accessToken}`,
-            'content-type': 'application/json',
-          },
-          body,
-          redirect: 'error',
-          signal: request.signal,
-        });
+        let response: Response;
+        try {
+          response = await fetcher(ENDPOINT, {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${secret.accessToken}`,
+              'content-type': 'application/json',
+            },
+            body,
+            redirect: 'error',
+            signal: request.signal,
+          });
+        } catch {
+          request.signal.throwIfAborted();
+          fail('OpenAI could not be reached. Try again later.', 'UNREACHABLE');
+        }
         if (!response.ok) {
           await response.body?.cancel().catch(() => undefined);
-          const denied = response.status === 401 || response.status === 403;
-          fail(
-            denied
-              ? 'Your ChatGPT connection needs to be renewed.'
-              : 'The assistant provider refused the request.',
-            denied ? 'NOT_CONNECTED' : 'PROVIDER_FAILED',
-          );
+          if (response.status === 401)
+            fail(
+              'Your ChatGPT connection is no longer valid. Disconnect and connect again.',
+              'ACCESS_REVOKED',
+            );
+          if (response.status === 403)
+            fail('Your ChatGPT plan is not eligible for this assistant.', 'PLAN_NOT_ELIGIBLE');
+          if (response.status === 429)
+            fail(
+              'Your ChatGPT plan usage is exhausted or limited right now. Check your plan usage and try again later.',
+              'USAGE_EXHAUSTED',
+            );
+          if (response.status >= 500)
+            fail('OpenAI could not be reached. Try again later.', 'UNREACHABLE');
+          fail('The assistant provider refused the request.', 'PROVIDER_FAILED');
         }
         const { text, calls } = await readStream(response);
         if (calls.length === 0) {
           if (!text.trim()) return invalid('No answer');
-          return { text, model: limits.assistant.model };
+          return { text, model };
         }
         input.push(...calls);
         callCount += calls.length;
