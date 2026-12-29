@@ -19,9 +19,27 @@ const probe = vi.hoisted(() => ({
   call: vi.fn(),
 }));
 
+const app = vi.hoisted(() => ({
+  state: 'active',
+  listeners: [] as Array<(next: string) => void>,
+}));
+
 vi.mock('expo-router', () => ({ useFocusEffect: () => {} }));
 vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) },
+  AppState: {
+    get currentState() {
+      return app.state;
+    },
+    addEventListener: (_: string, listener: (next: string) => void) => {
+      app.listeners.push(listener);
+      return {
+        remove: () => {
+          const at = app.listeners.indexOf(listener);
+          if (at >= 0) app.listeners.splice(at, 1);
+        },
+      };
+    },
+  },
 }));
 vi.mock('@/api/session', () => ({
   useSession: () => ({ base: 'https://fleet.test', lost: probe.lost }),
@@ -80,6 +98,8 @@ const ask = {
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  app.state = 'active';
+  app.listeners.length = 0;
   probe.calls.length = 0;
   probe.call.mockReset();
   row = queued();
@@ -163,6 +183,89 @@ describe('clip request watch', () => {
     });
     expect(reads()).toBe(stopped);
     expect(clip?.media).toBeNull();
+    await act(async () => tree?.unmount());
+  });
+
+  it('finds a reused request past page one and stops once its stored id appears', async () => {
+    probe.call.mockImplementation(
+      async (_base: string, method: string, path: string, options?: Record<string, unknown>) => {
+        const query = options?.query as Record<string, unknown> | undefined;
+        probe.calls.push({
+          method,
+          path,
+          query,
+          signal: options?.signal as AbortSignal | undefined,
+        });
+        if (method === 'post' && path === '/v1/sd/requests') return queued();
+        if (method === 'get' && path === '/v1/sd/requests' && query?.page === '1') {
+          const newer = Array.from({ length: LIMITS.pageSize }, (_, at) =>
+            queued({ id: `newer-${at}` }),
+          );
+          return {
+            requests: newer,
+            total: LIMITS.pageSize + 5,
+            page: 1,
+            pageSize: LIMITS.pageSize,
+          };
+        }
+        if (method === 'get' && path === '/v1/sd/requests' && query?.page === '2') {
+          return {
+            requests: [queued({ status: 'done', progress: 1, mediaIds: ['clip-2'] })],
+            total: LIMITS.pageSize + 5,
+            page: 2,
+            pageSize: LIMITS.pageSize,
+          };
+        }
+        throw new Error(`unexpected ${method} ${path} page ${String(query?.page)}`);
+      },
+    );
+    vi.useFakeTimers();
+    await act(async () => {
+      tree = create(<Asking />);
+    });
+    await act(async () => {
+      await clip!.pull(ask);
+    });
+    await act(async () => {});
+    const readsHere = probe.calls.filter((one) => one.method === 'get');
+    expect(readsHere.map((one) => one.query?.page)).toEqual(['1', '2']);
+    expect(clip?.media).toBe('clip-2');
+    await act(async () => {
+      vi.advanceTimersByTime(LIMITS.pollMs * 3);
+      await Promise.resolve();
+    });
+    expect(probe.calls.filter((one) => one.method === 'get')).toHaveLength(2);
+    await act(async () => tree?.unmount());
+  });
+
+  it('stops reading the queue while the app is in the background and resumes on return', async () => {
+    vi.useFakeTimers();
+    await act(async () => {
+      tree = create(<Asking />);
+    });
+    await act(async () => {
+      await clip!.pull(ask);
+    });
+    await act(async () => {});
+    expect(reads()).toBe(1);
+
+    await act(async () => {
+      app.state = 'background';
+      for (const listener of app.listeners) listener('background');
+    });
+    const paused = reads();
+    await act(async () => {
+      vi.advanceTimersByTime(LIMITS.pollMs * 3);
+      await Promise.resolve();
+    });
+    expect(reads()).toBe(paused);
+
+    await act(async () => {
+      app.state = 'active';
+      for (const listener of app.listeners) listener('active');
+    });
+    await act(async () => {});
+    expect(reads()).toBe(paused + 1);
     await act(async () => tree?.unmount());
   });
 

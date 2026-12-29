@@ -1,7 +1,10 @@
 // Asking a camera's SD card for a stretch of video. The card answers when the camera is next
 // online unless it is asked for now; the request then shows its progress under Videos › Pulled.
 import { useCallback, useEffect, useState } from 'react';
-import { usePoll, useSend } from '@/api/hooks';
+import { ApiError, call } from '@/api/client';
+import { useSend, useWatching } from '@/api/hooks';
+import type { SdRequest } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { feel } from '@/lib/feel';
 import { firstPullMedia, pullRequestQuery } from './pulls';
@@ -17,21 +20,74 @@ export interface PullAsk {
   now?: boolean;
 }
 
+const stillMoving = (status: SdRequest['status']): boolean =>
+  status === 'queued' || status === 'waiting' || status === 'running';
+
 export function usePullClip() {
   const made = useSend('post', '/v1/sd/requests');
+  const { base, lost } = useSession();
+  const focused = useWatching();
   // Whether the latest ask went through: a refusal after a success puts it back to false.
   const [asked, setAsked] = useState(false);
   // A fresh 201 is queued with no files: the stored media id only appears when the queue row is
   // read again, so the row watches the request the install created for a bounded time.
   const [watching, setWatching] = useState<{ id: string; vehicleId: string } | null>(null);
-  const [expired, setExpired] = useState(false);
+  const [found, setFound] = useState<SdRequest | null>(null);
 
   useEffect(() => {
-    if (!watching) return;
-    setExpired(false);
-    const timer = setTimeout(() => setExpired(true), LIMITS.clipWatchMs);
-    return () => clearTimeout(timer);
-  }, [watching]);
+    if (!watching || !focused || !base) return;
+    const abort = new AbortController();
+    const deadline = Date.now() + LIMITS.clipWatchMs;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+
+    const round = async () => {
+      if (stopped || abort.signal.aborted) return;
+      if (Date.now() >= deadline) {
+        stopped = true;
+        return;
+      }
+      try {
+        // The install lists newest first and an older unfinished request can be reused for a
+        // new ask, so the watched id can sit past page one: walk the budgeted pages until it is
+        // found, or until a short page or the reported total says the list has ended.
+        for (let page = 1; page <= LIMITS.clipWatchPages; page += 1) {
+          const answer = await call(base, 'get', '/v1/sd/requests', {
+            query: pullRequestQuery({ units: [watching.vehicleId] }, page, LIMITS.pageSize),
+            signal: abort.signal,
+          });
+          if (stopped || abort.signal.aborted) return;
+          const mine = answer.requests.find((one) => one.id === watching.id);
+          if (mine) {
+            setFound(mine);
+            // A settled pull or one that already carries a file has nothing more to add.
+            if (!stillMoving(mine.status) || firstPullMedia(mine) !== null) {
+              stopped = true;
+              return;
+            }
+            break;
+          }
+          if (answer.requests.length < LIMITS.pageSize) break;
+          if (page * LIMITS.pageSize >= answer.total) break;
+        }
+      } catch (reason) {
+        if (stopped || abort.signal.aborted) return;
+        if (reason instanceof ApiError && reason.status === 401) lost();
+      }
+      if (stopped || abort.signal.aborted) return;
+      if (Date.now() >= deadline) {
+        stopped = true;
+        return;
+      }
+      timer = setTimeout(() => void round(), LIMITS.pollMs);
+    };
+    void round();
+    return () => {
+      stopped = true;
+      abort.abort();
+      if (timer) clearTimeout(timer);
+    };
+  }, [watching, focused, base, lost]);
 
   const pull = useCallback(
     async ({ vehicleId, channels, from, to, now = false }: PullAsk) => {
@@ -41,28 +97,13 @@ export function usePullClip() {
       if (request) feel.done();
       else feel.refused();
       setAsked(request !== null);
+      setFound(request);
       if (request) setWatching({ id: request.id, vehicleId: request.vehicleId });
       return request;
     },
     [made.send],
   );
 
-  const queue = usePoll('/v1/sd/requests', {
-    query: pullRequestQuery(watching ? { units: [watching.vehicleId] } : {}, 1, LIMITS.pageSize),
-    skip: !watching || expired,
-    every: (held) => {
-      const mine = held?.requests.find((one) => one.id === watching?.id);
-      // A finished or failed pull has nothing more to add. A camera that never dials in stops at
-      // the bound, and the pull stays readable under Videos › Pulled.
-      return mine &&
-        mine.status !== 'queued' &&
-        mine.status !== 'waiting' &&
-        mine.status !== 'running'
-        ? undefined
-        : LIMITS.pollMs;
-    },
-  });
-  const found = watching ? queue.data?.requests.find((one) => one.id === watching.id) : undefined;
   return {
     pull,
     asked,
