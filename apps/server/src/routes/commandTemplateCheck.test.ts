@@ -468,6 +468,27 @@ it('refuses a group unit when the named removal went out and the next one would 
   expect(rows.find((one) => one.id === 'went-out-0')?.state).toBe('sent');
 });
 
+it('answers 400 to a group send that leaves out every receiver or a unit of no such group', async () => {
+  const made = await save('reboot');
+  const run = async (excludedUnitIds: string[]) =>
+    call('POST', `/v1/commands/templates/${made.id}/run`, cookies.owner, {
+      kind: 'group',
+      groupId: 'mixed',
+      revision: 1,
+      excludedUnitIds,
+    });
+  expect((await run(['no-such-unit'])).status).toBe(400);
+  const all = await run(['t-now', 't-off']);
+  expect(all.status).toBe(400);
+  expect(await all.json()).toEqual({
+    error: 'every unit that can take the command is left out',
+  });
+  const one = await run(['t-now']);
+  expect(one.status).toBe(201);
+  const { targets } = commandTemplateRun.parse(await one.json());
+  expect(targets.map((target) => target.unitId).sort()).toEqual(['j-one', 't-off', 't-other']);
+});
+
 it('refuses a group unit when a switch of the same output appeared since the check', async () => {
   const made = await save('output.set', { index: 1, on: true });
   await db.insert(unitCommand).values(queuedRows('t-off', 'switch-before', 9));

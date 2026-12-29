@@ -174,6 +174,47 @@ it('refuses a send whose receivers changed since the check, and takes one that n
   expect(old!.targets.every((one) => one.compatible)).toBe(true);
 });
 
+it('gives a unit left out nothing, keeps what it waits for and names it in the log', async () => {
+  const before = await runTemplate(template.id, { kind: 'unit', unitId: 'w2' }, 1, actor);
+  const id = randomUUID();
+  const checked = { checkedUnitIds: units, checkedReceiverIds: units };
+  const run = await send(id, { ...checked, excludedUnitIds: ['w2'] });
+  expect(run!.unitIds).toEqual(units);
+  expect(run!.targets.map((one) => one.unitId)).toEqual(['w1', 'w3']);
+  const waiting = (await commands()).filter((one) => one.vehicleId === 'w2');
+  expect(waiting.map((one) => [one.id, one.state])).toEqual([
+    [before!.targets[0]!.commandId, 'queued'],
+  ]);
+  const [first] = await logged(id);
+  expect(first!.detail).toMatchObject({ unitIds: units, excludedUnitIds: ['w2'] });
+
+  // A repeat is the stored run whatever it leaves out, and a late row still names the unit.
+  await forget(id);
+  const again = await send(id, { excludedUnitIds: ['w1'] });
+  expect(again!.targets.map((one) => one.unitId)).toEqual(['w1', 'w3']);
+  expect((await logged(id))[0]!.detail).toEqual(first!.detail);
+  expect(await commands()).toHaveLength(units.length);
+});
+
+it('still refuses a changed group, and a send that leaves out a stranger or everybody', async () => {
+  const refused = async (options: object, said: string) => {
+    await expect(send(randomUUID(), options)).rejects.toThrow(said);
+    expect(await commands()).toEqual([]);
+  };
+  const excludedUnitIds = ['w2'];
+  await refused({ excludedUnitIds, checkedUnitIds: ['w1', 'w3'] }, 'the group changed');
+  await refused({ excludedUnitIds, checkedReceiverIds: ['w1', 'w3'] }, 'the units that can take');
+  await refused({ excludedUnitIds: ['w2', 'elsewhere'] }, 'is not in the group');
+  await refused({ excludedUnitIds: units }, 'every unit that can take the command is left out');
+
+  await db.update(vehicle).set({ model: 'Other' }).where(eq(vehicle.id, 'w3'));
+  try {
+    await refused({ excludedUnitIds: ['w1', 'w2'] }, 'is left out');
+  } finally {
+    await db.update(vehicle).set({ model: 'FMB920' }).where(eq(vehicle.id, 'w3'));
+  }
+});
+
 pooled('sends once when the same id arrives several times together', async () => {
   const id = randomUUID();
   const runs = await Promise.all(Array.from({ length: 6 }, () => send(id)));

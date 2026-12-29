@@ -19,6 +19,7 @@ import {
   runTemplate,
   saveTemplate,
   TemplateConflictError,
+  TemplateExclusionError,
   TemplatePermissionError,
   TemplateTargetLimitError,
   templateAnswer,
@@ -31,6 +32,7 @@ import { audited, bodyOf, may, pageOf, senderOf, signedIn, type Vars } from './k
 export const commandTemplates = new Hono<Vars>();
 
 function templateFailure(c: Context<Vars>, error: unknown): Response {
+  if (error instanceof TemplateExclusionError) return c.json({ error: error.message }, 400);
   if (error instanceof TemplateTargetLimitError) return c.json({ error: error.message }, 413);
   if (error instanceof TemplateConflictError)
     return c.json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, 409);

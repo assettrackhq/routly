@@ -22441,7 +22441,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The target membership stored at submission."
+            "description": "The target membership at submission; a unit left out has no target."
           },
           "actorId": {
             "type": ["string", "null"]
@@ -22599,6 +22599,14 @@
                     "type": "string",
                     "minLength": 1
                   }
+                }
+              },
+              "excludedUnitIds": {
+                "description": "Units of the group to leave out: no command, no queue change, no target. The checked lists still name every unit. 400 if one is not in the group or nobody is left to receive it.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
                 }
               }
             },

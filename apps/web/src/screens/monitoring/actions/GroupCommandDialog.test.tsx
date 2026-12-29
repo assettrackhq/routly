@@ -244,7 +244,7 @@ it.each([
       properties: { index: 2, on: false },
     },
   ],
-])('names only the units that will receive %s, and nothing else about them', async (_, shown) => {
+])('names who will and will not receive %s, and nothing else about them', async (_, shown) => {
   const root = await open(
     {
       ...check,
@@ -261,9 +261,12 @@ it.each([
     groupId: 'g1',
     revision: 3,
   });
-  expect(root.root.findAllByType('li').map(text)).toEqual(['Van 1', 'Van 2']);
-  // The whole window, word for word: anything about moving, refused or dropped commands fails it.
-  expect(body(root)).toBe(`${shown.name}North depotVan 1Van 2CancelSend`);
+  // The whole window, word for word: anything about moving, dropped commands or the server's own
+  // sentence fails it. The first three words are the header row, which only a screen reader gets.
+  expect(body(root)).toBe(
+    `${shown.name}North depotUnitReasonWill receive (2)Van 1RemoveVan 2Remove` +
+      'Won’t receive (1)Van 3Different modelCancelSend',
+  );
   expect(root.root.findAllByType('input')).toHaveLength(0);
   expect(button(root, 'Cancel')?.props['data-autofocus']).toBe(true);
   expect(button(root, 'Send')?.props.disabled).toBe(false);
@@ -287,7 +290,8 @@ it('turns Send off at zero units that can receive it', async () => {
   };
   const root = await open(none);
   expect(button(root, 'Send')?.props.disabled).toBe(true);
-  expect(body(root)).toContain('No unit can receive this command.');
+  expect(body(root)).not.toContain('Will receive');
+  expect(body(root)).toContain('Won’t receive (1)Van 3Different model');
   act(() => root.unmount());
 });
 
@@ -470,7 +474,7 @@ it('sends again under the same id and the newest check when a failed send left n
       await vi.advanceTimersByTimeAsync(POLL_MS.live);
     });
 
-    expect(body(root)).not.toContain('Van 1');
+    expect(body(root)).toContain('Will receive (1)Van 2');
     expect(button(root, 'Send')?.props.disabled).toBe(false);
     await act(async () => {
       button(root, 'Send')!.props.onClick();
@@ -493,6 +497,7 @@ it('sends again under the same id and the newest check when a failed send left n
 it('tells a closed window the receipt for all, some and no units receiving the command', async () => {
   const all: CommandTemplateRun = {
     ...run,
+    unitIds: ['u1', 'u2'],
     targets: [
       target('u1', 'Van 1', { commandId: 'cmd-1', state: 'sent' }),
       target('u2', 'Van 2', { commandId: 'cmd-2', state: 'answered', reply: 'ok' }),

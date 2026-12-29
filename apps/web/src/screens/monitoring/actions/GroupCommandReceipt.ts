@@ -10,7 +10,15 @@ export function receiptOf(answer: CommandTemplateRun) {
     (one) => one.refusal === null && one.state === 'queued',
   ).length;
   const missed = answer.targets.length - sent - queued;
-  if (missed === 0 && queued === 0) return { text: m.commands_receipt_group_sent(), failed: false };
+  if (missed === 0 && queued === 0)
+    return {
+      // "The group" would be wrong once somebody was left out of it.
+      text:
+        answer.targets.length < answer.unitIds.length
+          ? m.commands_receipt_group_sent_part({ count: sent })
+          : m.commands_receipt_group_sent(),
+      failed: false,
+    };
   if (sent === 0 && missed === 0) {
     return { text: m.commands_receipt_group_queued({ count: queued }), failed: false };
   }

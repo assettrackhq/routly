@@ -13,6 +13,7 @@ import { limits } from '../../config/limits.js';
 import type { Db, Tx } from '../../db/client.js';
 import { unitGroup, unitGroupMember, vehicle } from '../../db/schema.js';
 import {
+  TemplateExclusionError,
   TemplatePermissionError,
   type TemplateRow,
   TemplateTargetLimitError,
@@ -88,4 +89,19 @@ export async function decideTemplate(
       `A command template submits at most ${limits.commandTemplateGroup} units at once. Choose a smaller group.`,
     );
   return { template, body, members };
+}
+
+/** The units a run is stored for once the ones its caller left out are set aside. */
+export function withoutExcluded<T extends { unit: Unit; reason: string | null }>(
+  members: T[],
+  excludedUnitIds: readonly string[] = [],
+): T[] {
+  if (!excludedUnitIds.length) return members;
+  const excluded = new Set(excludedUnitIds);
+  const kept = members.filter((one) => !excluded.has(one.unit.id));
+  if (members.length - kept.length !== excluded.size)
+    throw new TemplateExclusionError('a unit left out of this send is not in the group');
+  if (!kept.some((one) => one.reason === null))
+    throw new TemplateExclusionError('every unit that can take the command is left out');
+  return kept;
 }

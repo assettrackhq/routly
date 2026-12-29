@@ -141,6 +141,11 @@ export const commandTemplateRunBody = z
         .describe(
           'Per unit id, the queued command ids the check showed this send confirms for removal. When present, a unit without an entry confirms none; omit for the legacy behavior.',
         ),
+      excludedUnitIds: checkedUnitIdList
+        .optional()
+        .describe(
+          'Units of the group to leave out: no command, no queue change, no target. The checked lists still name every unit. 400 if one is not in the group or nobody is left to receive it.',
+        ),
     }),
   ])
   .meta({ id: 'CommandTemplateRunBody' });
@@ -221,7 +226,9 @@ export const commandTemplateRun = answer({
   templateName: z.string(),
   templateRevision,
   groupId: z.string().nullable(),
-  unitIds: z.array(z.string()).describe('The target membership stored at submission.'),
+  unitIds: z
+    .array(z.string())
+    .describe('The target membership at submission; a unit left out has no target.'),
   actorId: z.string().nullable(),
   actorName: z.string().nullable(),
   ...questionShape,

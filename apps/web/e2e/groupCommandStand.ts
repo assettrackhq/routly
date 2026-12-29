@@ -164,6 +164,7 @@ export async function stand(page: Page) {
   const initialTargets = structuredClone(run.targets);
   const cancelled: string[] = [];
   let checked: unknown = null;
+  let checks = 0;
   let sent: unknown = null;
   let reads = 0;
   const settle = (unitId: string, patch: Partial<CommandTemplateRun['targets'][number]>) => {
@@ -183,6 +184,7 @@ export async function stand(page: Page) {
   );
   await page.route('**/v1/commands/templates/group-restart/check', (route) => {
     checked = route.request().postDataJSON();
+    checks += 1;
     return route.fulfill({ json: check });
   });
   await page.route('**/v1/commands/templates/group-restart/run', (route) => {
@@ -215,6 +217,7 @@ export async function stand(page: Page) {
     template,
     reason,
     checked: () => checked,
+    checks: () => checks,
     sent: () => sent,
     cancelled,
     reads: () => reads,

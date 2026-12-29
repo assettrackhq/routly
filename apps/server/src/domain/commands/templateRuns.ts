@@ -12,7 +12,13 @@ import { failed } from '../../infra/log.js';
 import { redact } from '../../infra/redact.js';
 import { deliver } from './deliver.js';
 import { queueCommand } from './queue.js';
-import { compatibility, decideTemplate, refusalSentence, type Target } from './templateDecision.js';
+import {
+  compatibility,
+  decideTemplate,
+  refusalSentence,
+  type Target,
+  withoutExcluded,
+} from './templateDecision.js';
 import { type Actor, lockedTemplate, TemplateConflictError, templateChanged } from './templates.js';
 
 export { compatibility } from './templateDecision.js';
@@ -24,6 +30,7 @@ export type RunOptions = {
   checkedUnitIds?: readonly string[];
   checkedReceiverIds?: readonly string[];
   expectedRemovals?: Readonly<Record<string, readonly string[]>>;
+  excludedUnitIds?: readonly string[];
 };
 
 const runIdConflict = () =>
@@ -69,6 +76,7 @@ function sameMembers(actual: readonly string[], checked: readonly string[]): boo
 /// does not happen. Every accepted target is written as queued, in a late row too; how each ended is
 /// read beside the row.
 async function logRun(tx: Tx, run: CommandTemplateRun, actor: Actor): Promise<void> {
+  const excluded = run.unitIds.filter((id) => !run.targets.some((one) => one.unitId === id));
   await writeAudit(
     {
       actorId: run.actorId,
@@ -90,6 +98,7 @@ async function logRun(tx: Tx, run: CommandTemplateRun, actor: Actor): Promise<vo
           state: one.compatible ? 'queued' : null,
         })),
         unitIds: run.unitIds,
+        ...(excluded.length && { excludedUnitIds: excluded }),
         sentAt: run.createdAt,
       },
     },
@@ -149,6 +158,7 @@ export async function runTemplate(
       if (options.checkedReceiverIds && !sameMembers(ids(receivers), options.checkedReceiverIds))
         throw receiversChanged();
     }
+    const kept = withoutExcluded(checked, options.excludedUnitIds);
     const runId = options.id ?? newId();
     const [inserted] = await tx
       .insert(commandTemplateRun)
@@ -175,7 +185,7 @@ export async function runTemplate(
     const queued: NonNullable<Awaited<ReturnType<typeof queueCommand>>>[] = [];
     // Every unit's queue stays locked until the commit: one order for all sends, or two groups
     // sharing units would wait on each other.
-    for (const { unit, reason } of checked.sort((a, b) => (a.unit.id < b.unit.id ? -1 : 1))) {
+    for (const { unit, reason } of kept.sort((a, b) => (a.unit.id < b.unit.id ? -1 : 1))) {
       const row = {
         id: newId(),
         runId,

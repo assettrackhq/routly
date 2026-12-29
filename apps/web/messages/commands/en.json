@@ -81,10 +81,30 @@
   "commands_dialog_full": "The queue is full.",
   "commands_dialog_dropped": "“{command}” from {at}, sent by {name}, will be removed.",
   "commands_dialog_replaced": "“{command}” from {at}, sent by {name}, waits for the same output and will be replaced.",
+  "commands_text_will_receive": "Will receive ({count})",
+  "commands_text_wont_receive": "Won’t receive ({count})",
+  "commands_text_reason_device": "Different device type",
+  "commands_text_reason_unknown": "Unknown device type",
+  "commands_text_reason_model": "Different model",
+  "commands_text_reason_removed": "Removed by you",
+  "commands_table_reason": "Reason",
+  "commands_button_remove_unit": "Remove {unit}",
+  "commands_button_add_back": "Add back",
+  "commands_button_add_back_unit": "Add back {unit}",
   "commands_empty_group": "No unit can receive this command.",
   "commands_empty_unit_text": "No template fits its model.",
   "commands_badge_refused": "Refused",
   "commands_receipt_group_sent": "Sent to the group.",
+  "commands_receipt_group_sent_part": [
+    {
+      "declarations": ["input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "Sent to 1 unit.",
+        "countPlural=*": "Sent to {count} units."
+      }
+    }
+  ],
   "commands_receipt_group_queued": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],

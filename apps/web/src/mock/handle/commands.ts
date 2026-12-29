@@ -128,9 +128,12 @@ function runAnswer(
         'the units that can take the command changed since the check; check it again before sending',
       );
   }
+  const exclusion = removals.excludedOf(members, template, body);
+  if (exclusion instanceof Response) return exclusion;
   const group = groupId ? unitGroups.find((one) => one.id === groupId) : null;
   const targets: CommandTemplateTarget[] = [];
   for (const unit of members) {
+    if (exclusion.has(unit.id)) continue;
     const reason = compatibility(unit, template.command, template.protocol, template.profiles);
     if (reason) {
       targets.push(removals.refusedTarget(unit, refusalSentence(unit.name, reason)));

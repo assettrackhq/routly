@@ -111,7 +111,7 @@ export function useGroupCommandRun({
 
   // After a lost answer this sends again under the same question id: the server answers a stored run
   // as it is, and one that was never stored is sent now, by the check on screen.
-  const send = async (check: CommandTemplateCheck | null) => {
+  const send = async (check: CommandTemplateCheck | null, excludedUnitIds: string[]) => {
     if (!check || busy || sending.current) return;
     sending.current = true;
     setBusy(true);
@@ -137,6 +137,8 @@ export function useGroupCommandRun({
         checkedUnitIds,
         checkedReceiverIds: receivers.map((one) => one.unitId),
         expectedRemovals,
+        // Left off when empty, so a send with nobody left out still reads the same to an older server.
+        ...(excludedUnitIds.length ? { excludedUnitIds } : {}),
       });
       const receipt = receiptOf(answer);
       const text = open.current ? receipt.text : named(receipt.text);

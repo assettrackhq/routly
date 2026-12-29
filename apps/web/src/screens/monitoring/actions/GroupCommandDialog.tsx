@@ -1,7 +1,7 @@
 // The check before a template goes to a group, and what became of each unit after it did. The
 // lifecycle lives in its hooks; this only chooses the question and its footer.
 import type { CommandTemplate } from '@routly/contract';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { m } from '@/paraglide/messages.js';
@@ -39,7 +39,10 @@ export function GroupCommandDialog({
     closeRef.current?.focus();
   }, [run]);
 
-  const receivers = check ? [...check.receivesNow, ...check.queued] : null;
+  // Kept through every new check, and gone with the window: the group itself never changes.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+  const receivers = check ? [...check.receivesNow, ...check.queued].map((one) => one.unitId) : [];
+  const excluded = receivers.filter((id) => removed.has(id));
 
   return (
     <Modal
@@ -72,8 +75,8 @@ export function GroupCommandDialog({
             </Button>
             <Button
               variant="primary"
-              disabled={!receivers?.length || busy}
-              onClick={() => void send(check)}
+              disabled={receivers.length === excluded.length || busy}
+              onClick={() => void send(check, excluded)}
             >
               {busy ? m.common_badge_working() : m.commands_button_send()}
             </Button>
@@ -93,8 +96,10 @@ export function GroupCommandDialog({
           />
         ) : (
           <GroupCommandPreflight
-            groupName={group.name}
-            receivers={receivers}
+            check={check}
+            removed={removed}
+            onRemoved={setRemoved}
+            busy={busy}
             checkError={checkError}
             lost={lost}
             error={error}

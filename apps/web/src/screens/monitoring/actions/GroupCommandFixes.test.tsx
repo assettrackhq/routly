@@ -9,6 +9,7 @@ import { TEMPLATE_REVISION_CONFLICT } from '@routly/contract/plain';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 vi.stubGlobal('window', {
@@ -236,7 +237,7 @@ it('sends only queued confirmed removals for every checked unit and shows the re
 
 it('tells sent, queued and not received apart in the group receipt', () => {
   const receipt = (targets: CommandTemplateRun['targets'][number][]) =>
-    receiptOf({ ...run, targets });
+    receiptOf({ ...run, unitIds: targets.map((one) => one.unitId), targets });
   const sent = () => target('s', { commandId: 's', state: 'answered', reply: 'ok' });
   const sentTwo = () => target('t', { commandId: 't', state: 'sent' });
   const queued = () => target('q', { commandId: 'q', state: 'queued' });
@@ -317,5 +318,91 @@ it('says what to do when the template changed in the group window', async () => 
   );
   expect(body(root)).toContain('This template was changed. Close and choose it again.');
   expect(body(root)).not.toContain('this template has moved on; read its new revision');
+  act(() => root.unmount());
+});
+
+/** The table's rows, each with its section heading before it. */
+const lines = (root: ReactTestRenderer) =>
+  root.root
+    .findByType('tbody')
+    .findAllByType('tr')
+    .map((row) => text(row));
+const press = (root: ReactTestRenderer, label: string) =>
+  act(() => root.root.findByProps({ type: 'button', 'aria-label': label }).props.onClick());
+
+it('leaves out the units the person removed, through a new check and a lost answer', async () => {
+  vi.useFakeTimers();
+  try {
+    const runs: Record<string, unknown>[] = [];
+    const root = await open();
+    post.mockImplementation(async (path: string, sent: Record<string, unknown>) => {
+      if (path.endsWith('/check')) return check;
+      runs.push(sent);
+      if (runs.length === 1) throw new ApiError(500, 'it was rolled back');
+      if (runs.length === 2) throw new ApiError(409, 'the group changed since the check');
+      return { ...run, targets: [target('u1', { commandId: 'cmd-1', state: 'answered' })] };
+    });
+    get.mockRejectedValue(new ApiError(404, 'no such submission'));
+    press(root, 'Remove Van 2');
+    const without = [
+      'Will receive (1)',
+      'Van 1Remove',
+      'Won’t receive (2)',
+      'Van 2Removed by youAdd back',
+      'Van 3Different model',
+    ];
+    expect(lines(root)).toEqual(without);
+
+    for (const said of ['The answer was lost.', 'the group changed since the check', 'Delivered']) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS.live);
+      });
+      expect(lines(root)).toEqual(without);
+      await act(async () => {
+        button(root, 'Send')!.props.onClick();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(body(root)).toContain(said);
+    }
+    expect(runs).toHaveLength(3);
+    for (const sent of runs)
+      expect(sent).toMatchObject({
+        id: runs[0]!.id,
+        checkedUnitIds: ['u1', 'u2', 'u3'],
+        checkedReceiverIds: ['u1', 'u2'],
+        excludedUnitIds: ['u2'],
+      });
+    expect(say).toHaveBeenCalledWith('Sent to 1 unit.');
+    act(() => root.unmount());
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('turns Send off once everybody is removed and on when a unit is added back', async () => {
+  const root = await open();
+  press(root, 'Remove Van 1');
+  press(root, 'Remove Van 2');
+  expect(lines(root)[0]).toBe('Won’t receive (3)');
+  expect(button(root, 'Send')?.props.disabled).toBe(true);
+
+  press(root, 'Add back Van 1');
+  press(root, 'Add back Van 2');
+  expect(lines(root)[0]).toBe('Will receive (2)');
+  post.mockResolvedValueOnce(run);
+  await act(async () => button(root, 'Send')!.props.onClick());
+  expect(post.mock.lastCall![1]).not.toHaveProperty('excludedUnitIds');
+  act(() => root.unmount());
+});
+
+it('says in a few words why a unit cannot receive it', async () => {
+  const root = await open({
+    ...check,
+    refused: [
+      unit('u3', 'Van 3', { protocol: 'jt808', refusal: 'Speaks jt808, not teltonika' }),
+      unit('u4', 'Van 4', { protocol: null, refusal: 'Speaks an unknown protocol, not teltonika' }),
+    ],
+  });
+  expect(lines(root).slice(-2)).toEqual(['Van 3Different device type', 'Van 4Unknown device type']);
   act(() => root.unmount());
 });

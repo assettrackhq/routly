@@ -241,6 +241,57 @@ it('refuses a group run when the units that can take it changed since the check'
   expect(legacy).not.toBeInstanceOf(Response);
 });
 
+it('leaves excluded units out of a group run while keeping them in its membership', async () => {
+  const group = unitGroups.find((one) => one.id === 'g1')!;
+  const counts = () =>
+    Object.fromEntries(group.unitIds.map((id) => [id, list(id).commands.length]));
+  const before = counts();
+  const run = template('ct2', 'run', {
+    kind: 'group',
+    groupId: 'g1',
+    revision: 1,
+    id: 'run-id-exclude-v1',
+    excludedUnitIds: ['v1'],
+  }) as CommandTemplateRun;
+  expect(run.unitIds).toEqual(group.unitIds);
+  expect(run.targets.find((one) => one.unitId === 'v1')).toBeUndefined();
+  expect(run.targets.find((one) => one.unitId === 'v4')).toMatchObject({
+    compatible: true,
+    commandId: expect.any(String),
+  });
+  expect(list('v1').commands).toHaveLength(before.v1!);
+  expect(list('v4').commands).toHaveLength(before.v4! + 1);
+
+  const after = counts();
+  const stranger = template('ct2', 'run', {
+    kind: 'group',
+    groupId: 'g1',
+    revision: 1,
+    id: 'run-id-exclude-stranger',
+    excludedUnitIds: ['v1', 'elsewhere'],
+  });
+  expect(stranger).toBeInstanceOf(Response);
+  expect((stranger as Response).status).toBe(400);
+  expect(await (stranger as Response).json()).toEqual({
+    error: 'a unit left out of this send is not in the group',
+  });
+  for (const id of group.unitIds) expect(list(id).commands).toHaveLength(after[id]!);
+
+  const all = template('ct2', 'run', {
+    kind: 'group',
+    groupId: 'g1',
+    revision: 1,
+    id: 'run-id-exclude-receivers',
+    excludedUnitIds: ['v1', 'v4'],
+  });
+  expect(all).toBeInstanceOf(Response);
+  expect((all as Response).status).toBe(400);
+  expect(await (all as Response).json()).toEqual({
+    error: 'every unit that can take the command is left out',
+  });
+  for (const id of group.unitIds) expect(list(id).commands).toHaveLength(after[id]!);
+});
+
 it('answers each unit speed in a check', () => {
   const checked = template('ct1', 'check', {
     kind: 'group',

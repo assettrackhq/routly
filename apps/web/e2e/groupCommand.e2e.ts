@@ -62,12 +62,15 @@ test('the group lightning checks every unit, sends to the group and keeps failed
       await expect(dialog).toBeVisible();
       expect(checked()).toEqual({ kind: 'group', groupId: group.id, revision: template.revision });
       await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();
-      const list = dialog.getByRole('list', { name: group.name });
-      await expect(list.getByRole('listitem')).toHaveText([vehicles[0]!.name, vehicles[1]!.name]);
-      await expect(dialog).not.toContainText(vehicles[2]!.name);
+      await expect(dialog.getByRole('table').locator('tbody tr')).toHaveText([
+        'Will receive (2)',
+        /Truck Middle.*Remove/,
+        /Van North.*Remove/,
+        'Won’t receive (1)',
+        /Van South.*Different model/,
+      ]);
       await expect(dialog).not.toContainText('The queue is full.');
       await expect(dialog).not.toContainText(reason);
-      await expect(dialog).not.toContainText('will be removed');
       await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
       await expectLinesApart(page);
       await shot('check', theme, width);
@@ -117,6 +120,48 @@ test('the group lightning checks every unit, sends to the group and keeps failed
       expect(cancelled.at(-1)).toContain(`/vehicles/${vehicles[0]!.id}/commands/cmd-queued/cancel`);
     }
   }
+});
+
+test('units leave the send and come back by keyboard, and the group stays as it is', async ({
+  page,
+}) => {
+  const { vehicles, group, template, sent, checks } = await stand(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/');
+  const ask = async () => {
+    await page
+      .getByRole('button', { name: `Send a command to the whole group ${group.name}` })
+      .click();
+    await page.getByRole('button', { name: `${template.name} 2 of 3`, exact: true }).click();
+  };
+  await ask();
+  const dialog = page.getByRole('dialog', { name: template.name, exact: true });
+  const named = (name: string) => dialog.getByRole('button', { name, exact: true });
+  await named('Remove Truck Middle').focus();
+  await page.keyboard.press('Enter');
+  await expect(named('Remove Van North')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(named('Add back Van North')).toBeFocused();
+  await expect(dialog.getByText('Won’t receive (3)', { exact: true })).toBeVisible();
+  await expect(named('Send')).toBeDisabled();
+  await page.keyboard.press('Enter');
+  await expect(named('Add back Truck Middle')).toBeFocused();
+
+  // A new check while the window is open keeps the unit out, and the focus where it is.
+  const before = checks();
+  await expect.poll(() => checks(), { timeout: 12_000 }).toBeGreaterThan(before);
+  await expect(named('Add back Truck Middle')).toBeFocused();
+  await expect(dialog.getByText('Will receive (1)', { exact: true })).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await ask();
+  await expect(dialog.getByText('Will receive (2)', { exact: true })).toBeVisible();
+  await named('Remove Truck Middle').click();
+  await named('Send').click();
+  await expect.poll(sent).toMatchObject({
+    checkedReceiverIds: [vehicles[0]!.id, vehicles[1]!.id],
+    excludedUnitIds: [vehicles[1]!.id],
+  });
 });
 
 test('a sent window refreshes its statuses from the read endpoint and stops when none is open', async ({
