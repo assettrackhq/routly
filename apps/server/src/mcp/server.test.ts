@@ -218,7 +218,7 @@ const SAMPLE: Record<string, Record<string, unknown>> = {
   },
   share_clip: { mediaId: 'med-1' },
   run_report: { reportId: 'trips', from: '2026-01-01', to: '2026-01-01' },
-  save_report: { name: 'nope', spec: {} },
+  save_report: { name: 'nope', spec: { source: 'trips' } },
   update_saved_report: { reportId: 'trips' },
   run_dashboard: { dashboardId: 'dash-1' },
   save_dashboard: { name: 'nope', definition: { widgets: [] } },
