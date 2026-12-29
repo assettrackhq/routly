@@ -99,6 +99,7 @@ export function Monitoring({ me }: { me: Me }) {
       unit: id,
       trip: null,
       event: null,
+      sensor: null,
       ...(next ? keepTab(module, next, rows, me, url.videoLive) : {}),
     });
   };

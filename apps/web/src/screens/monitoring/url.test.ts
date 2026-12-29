@@ -14,18 +14,16 @@ it('names the open tab for a unit whose first tab is another', () => {
 });
 
 it('names no module where the open tab opens by itself', () => {
-  expect(keepTab('info', van, rows, owner, false)).toEqual({ module: null });
+  expect(keepTab('info', van, rows, owner, false)).toEqual({ module: null, video: null });
 });
 
 it('does not keep a tab the unit lacks, or none', () => {
   expect(keepTab('video', tracker, rows, owner, false)).toEqual({
     module: null,
-    sensor: null,
     video: null,
   });
   expect(keepTab(null, van, rows, owner, false)).toEqual({
     module: null,
-    sensor: null,
     video: null,
   });
 });
@@ -33,7 +31,6 @@ it('does not keep a tab the unit lacks, or none', () => {
 it('does not keep a module that is no tab', () => {
   expect(keepTab('trips', van, rows, owner, false)).toEqual({
     module: null,
-    sensor: null,
     video: null,
   });
 });
@@ -42,7 +39,6 @@ it('does not keep a hidden tab', () => {
   const hidden = rowsCodec.decode('info:1,video:0,timeline:1,commands:1');
   expect(keepTab('video', van, hidden, owner, false)).toEqual({
     module: null,
-    sensor: null,
     video: null,
   });
 });
@@ -51,5 +47,6 @@ it('drops Live pressed on the last unit where Video opens by itself, and keeps i
   const first = rowsCodec.decode('video:1,info:1,timeline:1,commands:1');
   expect(keepTab('video', van, first, owner, true)).toEqual({ module: null, video: null });
   expect(keepTab('video', van, first, owner, false)).toEqual({ module: null });
+  expect(keepTab(null, van, first, owner, false)).toEqual({ module: null });
   expect(keepTab('video', van, rows, owner, true)).toEqual({ module: 'video' });
 });

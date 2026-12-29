@@ -29,14 +29,14 @@ export function PanelScroll({
   const scroller = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const at = useRef({ unit: unitId, top: 0, height: 0 });
+  const at = useRef({ unit: unitId, top: 0 });
   const fill = Boolean(children) && module !== null && FILLS.includes(module);
 
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
     const onScroll = () => {
-      at.current = { ...at.current, top: el.scrollTop, height: el.clientHeight };
+      at.current.top = el.scrollTop;
     };
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
@@ -54,11 +54,11 @@ export function PanelScroll({
       // A short tab would otherwise clamp the scroll and bring the summary back down.
       body.style.setProperty(
         '--keep',
-        keep > 0 ? `${keep + at.current.height - top.offsetHeight - stripHeight}px` : '0px',
+        keep > 0 ? `${keep + el.clientHeight - top.offsetHeight - stripHeight}px` : '0px',
       );
     }
     el.scrollTop = keep;
-    at.current = { ...at.current, unit: unitId, top: keep };
+    at.current = { unit: unitId, top: keep };
   }, [unitId, module]);
 
   // The overscroll override lets a wheel at the end of an inner list carry on to the summary.

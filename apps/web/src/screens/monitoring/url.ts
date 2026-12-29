@@ -111,9 +111,9 @@ export function useUnitUrl(
 }
 
 /**
- * The open tab, kept for another picked unit that shows it too and left unnamed where it is that
- * unit's first. Anything else, a module that is no tab among them, gives way to the first tab.
- * `live`, pressed on the last unit, is not asked of one whose Video opens by itself: no stream starts.
+ * The open tab, kept for another picked unit that shows it too; left unnamed where it is that unit's
+ * first, as anything the unit does not show gives way to its first tab. A Video opened that way keeps
+ * its History or Library page, and drops a `live` pressed on the last unit: no stream starts.
  */
 export function keepTab(
   open: ModuleKey | null,
@@ -122,11 +122,10 @@ export function keepTab(
   me: Me,
   live: boolean,
 ): UrlPatch {
-  const tabs = shownTabs(rows, unit, me);
-  if (open === null || !tabs.some((key) => key === open))
-    return { module: null, sensor: null, video: null };
-  if (open !== tabs[0]) return { module: open };
-  return live ? { module: null, video: null } : { module: null };
+  const [first, ...rest] = shownTabs(rows, unit, me);
+  const named = rest.find((key) => key === open);
+  if (named) return { module: named };
+  return first === 'video' && !live ? { module: null } : { module: null, video: null };
 }
 
 /** Esc closes one level: what a tab opened beside it, then the unit. A tab is not a level. */

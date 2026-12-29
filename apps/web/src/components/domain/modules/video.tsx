@@ -116,7 +116,7 @@ export function LiveModule({
     setWatchedUnit(unit.id);
     setWatched([]);
     setWaiting(held && running !== undefined);
-  } else if (waiting && !running) setWaiting(false);
+  } else if (waiting && !(held && running)) setWaiting(false);
   const on = kept(mayRecord ? (running?.channels ?? []) : watched);
   if (!unit.connected)
     return <EmptyState icon={<LensLive />} title={m.monitoring_empty_camera_quiet()} />;
