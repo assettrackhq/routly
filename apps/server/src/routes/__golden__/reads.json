@@ -459,6 +459,18 @@
     },
     "status": 200
   },
+  "/v1/ask-panel/connection": {
+    "body": {
+      "account": null,
+      "canConnect": false,
+      "connected": false,
+      "connectedAt": null,
+      "model": null,
+      "usageUrl": "https://chatgpt.com/settings/usage",
+      "workspace": null
+    },
+    "status": 200
+  },
   "/v1/audit": {
     "body": {
       "entries": [

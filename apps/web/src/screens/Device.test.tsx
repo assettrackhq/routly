@@ -18,6 +18,7 @@ const request: DeviceRequest = {
   userCode: 'ABCD-EFGH',
   client: 'routly-cli',
   ip: '10.0.0.4',
+  purpose: 'login',
   state: 'pending',
   createdAt: '2026-12-17T10:00:00.000Z',
   expiresAt: '2026-12-17T10:10:00.000Z',
@@ -42,6 +43,26 @@ describe('Device page', () => {
     expect(html).toContain('Name');
     expect(html).toContain(request.client);
     for (const gone of ['Role', 'Permissions', 'Expires in']) expect(html).not.toContain(gone);
+  });
+
+  it('asks a ChatGPT handoff without a key name, and explains what is about to be connected', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <Approval
+          data={{ ...request, purpose: 'chatgpt' }}
+          name=""
+          onName={() => {}}
+          busy={false}
+          failed={null}
+          onApprove={() => {}}
+          onDeny={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    expect(html).toContain('Connect ChatGPT?');
+    expect(html).toContain('Approving lets this install use your own ChatGPT plan.');
+    expect(html).not.toContain('Name');
+    expect(html).not.toContain('>Key<');
   });
 
   it('says a 429 as SignIn does and passes any other refusal through', () => {

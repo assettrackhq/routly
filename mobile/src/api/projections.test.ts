@@ -6,7 +6,7 @@ import type {
   ApiError,
   Body,
   DevicePending,
-  KeyMade,
+  DeviceTokenAnswer,
   Params,
   Query,
   Status,
@@ -27,13 +27,15 @@ describe('generated client projections', () => {
   });
 
   it('keeps every declared successful response status in call and Answer', () => {
-    expectTypeOf<Answer<'/v1/device/token', 'post'>>().toEqualTypeOf<KeyMade | DevicePending>();
+    expectTypeOf<Answer<'/v1/device/token', 'post'>>().toEqualTypeOf<
+      DeviceTokenAnswer | DevicePending
+    >();
     expectTypeOf<Answer<'/v1/device/token', 'post', 202>>().toEqualTypeOf<DevicePending>();
     const request = () =>
       call('https://fleet.example.com', 'post', '/v1/device/token', {
         body: { deviceCode: 'not-sent-in-this-type-test' },
       });
-    expectTypeOf(request).returns.resolves.toEqualTypeOf<KeyMade | DevicePending>();
+    expectTypeOf(request).returns.resolves.toEqualTypeOf<DeviceTokenAnswer | DevicePending>();
     const pending: DevicePending = { state: 'pending', interval: 5 };
     expectTypeOf(pending.state).toEqualTypeOf<'pending'>();
   });

@@ -8,6 +8,7 @@ export interface AccountProps {
   refresh: () => void;
 }
 
+export { ChatGptSection } from './chatgpt';
 export { ConnectedAppsSection } from './connectedApps';
 export { DeleteAccountSection } from './deleteAccount';
 export { KeysSection } from './keys';

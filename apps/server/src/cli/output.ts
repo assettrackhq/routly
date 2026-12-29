@@ -1,5 +1,6 @@
 // How the CLI talks back: data on stdout, everything else on stderr, JSON when a program is
 // reading, and an exit code a script can branch on without parsing a word.
+import { spawn } from 'node:child_process';
 
 /// The exit codes, documented in docs/agents/cli.md. A refusal the server explained is not a usage
 /// mistake, and neither is a server that could not be reached, so a script tells the three apart.
@@ -53,3 +54,25 @@ export function answer(machine: boolean, data: unknown): void {
 }
 
 export const note = (line: string) => process.stderr.write(`${line}\n`);
+
+/// The command that opens a URL in the browser on this platform. On Windows `cmd /c start`
+/// parses the URL as a shell line, where an `&` in a query string separates commands; rundll32
+/// receives the address as one argument and never invokes a shell.
+export function openerFor(platform: NodeJS.Platform, url: string): [string, string[]] {
+  if (platform === 'darwin') return ['open', [url]];
+  if (platform === 'win32') return ['rundll32', ['url.dll,FileProtocolHandler', url]];
+  return ['xdg-open', [url]];
+}
+
+/// Best-effort browser open on the computer that ran the command; a headless box keeps the printed
+/// links. Never throws or holds the process open, and a missing opener is not an error.
+export function openInBrowser(url: string): void {
+  const [command, args] = openerFor(process.platform, url);
+  try {
+    const child = spawn(command, args, { detached: true, stdio: 'ignore' });
+    child.on('error', () => undefined);
+    child.unref();
+  } catch {
+    // Browser opening is a convenience; the printed URLs still complete the flow.
+  }
+}

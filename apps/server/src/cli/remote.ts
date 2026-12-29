@@ -110,6 +110,7 @@ export const REMOTE_FLAGS: Record<string, readonly string[]> = {
   schema: ['json'],
   login: ['json', 'url'],
   logout: ['json', 'url'],
+  chatgpt: ['json', 'url'],
 };
 
 export async function tools(_words: string[], flags: Flags): Promise<void> {

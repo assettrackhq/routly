@@ -3,6 +3,7 @@
 // signed-in person, because the key approved is that person's own and acts with their role.
 import type { Context } from 'hono';
 import { Hono } from 'hono';
+import { ensureHostId } from '../access/chatgpt.js';
 import {
   approveDevice,
   collectDevice,
@@ -18,6 +19,7 @@ import { withOrg } from '../db/org.js';
 import type { DeviceLogin } from '../db/schema.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
 import { noteFailure } from '../infra/throttle.js';
+import { deps } from '../ports/index.js';
 import { nameOf, shown } from './keys.js';
 import { audited, bodyOf, oneTry, signedIn, type Vars } from './kit.js';
 
@@ -27,6 +29,7 @@ const request = (row: DeviceLogin) => ({
   userCode: row.userCode,
   client: row.client,
   ip: row.ip,
+  purpose: row.purpose,
   state: row.state,
   createdAt: row.createdAt,
   expiresAt: row.expiresAt,
@@ -38,10 +41,14 @@ const DECIDED = { error: 'this code was already approved or refused' };
 export const device = new Hono<Vars>();
 
 device.post('/', async (c) => {
-  const body = await bodyOf<{ client?: unknown }>(c);
+  const body = await bodyOf<{ client?: unknown; purpose?: unknown }>(c);
   if (body.client !== undefined && typeof body.client !== 'string') {
     return c.json({ error: 'client must be text' }, 400);
   }
+  if (body.purpose !== undefined && body.purpose !== 'login' && body.purpose !== 'chatgpt') {
+    return c.json({ error: 'purpose is `login` or `chatgpt`' }, 400);
+  }
+  const purpose = body.purpose ?? 'login';
   const client = (body.client ?? '').trim().slice(0, 120) || 'a terminal';
   const ip = callerIp(c);
   const wait = await startWait(ip);
@@ -50,7 +57,20 @@ device.post('/', async (c) => {
       'retry-after': String(wait),
     });
   }
-  const made = await startDevice({ client, ip });
+  /// A ChatGPT handoff is approved into the install's own organisation; an install serving
+  /// several has no single host identity to hand the terminal.
+  const org = deps().org;
+  const hostId = purpose === 'chatgpt' && org ? await ensureHostId(org) : undefined;
+  if (purpose === 'chatgpt' && !hostId) {
+    return c.json(
+      {
+        error:
+          'this install serves several organisations; connect ChatGPT from a single-org install',
+      },
+      400,
+    );
+  }
+  const made = await startDevice({ client, ip, purpose });
   return c.json(
     {
       deviceCode: made.deviceCode,
@@ -58,6 +78,7 @@ device.post('/', async (c) => {
       verifyPath: '/device',
       interval,
       expiresIn: Math.round(limits.access.deviceLife / SECOND_MS),
+      ...(hostId ? { hostId } : {}),
     },
     201,
   );
@@ -79,7 +100,23 @@ device.post('/token', async (c) => {
     case 'expired':
       return c.json({ error: 'the code ran out before anyone approved it' }, 410);
     case 'used':
-      return c.json({ error: 'this code was already used: its key went to the first poll' }, 410);
+      return c.json(
+        { error: 'this code was already used: its secret went to the first poll' },
+        410,
+      );
+  }
+  if (got.state === 'deposit') {
+    await withOrg(got.org, () =>
+      writeAudit({
+        actorId: got.login.approverId,
+        actorName: got.login.approverName ?? undefined,
+        action: 'assistant.handoff',
+        target: got.login.id,
+        detail: { via: 'device', client: got.login.client },
+        ip: callerIp(c),
+      }),
+    );
+    return c.json({ state: 'approved' as const, deposit: got.deposit }, 200);
   }
   const { key, token, org, login } = got;
   /// Written as the person who approved it, whose key it is; the terminal that collected it is
@@ -135,19 +172,22 @@ device.post('/:code/approve', signedIn, (c) =>
   byCode(c, async () => {
     /// The key would act as the person after the support session ends, as POST /v1/auth/keys says.
     if (c.get('actingFor')) return c.json(SUPPORT, 403);
-    const terms = nameOf(await c.req.json().catch(() => null));
-    if ('error' in terms) return c.json(terms, 400);
+    const found = await findDevice(c.req.param('code'));
+    if (!found) return c.json(NO_CODE, 404);
+    const terms = found.purpose === 'chatgpt' ? null : nameOf(await c.req.json().catch(() => null));
+    if (terms && 'error' in terms) return c.json(terms, 400);
     const me = c.get('user');
     const out = decided(
       await approveDevice(c.req.param('code'), terms, { id: me?.id ?? '', name: me?.name ?? '' }),
     );
     if ('refusal' in out) return c.json(out.refusal, out.status);
-    await audited(c, 'keys.approve', out.row.id, {
+    const handoff = out.row.purpose === 'chatgpt';
+    await audited(c, handoff ? 'assistant.approve' : 'keys.approve', out.row.id, {
       userCode: out.row.userCode,
       client: out.row.client,
       ip: out.row.ip,
-      name: terms.name,
       owner: me?.id,
+      ...(terms && 'name' in terms ? { name: terms.name } : {}),
     });
     return c.json(request(out.row));
   }),

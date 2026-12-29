@@ -1,8 +1,11 @@
 // The ports an install runs on, as its environment names them.
+import { credentialFor } from '../access/chatgpt.js';
 import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
 import { openDatabase } from '../db/client.js';
+import { currentOrg } from '../db/org.js';
 import { ORG } from '../db/schema.js';
+import { createChatGptAssistant } from '../domain/assistant/index.js';
 import { failed } from '../infra/log.js';
 import { diskMedia } from './disk.js';
 import type { Deps, Media } from './index.js';
@@ -47,7 +50,9 @@ export async function openDeps(): Promise<Deps> {
     state: memoryState(),
     jobs: timerJobs((name, err) => failed(`${name} failed`, err)),
     media,
-    assistant: null,
+    assistant: createChatGptAssistant((person, signal) =>
+      credentialFor({ id: person.id, orgId: person.orgId ?? currentOrg() }, signal),
+    ),
     org: ORG,
   };
 }

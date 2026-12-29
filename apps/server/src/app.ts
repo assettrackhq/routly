@@ -21,6 +21,7 @@ import { alerts, firings } from './routes/alerts.js';
 import { logRequest, refusal, whole } from './routes/apiLog.js';
 import { apiRequests } from './routes/apiRequests.js';
 import { askPanel } from './routes/assistant.js';
+import { assistantConnection } from './routes/assistantConnection.js';
 import { auditLog } from './routes/audit.js';
 import { auth } from './routes/auth.js';
 import { commands } from './routes/commands.js';
@@ -268,6 +269,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/unit-views', unitViewsRoute);
   app.route('/v1/unit-groups', unitGroups);
   app.route('/v1/ask-panel', askPanel);
+  app.route('/v1/ask-panel/connection', assistantConnection);
   app.route('/v1/zones', zones);
   app.route('/v1/drivers', drivers);
   app.route('/v1/driver-groups', driverGroups);

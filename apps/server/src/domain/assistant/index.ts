@@ -1,2 +1,2 @@
 export { askAssistant } from './answer.js';
-export { ProviderError } from './provider.js';
+export { createChatGptAssistant, ProviderError } from './provider.js';

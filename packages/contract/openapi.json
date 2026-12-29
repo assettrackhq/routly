@@ -103,6 +103,256 @@
         }
       }
     },
+    "/v1/ask-panel/connection": {
+      "get": {
+        "summary": "The signed-in person’s own ChatGPT plan connection; nothing of anyone else’s.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptConnection"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Deposit the ChatGPT plan tokens a terminal obtained, under the approval the person gave in the console. The install verifies the ID token and scope before storing anything.",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptConnection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatGptDeposit"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Disconnect the signed-in person’s own ChatGPT plan: revoke the renewable session at OpenAI and delete the credential here.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatGptDisconnected"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Whether the database and the gateway answer. No session, nothing about the install.",
@@ -3443,7 +3693,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/KeyMade"
+                  "$ref": "#/components/schemas/DeviceTokenAnswer"
                 }
               }
             }
@@ -3688,7 +3938,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/NewKey"
+                "$ref": "#/components/schemas/DeviceApprove"
               }
             }
           }
@@ -20769,7 +21019,11 @@
               "PROVIDER_FAILED",
               "BAD_RESPONSE",
               "TOO_BIG",
-              "ROUND_LIMIT"
+              "ROUND_LIMIT",
+              "ACCESS_REVOKED",
+              "PLAN_NOT_ELIGIBLE",
+              "USAGE_EXHAUSTED",
+              "UNREACHABLE"
             ]
           }
         },
@@ -21243,6 +21497,140 @@
           }
         },
         "required": ["name", "on"],
+        "additionalProperties": false
+      },
+      "ChatGptConnection": {
+        "type": "object",
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "account": {
+            "description": "The connected ChatGPT account, when the install knows it.",
+            "type": ["string", "null"]
+          },
+          "workspace": {
+            "description": "The ChatGPT workspace the issued client is bound to, when the ID token names one.",
+            "type": ["string", "null"]
+          },
+          "model": {
+            "description": "The model this account offered for answers, when connected.",
+            "type": ["string", "null"]
+          },
+          "connectedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usageUrl": {
+            "type": "string",
+            "description": "Where the person checks their own plan usage."
+          },
+          "canConnect": {
+            "type": "boolean",
+            "description": "This install can accept a connection: it has a sealing key set."
+          }
+        },
+        "required": [
+          "connected",
+          "account",
+          "workspace",
+          "model",
+          "connectedAt",
+          "usageUrl",
+          "canConnect"
+        ],
+        "additionalProperties": false
+      },
+      "ChatGptDeposit": {
+        "type": "object",
+        "properties": {
+          "deposit": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The one-time secret the approved device poll handed back."
+          },
+          "clientId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The issued client ID from the OpenAI registration."
+          },
+          "hostId": {
+            "type": "string",
+            "minLength": 1,
+            "description": "This install host’s stable ext_agent_host_id."
+          },
+          "nonce": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The nonce this authorization attempt sent."
+          },
+          "idToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "accessToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "refreshToken": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expiresIn": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The scopes the token endpoint granted, space-separated."
+          }
+        },
+        "required": [
+          "deposit",
+          "clientId",
+          "hostId",
+          "nonce",
+          "idToken",
+          "accessToken",
+          "refreshToken",
+          "expiresIn",
+          "scope"
+        ],
+        "additionalProperties": false
+      },
+      "ChatGptDepositSecret": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "const": "approved"
+          },
+          "deposit": {
+            "type": "string",
+            "description": "One-time secret for POST /v1/ask-panel/connection."
+          }
+        },
+        "required": ["state", "deposit"],
+        "additionalProperties": false
+      },
+      "ChatGptDisconnected": {
+        "type": "object",
+        "properties": {
+          "revoked": {
+            "type": "boolean"
+          }
+        },
+        "required": ["revoked"],
         "additionalProperties": false
       },
       "CodeBody": {
@@ -22516,6 +22904,17 @@
         "required": ["id", "name", "cards", "version", "deletedAt", "purgeAfter"],
         "additionalProperties": false
       },
+      "DeviceApprove": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "additionalProperties": false
+      },
       "DeviceCode": {
         "type": "object",
         "properties": {
@@ -22538,6 +22937,10 @@
           "expiresIn": {
             "type": "number",
             "description": "Seconds until the code stops working."
+          },
+          "hostId": {
+            "description": "This install host’s stable `ext_agent_host_id`, for a ChatGPT plan connection.",
+            "type": "string"
           }
         },
         "required": ["deviceCode", "userCode", "verifyPath", "interval", "expiresIn"],
@@ -22670,6 +23073,10 @@
           "ip": {
             "type": "string"
           },
+          "purpose": {
+            "type": "string",
+            "enum": ["login", "chatgpt"]
+          },
           "state": {
             "type": "string",
             "enum": ["pending", "approved", "denied", "used"]
@@ -22685,7 +23092,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": ["userCode", "client", "ip", "state", "createdAt", "expiresAt"],
+        "required": ["userCode", "client", "ip", "purpose", "state", "createdAt", "expiresAt"],
         "additionalProperties": false
       },
       "DeviceStart": {
@@ -22694,9 +23101,24 @@
           "client": {
             "description": "What the terminal calls itself, shown to the person who approves it; cut to 120 characters.",
             "type": "string"
+          },
+          "purpose": {
+            "description": "`chatgpt` approves handing a ChatGPT plan credential to this install, not a key.",
+            "type": "string",
+            "enum": ["login", "chatgpt"]
           }
         },
         "additionalProperties": false
+      },
+      "DeviceTokenAnswer": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/KeyMade"
+          },
+          {
+            "$ref": "#/components/schemas/ChatGptDepositSecret"
+          }
+        ]
       },
       "Discarded": {
         "type": "object",
