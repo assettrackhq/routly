@@ -19,6 +19,11 @@ import { hasPlanScope } from '../../infra/chatgptToken.js';
 import { agentOf } from '../output.js';
 import { again, approvalPage, errorOf, listen, postJson, waitApproval } from './flow.js';
 
+/// A lost answer, a malformed answer or a timeout can all follow a committed write: the install
+/// stores the credential before it replies, so the CLI must never claim nothing was stored.
+const UNCONFIRMED_HINT =
+  'The result is unconfirmed: check Account before running `routly chatgpt connect` again, and disconnect there if it shows connected.';
+
 export type ConnectOptions = {
   install: string;
   fetcher?: typeof fetch;
@@ -168,11 +173,12 @@ export async function connectChatGpt(options: ConnectOptions): Promise<ChatGptCo
         depositSignal,
       );
     } catch (error) {
-      if (depositSignal.aborted) throw expired();
+      if (depositSignal.aborted)
+        throw again('expired', 'The browser sign-in ran out.', UNCONFIRMED_HINT);
       throw again(
         'unreachable',
         `could not reach ${install} to deposit the connection: ${error instanceof Error ? error.message : String(error)}`,
-        'The result is unconfirmed: check Account before running `routly chatgpt connect` again, and disconnect there if it shows connected.',
+        UNCONFIRMED_HINT,
       );
     }
     const connection = chatGptConnection.safeParse(deposited.data);
@@ -180,7 +186,7 @@ export async function connectChatGpt(options: ConnectOptions): Promise<ChatGptCo
       throw again(
         'deposit_refused',
         errorOf(deposited.data) ?? `the install answered ${deposited.status}`,
-        'The result is unconfirmed: check Account before running `routly chatgpt connect` again, and disconnect there if it shows connected.',
+        UNCONFIRMED_HINT,
       );
     return connection.data;
   } finally {

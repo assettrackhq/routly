@@ -386,7 +386,12 @@ it('ends a stalled token exchange or deposit at the deadline and closes the list
           );
         },
       }),
-    ).rejects.toMatchObject({ code: 'expired' } satisfies Partial<FlowError>);
+    ).rejects.toMatchObject({
+      code: 'expired',
+      hint: stallAt.startsWith('deposit')
+        ? expect.stringMatching(/unconfirmed/)
+        : expect.any(String),
+    } satisfies Partial<FlowError>);
     expect(Date.now() - began, stallAt).toBeLessThan(4_000);
     await expect(fetch(`http://127.0.0.1:${port}/callback`), stallAt).rejects.toThrow();
   }
