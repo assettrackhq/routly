@@ -12,7 +12,8 @@ import { CommandCheck } from '@/screens/monitoring/actions/CommandCheck';
 import { BadgeEditor } from '@/screens/monitoring/BadgeEditor';
 import { chosenChips, sensorsOnOffer } from '@/screens/monitoring/badges';
 import { DEFAULT_CHIPS } from '@/screens/monitoring/chips';
-import { ModuleCard } from '@/screens/monitoring/modules';
+import { ModuleBody, pageOf } from '@/screens/monitoring/modules';
+import { rowsCodec } from '@/screens/monitoring/rows';
 import { UnitCard } from '@/screens/monitoring/UnitCard';
 import { UnitList } from '@/screens/monitoring/UnitList';
 import { Worklist } from '@/screens/monitoring/Worklist';
@@ -238,6 +239,7 @@ export const Confirmation: StoryObj<{ busy: boolean; error: string }> = {
 };
 
 function CardDemo() {
+  const when = useDay();
   const first = units[0]!;
   return (
     <div className="flex" style={{ width: 340 }}>
@@ -246,11 +248,17 @@ function CardDemo() {
         unit={first}
         me={me}
         path={[{ label: 'Units', onSelect: () => {} }]}
+        rows={rowsCodec.decode('')}
+        onRows={() => {}}
+        module={null}
+        titleTo={pageOf(first, null, when)}
         chips={DEFAULT_CHIPS}
         onChips={() => {}}
         onModule={() => {}}
         onBack={() => {}}
-      />
+      >
+        {null}
+      </UnitCard>
     </div>
   );
 }
@@ -266,29 +274,36 @@ function CommandsDemo({ offline = false }: { offline?: boolean }) {
   const unit = offline ? { ...first, connected: false } : first;
   return (
     <div className="flex" style={{ width: 340 }}>
-      <ModuleCard
+      <UnitCard
         className="w-full sm:w-full"
         unit={unit}
-        path={[
-          { label: 'Units', onSelect: () => {} },
-          { label: unit.name, onSelect: () => {} },
-        ]}
         me={me}
+        path={[{ label: 'Units', onSelect: () => {} }]}
+        rows={rowsCodec.decode('')}
+        onRows={() => {}}
         module="commands"
-        when={when}
-        trip={null}
-        onTrip={() => {}}
-        event={null}
-        onEvent={() => {}}
-        sensor={[]}
-        onSensor={() => {}}
-        onCursor={() => {}}
-        media={null}
-        onMedia={() => {}}
-        onClose={() => {}}
-        onBack={() => {}}
+        titleTo={pageOf(unit, 'commands', when)}
+        chips={DEFAULT_CHIPS}
+        onChips={() => {}}
         onModule={() => {}}
-      />
+        onBack={() => {}}
+      >
+        <ModuleBody
+          unit={unit}
+          me={me}
+          module="commands"
+          when={when}
+          trip={null}
+          onTrip={() => {}}
+          event={null}
+          onEvent={() => {}}
+          sensor={[]}
+          onSensor={() => {}}
+          onCursor={() => {}}
+          media={null}
+          onMedia={() => {}}
+        />
+      </UnitCard>
     </div>
   );
 }

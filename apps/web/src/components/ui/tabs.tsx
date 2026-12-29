@@ -10,12 +10,33 @@ export interface Segment<T extends string> {
   icon?: ReactNode;
 }
 
+const TONE = {
+  neutral: {
+    track: '',
+    pill: 'inset-y-0 rounded-inner bg-raised shadow-card',
+    button: 'rounded-inner transition-colors duration-200',
+    on: 'font-medium text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+    off: 'text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+    unmeasured: 'bg-raised shadow-card',
+  },
+  accent: {
+    track: 'p-0.5 pointer-coarse:h-11',
+    pill: 'inset-y-0.5 rounded-md bg-accent',
+    button: 'rounded-md transition-colors duration-75 motion-reduce:transition-none',
+    // The label takes the pill's ink once the pill is under it, so it reads during the slide.
+    on: 'delay-50 font-medium text-accent-foreground focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent-foreground',
+    off: 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground active:bg-foreground/[0.10] active:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+    unmeasured: 'bg-accent',
+  },
+};
+
 export function Segmented<T extends string>({
   value,
   onChange,
   options,
   className,
   iconsOnly = false,
+  tone = 'neutral',
 }: {
   value: T;
   onChange: (next: T) => void;
@@ -23,7 +44,10 @@ export function Segmented<T extends string>({
   className?: string;
   /** Each option drawn as its icon alone, sharing the width evenly; the label names it. */
   iconsOnly?: boolean;
+  /** Accent is for the one strip that says which part of a panel is open. */
+  tone?: 'neutral' | 'accent';
 }) {
+  const look = TONE[tone];
   // One highlight under the buttons, measured off the picked one, so it slides between them
   // and covers the whole button however wide a layout stretches it.
   const box = useRef<HTMLDivElement>(null);
@@ -56,13 +80,17 @@ export function Segmented<T extends string>({
       ref={box}
       className={cn(
         `relative inline-flex h-control items-stretch overflow-hidden rounded-md ${FILL}`,
+        look.track,
         className,
       )}
     >
       {pill ? (
         <span
           aria-hidden
-          className="absolute inset-y-0 rounded-inner bg-raised shadow-card transition-[left,width] duration-200 ease-out motion-reduce:transition-none"
+          className={cn(
+            'absolute transition-[left,width] duration-200 ease-out motion-reduce:transition-none',
+            look.pill,
+          )}
           style={{ left: pill.left, width: pill.width }}
         />
       ) : null}
@@ -78,13 +106,11 @@ export function Segmented<T extends string>({
             title={iconsOnly ? option.label : undefined}
             onClick={() => onChange(option.value)}
             className={cn(
-              'relative inline-flex h-full cursor-pointer items-center gap-1.5 rounded-inner px-2.5 text-body whitespace-nowrap transition-colors duration-200',
+              'relative inline-flex h-full cursor-pointer items-center gap-1.5 px-2.5 text-body whitespace-nowrap',
+              look.button,
               iconsOnly && 'flex-1 justify-center',
-              'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-              active
-                ? 'font-medium text-foreground'
-                : 'text-muted-foreground hover:text-foreground',
-              active && !pill && 'bg-raised shadow-card',
+              active ? look.on : look.off,
+              active && !pill && look.unmeasured,
             )}
           >
             {option.icon}

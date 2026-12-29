@@ -1,16 +1,12 @@
-// The navigation pane's last step: one module of the chosen unit at a time — sensors, trips, events, live, footage.
-// Each module is its own component because each loads its own thing; the card is only the frame.
+// The open tab's content inside the chosen unit's panel: one module at a time — sensors, trips,
+// events, live, footage. Each module is its own component because each loads its own thing.
 
 import type { Me, Media, Trip, Unit } from '@/api';
 import { MediaModule } from '@/components/domain/modules/media.js';
 import { Part } from '@/components/domain/modules/parts.js';
 import { FootageModule, LiveModule, VideoModule } from '@/components/domain/modules/video.js';
-import { Panel } from '@/components/ui/panel';
-import { ScrollArea } from '@/components/ui/scroll';
 import type { When } from '@/domain/period';
 import { m } from '@/paraglide/messages.js';
-import { CardTabs } from '../CardTabs';
-import { useCardRows } from '../rows';
 import { CommandsModule } from './commands.js';
 import { EventsModule, EventsTable } from './events.js';
 import { PositionModule } from './position.js';
@@ -19,18 +15,20 @@ import { CountersModule, ProfileModule, SensorFacts, SensorsModule } from './sen
 import { TripsModule, TripsTable } from './trips.js';
 
 /** The full page each module opens in, filtered to this unit (and day, where one applies). */
-function focusOf(unit: Unit, module: ModuleKey, when: When): string {
+export function pageOf(unit: Unit, module: ModuleKey | null, when: When): string {
+  if (module === null) return `/units/${unit.id}`;
   const live = new URLSearchParams(window.location.search).get('ch');
   if (module === 'commands') return `/units/${unit.id}?tab=commands`;
   const extra = module === 'live' && live ? `&ch=${live}` : `&day=${when.ymd}`;
   return `/units/${unit.id}?tab=${module}${extra}`;
 }
 
-export function ModuleCard({
+/** What a module shows, without its pane. */
+export function ModuleBody({
   unit,
-  path,
   me,
   module,
+  named = false,
   when,
   trip,
   onTrip,
@@ -41,16 +39,12 @@ export function ModuleCard({
   onCursor,
   media,
   onMedia,
-  onClose,
-  onBack,
-  onModule,
-  className,
 }: {
   unit: Unit;
-  /** The units list and the unit's card, as steps back from this pane. */
-  path: { label: string; onSelect: () => void }[];
   me: Me;
   module: ModuleKey;
+  /** Whether the address names the open module; the first tab opens unnamed. */
+  named?: boolean;
   /** The period the time-bound modules show, and changing it. */
   when: When;
   trip: Trip | null;
@@ -66,78 +60,7 @@ export function ModuleCard({
   /** The clip or photo open in the pane beside this one, picked in the video library. */
   media?: string | null;
   onMedia: (media: Media | null) => void;
-  /** Closes the unit, back to the list of units. */
-  onClose: () => void;
-  /** Back to the unit's card. */
-  onBack: () => void;
-  /** Switches to another module of this unit from its tab strip. */
-  onModule: (key: ModuleKey) => void;
-  className?: string;
 }) {
-  const found = MODULES.find((mod) => mod.key === module);
-  const [stored] = useCardRows();
-  const scrolls = module !== 'timeline' && module !== 'video';
-  const body = (
-    <ModuleBody
-      unit={unit}
-      me={me}
-      module={module}
-      when={when}
-      trip={trip}
-      onTrip={onTrip}
-      event={event}
-      onEvent={onEvent}
-      sensor={sensor}
-      onSensor={onSensor}
-      onCursor={onCursor}
-      media={media}
-      onMedia={onMedia}
-      onClose={onClose}
-    />
-  );
-  return (
-    <Panel
-      title={found?.label ?? m.monitoring_title_module()}
-      path={path}
-      onBack={onBack}
-      titleTo={focusOf(unit, module, when)}
-      expandable={false}
-      scroll={false}
-      className={className}
-    >
-      <CardTabs unit={unit} me={me} rows={stored} module={module} onModule={onModule} />
-      {scrolls ? (
-        <ScrollArea key={module} className="flex-1">
-          {body}
-        </ScrollArea>
-      ) : (
-        body
-      )}
-    </Panel>
-  );
-}
-
-type BodyProps = Omit<
-  Parameters<typeof ModuleCard>[0],
-  'path' | 'onBack' | 'onModule' | 'className'
->;
-
-/** What a module shows, without its pane. */
-function ModuleBody({
-  unit,
-  me,
-  module,
-  when,
-  trip,
-  onTrip,
-  event,
-  onEvent,
-  sensor,
-  onSensor,
-  onCursor,
-  media,
-  onMedia,
-}: BodyProps) {
   return (
     <>
       {module === 'info' ? (
@@ -173,7 +96,14 @@ function ModuleBody({
         <SensorsModule unit={unit} picked={sensor} onSensor={onSensor} />
       ) : null}
       {module === 'video' ? (
-        <VideoModule unit={unit} me={me} when={when} media={media} onMedia={onMedia} />
+        <VideoModule
+          unit={unit}
+          me={me}
+          when={when}
+          media={media}
+          onMedia={onMedia}
+          held={!named}
+        />
       ) : null}
       {module === 'timeline' ? (
         <TripsModule

@@ -15,7 +15,7 @@ test('monitoring lists the fleet and opens a unit', async ({ page }) => {
     .getByRole('navigation', { name: 'Path' })
     .getByRole('link', { name: first.name })
     .click();
-  await expect(page).toHaveURL(`/units/${first.id}`);
+  await expect(page).toHaveURL(new RegExp(`/units/${first.id}(\\?|$)`));
   await expect(page.getByRole('heading', { level: 1 })).toContainText(first.name);
   await expect(page.getByText('Trips and stops')).toBeVisible();
 });

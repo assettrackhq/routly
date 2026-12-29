@@ -172,6 +172,15 @@ export function DayFeed({
   const more = useRef<HTMLDivElement>(null);
   const goTo = useRef<string | null>(when.ymd === start ? null : when.ymd);
   const list = useRef<HTMLDivElement>(null);
+  function reveal(el: HTMLElement, behavior?: ScrollBehavior) {
+    const scroller = list.current;
+    if (!scroller) return;
+    // scrollIntoView would also scroll the panel around it.
+    scroller.scrollBy({
+      top: el.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
+      behavior,
+    });
+  }
 
   // The end in sight loads three days more, observed anew on every count because an end still in
   // sight raises no second notice, and when empty clears because the sentinel is then a new node.
@@ -226,13 +235,13 @@ export function DayFeed({
     if (!target) return;
     const el = sections.current.get(target);
     if (!el) return;
-    el.scrollIntoView({ block: 'start' });
+    reveal(el);
     goTo.current = null;
   });
 
   function jump(d: string) {
     const el = sections.current.get(d);
-    if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (el) reveal(el, 'smooth');
     else {
       setCount((c) => Math.max(c, back(d) + 2));
       goTo.current = d;

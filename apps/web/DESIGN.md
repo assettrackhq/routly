@@ -51,6 +51,7 @@ maps: `bg-background`, `bg-card`, `bg-muted`, `bg-subtle`, `text-foreground`,
   info, success, warning, danger, accent. Nothing else paints a status, not a coloured border, a
   coloured row or a coloured icon on its own.
 - One accent. `bg-accent` marks the one thing chosen or the one action to take, never decoration.
+  `Segmented` wears it (`tone="accent"`) only on the tabs of a unit's panel in Monitoring.
 - Chart series take `chart-1` … `chart-5` in that order. The order was checked for colour-blind
   separation, so a chart never picks hues out of order or adds its own.
 - Both themes, always. A tint is the token at a fraction (`bg-danger/12`), and text on a coloured

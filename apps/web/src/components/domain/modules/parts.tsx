@@ -29,7 +29,7 @@ export function DayBar({
   children?: ReactNode;
 }) {
   return (
-    <div className="sticky top-0 z-10 border-b border-border bg-card/95 px-3 py-1.5 backdrop-blur-sm">
+    <div className="sticky top-[var(--under,0px)] z-10 border-b border-border bg-card/95 px-3 py-1.5 backdrop-blur-sm">
       <DayStrip
         unitId={unit.id}
         ymd={when.ymd}

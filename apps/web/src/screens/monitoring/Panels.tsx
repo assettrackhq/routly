@@ -4,12 +4,13 @@ import type { EventClock } from '@/components/domain/event';
 import type { Mark } from '@/components/domain/maps';
 import { toggled, usePicked, withPick } from '@/components/domain/timeline';
 import type { When } from '@/domain/period';
+import { cn } from '@/lib/cn';
 import { DetailWindow } from './DetailWindow';
 import { type Dock, DockPane } from './dock';
 import { EventPane } from './EventPane';
 import { MediaPane } from './MediaPane';
-import { ModuleCard } from './modules';
-import { CARD_ROWS } from './rows';
+import { ModuleBody, pageOf } from './modules';
+import { type Rows, shownTabs } from './rows';
 import { SensorPane } from './SensorPane';
 import { TripPane } from './TripPane';
 import { UnitCard } from './UnitCard';
@@ -21,9 +22,10 @@ type Point = { lat: number; lon: number };
 export const NARROW = '@min-[40rem]:@max-[60rem]:hidden';
 
 /**
- * One pane navigates: the units list, a unit's card, then one of its modules, each step in the
- * place of the one before and its path a way back. What was picked in the module opens in a
- * window beside it, one at a time, and closing it leaves the first where it was.
+ * One panel holds the chosen unit: its summary, its tab strip and the open tab together. What was
+ * picked inside the open tab opens in a window beside it, one at a time, and closing it leaves the
+ * panel where it was. The units list is the one step before the panel, and the path goes back
+ * there.
  */
 export function UnitPanels({
   dock,
@@ -31,6 +33,8 @@ export function UnitPanels({
   unitsLabel,
   me,
   url,
+  rows,
+  onRows,
   when,
   trip,
   onTripSaved,
@@ -51,6 +55,9 @@ export function UnitPanels({
   unitsLabel: string;
   me: Me;
   url: MonitoringUrl;
+  /** The full saved rows, so changing them keeps the open tab in view. */
+  rows: Rows;
+  onRows: (next: Rows) => void;
   when: When;
   trip: Trip | null;
   onTripSaved: () => void;
@@ -71,17 +78,14 @@ export function UnitPanels({
   const { module, eventId, sensorKeys, set } = url;
   const pane = useRef<HTMLDivElement>(null);
   const last = useRef({ unit: unit.id, module });
-  // A step between the card and a module by the person leaves focus on the removed button;
-  // put it on the tab that was pressed, or on the tab of the module left.
+  // A step Back takes away the content that held focus; put it on the tab now open.
   useEffect(() => {
     const prev = last.current;
     last.current = { unit: unit.id, module };
-    if (prev.unit !== unit.id || prev.module === module) return;
+    if (prev.unit !== unit.id || prev.module === module || module === null) return;
     const active = document.activeElement;
     if (active !== null && active !== document.body) return;
-    const key = module ?? prev.module;
-    if (key && (CARD_ROWS as readonly string[]).includes(key))
-      pane.current?.querySelector<HTMLElement>(`[data-segment="${key}"]`)?.focus();
+    pane.current?.querySelector<HTMLElement>(`[data-segment="${module}"]`)?.focus();
   }, [unit.id, module]);
   const [picked, setPicked] = usePicked();
   // The picks are the ones every chart reads; the address names them too, which opens the pane.
@@ -96,50 +100,63 @@ export function UnitPanels({
   const showsMedia = (module === 'video' || module === 'media') && media !== null;
   const beside = Boolean(sensorKeys.length || trip || eventId || showsMedia);
   const toUnits = { label: unitsLabel, onSelect: () => set({ ...CLOSE_UNIT, video: null }) };
-  const toCard = { label: unit.name, onSelect: () => set({ ...CLOSE_MODULE, video: null }) };
+  const changeRows = (next: Rows) => {
+    onRows(next);
+    const was: readonly string[] = shownTabs(rows, unit, me);
+    const now: readonly string[] = shownTabs(next, unit, me);
+    // A hidden open tab gives way to the first one left; any other change leaves the open tab open,
+    // named in the address where it is no longer the first. Neither is a history step.
+    if (!module || !was.includes(module)) return;
+    if (!now.includes(module)) set({ ...CLOSE_MODULE, video: null }, true);
+    else if (now[0] !== module) set({ module }, true);
+  };
 
   return (
     <>
-      <DockPane ref={pane} dock={dock} className={module && beside ? NARROW : undefined}>
-        {(className) =>
-          module ? (
-            <ModuleCard
-              unit={unit}
-              path={[toUnits, toCard]}
-              me={me}
-              module={module}
-              className={className}
-              when={when}
-              trip={trip}
-              onTrip={(next) => {
-                // A trip and an event are not open side by side: picking one closes the other.
-                onCursor(null);
-                set({ trip: next?.begin ?? null, event: next ? null : eventId });
-              }}
-              event={eventId}
-              onEvent={(id) => set({ trip: null, event: id })}
-              sensor={sensorKeys.length ? picked.map((p) => p.key) : []}
-              onSensor={pickSensor}
-              onCursor={onCursor}
-              media={media?.id ?? null}
-              onMedia={onMedia}
-              onClose={toUnits.onSelect}
-              onBack={toCard.onSelect}
-              onModule={url.openModule}
-            />
-          ) : (
-            <UnitCard
-              unit={unit}
-              me={me}
-              path={[toUnits]}
-              chips={chips}
-              onChips={onChips}
-              onModule={url.openModule}
-              onBack={toUnits.onSelect}
-              className={className}
-            />
-          )
-        }
+      <DockPane
+        ref={pane}
+        dock={dock}
+        className={cn(beside ? NARROW : undefined, 'has-[>.grow:not([data-folded])]:h-full')}
+      >
+        {(className) => (
+          <UnitCard
+            unit={unit}
+            me={me}
+            path={[toUnits]}
+            rows={rows}
+            onRows={changeRows}
+            module={module}
+            titleTo={pageOf(unit, module, when)}
+            chips={chips}
+            onChips={onChips}
+            onModule={url.openModule}
+            onBack={toUnits.onSelect}
+            className={className}
+          >
+            {module ? (
+              <ModuleBody
+                unit={unit}
+                me={me}
+                module={module}
+                named={url.named}
+                when={when}
+                trip={trip}
+                onTrip={(next) => {
+                  // A trip and an event are not open side by side: picking one closes the other.
+                  onCursor(null);
+                  set({ trip: next?.begin ?? null, event: next ? null : eventId });
+                }}
+                event={eventId}
+                onEvent={(id) => set({ trip: null, event: id })}
+                sensor={sensorKeys.length ? picked.map((p) => p.key) : []}
+                onSensor={pickSensor}
+                onCursor={onCursor}
+                media={media?.id ?? null}
+                onMedia={onMedia}
+              />
+            ) : null}
+          </UnitCard>
+        )}
       </DockPane>
       {beside ? (
         <DetailWindow>

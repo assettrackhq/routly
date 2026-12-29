@@ -31,12 +31,15 @@ export function UnitLive({
   onCamera,
   onCameras,
   pair = false,
+  cover,
 }: {
   /** Several cameras started at once: before a recording, chips pick a set that one question asks
    * about, as Playback starts its cards together from one moment. */
   onCameras?: (channels: number[]) => void;
   /** Two cameras side by side at 16:9, in a pane too narrow to be sized by hand. */
   pair?: boolean;
+  /** Stands in place of the pictures, none of which is fetched meanwhile. */
+  cover?: ReactNode;
   /** Each card's moment on screen and how far it has loaded, as times of day in ms. */
   onTime?: (channel: number, played: number, loaded: number) => void;
   /** The cameras play their cards from this moment instead of live, as in Playback. */
@@ -158,29 +161,31 @@ export function UnitLive({
         </div>
       ) : null}
       {channels.length > 0 ? (
-        <div
-          className={cn('grid gap-1 bg-media-backdrop p-1 pt-0', fill && 'min-h-0 flex-1')}
-          style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
-        >
-          {channels.map((n) => (
-            <div key={n} className="min-h-0 min-w-0">
-              <LiveTile
-                tile={{ vehicleId: unit.id, channel: n }}
-                from={from}
-                onTime={onTime && ((played, loaded) => onTime(n, played, loaded))}
-                unit={unit}
-                // A paused recording pauses the pictures too: nothing streams until it resumes.
-                paused={paused || (rec?.pausedAt ?? null) !== null}
-                recording={rec !== null}
-                onLive={rec ? (yes) => yes && footage(unit.id) : undefined}
-                onClose={() => onCamera(n)}
-                compact
-                fill={fill}
-                className="rounded-none border-0"
-              />
-            </div>
-          ))}
-        </div>
+        (cover ?? (
+          <div
+            className={cn('grid gap-1 bg-media-backdrop p-1 pt-0', fill && 'min-h-0 flex-1')}
+            style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+          >
+            {channels.map((n) => (
+              <div key={n} className="min-h-0 min-w-0">
+                <LiveTile
+                  tile={{ vehicleId: unit.id, channel: n }}
+                  from={from}
+                  onTime={onTime && ((played, loaded) => onTime(n, played, loaded))}
+                  unit={unit}
+                  // A paused recording pauses the pictures too: nothing streams until it resumes.
+                  paused={paused || (rec?.pausedAt ?? null) !== null}
+                  recording={rec !== null}
+                  onLive={rec ? (yes) => yes && footage(unit.id) : undefined}
+                  onClose={() => onCamera(n)}
+                  compact
+                  fill={fill}
+                  className="rounded-none border-0"
+                />
+              </div>
+            ))}
+          </div>
+        ))
       ) : fill ? (
         <div className="min-h-0 flex-1 bg-media-backdrop" />
       ) : null}

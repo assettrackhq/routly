@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ReactNode, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import TestRenderer from 'react-test-renderer';
@@ -14,30 +14,64 @@ vi.mock('@/components/domain/vehicle-icon', () => ({ UnitVehicle: () => null }))
 
 import { CardMenu } from './CardRows';
 import { CardTabs } from './CardTabs';
-import { showRow } from './rows';
+import { type Rows, rowsCodec, showRow } from './rows';
 import { UnitCard } from './UnitCard';
 
-const card = (one: Unit, role: Me['role'] = 'owner') =>
+const card = (one: Unit, role: Me['role'] = 'owner', rows: Rows = rowsCodec.decode('')) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <UnitCard
         unit={one}
         me={{ role } as Me}
         path={[]}
+        rows={rows}
+        onRows={() => {}}
+        module={null}
+        titleTo={`/units/${one.id}`}
         chips={[]}
         onChips={() => {}}
         onModule={() => {}}
         onBack={() => {}}
-      />
+      >
+        {null}
+      </UnitCard>
     </MemoryRouter>,
   );
 
 const stripOf = (html: string) =>
-  html.match(/<div class="shrink-0 px-2 py-2"><div[^>]*>([\s\S]*?)<\/div><\/div>/)?.[1] ?? '';
+  html.match(
+    /<div class="sticky top-0 z-20 shrink-0 bg-card px-4 py-2"><div[^>]*>([\s\S]*?)<\/div><\/div>/,
+  )?.[1] ?? '';
 const tabsOf = (strip: string) =>
   [...strip.matchAll(/<button[^>]*aria-pressed="(true|false)"[^>]*>([^<]*)<\/button>/g)].map(
     ([, pressed, label]) => `${label}:${pressed}`,
   );
+
+function Card({ initial, onLatest }: { initial: Rows; onLatest: (next: Rows) => void }): ReactNode {
+  const [rows, setRows] = useState<Rows>(initial);
+  return (
+    <MemoryRouter>
+      <UnitCard
+        unit={unit('v1', 'Van 1', 'AB 1', 'moving', {})}
+        me={{ role: 'owner' } as Me}
+        path={[]}
+        rows={rows}
+        onRows={(next) => {
+          onLatest(next);
+          setRows(next);
+        }}
+        module={null}
+        titleTo="/units/v1"
+        chips={[]}
+        onChips={() => {}}
+        onModule={() => {}}
+        onBack={() => {}}
+      >
+        {null}
+      </UnitCard>
+    </MemoryRouter>
+  );
+}
 
 it('has a video tab for a unit with a camera, online or not, and none without one', () => {
   expect(card(unit('v1', 'Van 1', 'AB 1', 'moving', {}))).toContain('>Video<');
@@ -57,15 +91,13 @@ it('has a commands tab for a person who may send one, with or without a camera',
 });
 
 it('shows the module tabs as pressed buttons in one strip, in the stored order', () => {
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) =>
-      key === 'fs.card.rows' ? 'commands:1,timeline:1,info:1,video:1' : null,
-    setItem: () => {},
-  });
-  const html = card(unit('v1', 'Van 1', 'AB 1', 'moving', {}));
-  vi.unstubAllGlobals();
+  const html = card(
+    unit('v1', 'Van 1', 'AB 1', 'moving', {}),
+    'owner',
+    rowsCodec.decode('commands:1,timeline:1,info:1,video:1'),
+  );
   const strip = stripOf(html);
-  expect(html.match(/class="shrink-0 px-2 py-2"/g) ?? []).toHaveLength(1);
+  expect(html.match(/class="sticky top-0 z-20 shrink-0 bg-card px-4 py-2"/g) ?? []).toHaveLength(1);
   expect(strip.match(/<button/g) ?? []).toHaveLength(4);
   expect(tabsOf(strip)).toEqual(['Commands:false', 'Timeline:false', 'Info:false', 'Video:false']);
 });
@@ -83,20 +115,16 @@ it('hiding a tab in the card menu takes it out of the strip at once', async () =
     getItem: (key: string) => kept.get(key) ?? null,
     setItem: (key: string, value: string) => void kept.set(key, value),
   });
+  let latest: Rows = rowsCodec.decode('');
   let renderer!: TestRenderer.ReactTestRenderer;
   await act(async () => {
     renderer = TestRenderer.create(
-      <MemoryRouter>
-        <UnitCard
-          unit={unit('v1', 'Van 1', 'AB 1', 'moving', {})}
-          me={{ role: 'owner' } as Me}
-          path={[]}
-          chips={[]}
-          onChips={() => {}}
-          onModule={() => {}}
-          onBack={() => {}}
-        />
-      </MemoryRouter>,
+      <Card
+        initial={rowsCodec.decode('')}
+        onLatest={(next) => {
+          latest = next;
+        }}
+      />,
     );
   });
   const labels = () =>
@@ -110,7 +138,7 @@ it('hiding a tab in the card menu takes it out of the strip at once', async () =
     menu.props.onRows(showRow(menu.props.rows, 'timeline', false));
   });
   expect(labels()).toEqual(['Info', 'Video', 'Commands']);
-  expect(kept.get('fs.card.rows')).toContain('timeline:0');
+  expect(latest).toContainEqual({ key: 'timeline', on: false });
   await act(async () => renderer.unmount());
   vi.unstubAllGlobals();
 });
