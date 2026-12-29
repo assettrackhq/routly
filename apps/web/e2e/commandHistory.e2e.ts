@@ -115,7 +115,7 @@ test('a full queue names the command that goes before one more is sent', async (
 
 test('the audit filter for commands shows their unit, template and status', async ({ page }) => {
   const { unit } = await stand(page);
-  let asked = '';
+  let asked: string | null = null;
   await page.route('**/v1/audit?*', (route) => {
     asked = new URL(route.request().url()).searchParams.get('action') ?? '';
     return route.fulfill({
@@ -151,7 +151,11 @@ test('the audit filter for commands shows their unit, template and status', asyn
       },
     });
   });
-  await page.goto('/log/audit');
+  // A link kept from when the page had an Important switch opens the whole list.
+  await page.goto('/log/audit?only=important');
+  await expect.poll(() => asked).toBe('');
+  await expect(page.getByRole('button', { name: 'Agents', exact: true })).toBeVisible();
+  await expect(page.getByText('Important', { exact: true })).toHaveCount(0);
   const search = page.getByPlaceholder('Search the audit');
   await search.fill('command');
   await page.getByText('Commands', { exact: true }).last().click();

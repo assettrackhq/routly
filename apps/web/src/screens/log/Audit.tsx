@@ -28,7 +28,7 @@ import { commandsOnly, opensUnits, openUnits } from './auditCommands';
 import { exportAudit } from './auditExport';
 import type { Names } from './auditPlaces';
 import { type AuditRow, foldRuns } from './auditRuns';
-import { actionLabel, actionTone, IMPORTANT_ACTIONS, KNOWN_ACTIONS } from './auditText';
+import { actionLabel, actionTone, KNOWN_ACTIONS } from './auditText';
 
 /** Days back from today, today included; the address keeps the count so a link stays relative. */
 const PERIODS = [1, 7, 30] as const;
@@ -42,7 +42,6 @@ const SORTS: Record<string, string> = { time: 'at', actor: 'actor', action: 'act
 
 export function AuditSettings() {
   const { params, set, setMany, page, setPage } = useUrlFilters();
-  const important = params.get('only') === 'important';
   const who = WHO.find((k) => k === params.get('kind')) ?? 'all';
   const sort = params.get('sort');
   const order: Order = sort
@@ -55,16 +54,14 @@ export function AuditSettings() {
   /** The filters alone, without the page: what the export walks. */
   const filters = useMemo(() => {
     const q = new URLSearchParams();
-    for (const key of ['q', 'actor', 'kind', 'target', 'sort', 'dir']) {
+    for (const key of ['q', 'actor', 'kind', 'target', 'action', 'sort', 'dir']) {
       const value = params.get(key);
       if (value) q.set(key, value);
     }
-    const action = important ? IMPORTANT_ACTIONS.join(',') : params.get('action');
-    if (action) q.set('action', action);
     const days = Number(params.get('period'));
     if (days > 0) q.set('from', lastDays(days).from);
     return q;
-  }, [params, important]);
+  }, [params]);
 
   const { data, error } = useLoad<AuditPage>(`/audit?${filters}&page=${page}`);
   const { data: people } = useLoad<People>('/users');
@@ -106,7 +103,7 @@ export function AuditSettings() {
     () => (data ? openUnits(sort ? data.entries : foldRuns(data.entries, open), open) : undefined),
     [data, sort, open],
   );
-  const commands = !important && commandsOnly(params.get('action'));
+  const commands = commandsOnly(params.get('action'));
   const exported = useSend();
 
   const chip = (key: string, text: (v: string) => string) => {
@@ -156,7 +153,7 @@ export function AuditSettings() {
           ...KNOWN_ACTIONS.map((a) => ({
             group: m.settings_term_action(),
             label: a.label,
-            pick: () => setMany({ action: a.value, only: null }),
+            pick: () => set('action', a.value),
           })),
           ...actors.map((a) => ({
             group: m.common_term_user(),
@@ -179,16 +176,6 @@ export function AuditSettings() {
                   { value: 'all', label: m.common_select_all() },
                   { value: 'person', label: m.settings_select_audit_people() },
                   { value: 'agent', label: m.settings_select_audit_agents() },
-                ]}
-              />
-              <Segmented
-                value={important ? 'important' : 'all'}
-                onChange={(next) =>
-                  setMany({ only: next === 'important' ? 'important' : null, action: null })
-                }
-                options={[
-                  { value: 'all', label: m.common_select_all() },
-                  { value: 'important', label: m.settings_select_audit_important() },
                 ]}
               />
               <GearMenu

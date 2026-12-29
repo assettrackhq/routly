@@ -237,8 +237,6 @@ const WARNING = new Set([
   'webhooks.roll',
 ]);
 
-export const IMPORTANT_ACTIONS = [...DANGER, ...WARNING];
-
 export function actionTone(action: string): Tone {
   return DANGER.has(action) ? 'danger' : WARNING.has(action) ? 'warning' : 'neutral';
 }
