@@ -23,6 +23,7 @@ const { hashPassword } = await import('../auth/password.js');
 const { connectionStatus, credentialFor, ensureHostId } = await import('../access/chatgpt.js');
 const { contextOf } = await import('../access/chatgptRenew.js');
 const { env } = await import('../config/env.js');
+const { limits } = await import('../config/limits.js');
 const { clearJwksCache } = await import('../infra/chatgptToken.js');
 const { seal, unseal } = await import('../infra/sealed.js');
 const { createChatGptAssistant } = await import('../domain/assistant/provider.js');
@@ -474,6 +475,26 @@ it('refuses plain-http deposits, support sessions and API keys', async () => {
   });
   expect(insecure.status).toBe(403);
   expect(await insecure.json()).toMatchObject({ error: expect.stringContaining('HTTPS') });
+
+  /// A direct plain-http caller cannot vouch for itself with a forwarded header; only a
+  /// configured trusted proxy is believed.
+  const spoofed = await call('POST', 'http://fleet.example.com/v1/ask-panel/connection', {
+    body: {},
+    headers: { 'x-forwarded-proto': 'https' },
+  });
+  expect(spoofed.status).toBe(403);
+  const edge = limits.edge as { trustedProxies: number };
+  const was = edge.trustedProxies;
+  edge.trustedProxies = 1;
+  try {
+    const proxied = await call('POST', 'http://fleet.example.com/v1/ask-panel/connection', {
+      body: {},
+      headers: { 'x-forwarded-proto': 'https' },
+    });
+    expect(proxied.status).toBe(400);
+  } finally {
+    edge.trustedProxies = was;
+  }
 
   expect((await call('GET', '/v1/ask-panel/connection')).status).toBe(401);
   expect((await call('DELETE', '/v1/ask-panel/connection')).status).toBe(401);
