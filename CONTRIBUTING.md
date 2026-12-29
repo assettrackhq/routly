@@ -45,6 +45,7 @@ pnpm check
 pnpm max-lines
 node scripts/import-cycles.mjs
 pnpm duplicates
+node scripts/type-assertions.mjs
 pnpm -r type-check
 pnpm mobile-types
 pnpm -r test

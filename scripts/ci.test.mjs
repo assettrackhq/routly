@@ -111,6 +111,8 @@ const UNGATED = [
   'node scripts/import-cycles.mjs',
   'node --test scripts/import-cycles.test.mjs',
   'test "$DUPLICATES" = success',
+  'node scripts/type-assertions.mjs',
+  'node --test scripts/type-assertions.test.mjs',
 ];
 // Each evidence upload also holds its own console gate and file hash; without files none is empty.
 const isEvidence = (step) =>
