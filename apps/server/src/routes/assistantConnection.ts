@@ -19,10 +19,20 @@ const INSECURE = { error: 'The ChatGPT connection must be deposited over HTTPS.'
 
 type Socket = { remoteAddress?: string; encrypted?: boolean };
 
+function field(value: unknown, key: string): unknown {
+  return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
+}
+
 /// The Node socket behind the request, or null under app.request() in a test.
 function nodeSocket(c: Context): Socket | null {
-  const env = c.env as { incoming?: { socket?: Socket } } | undefined;
-  return env?.incoming?.socket ?? null;
+  const socket = field(field(c.env, 'incoming'), 'socket');
+  if (typeof socket !== 'object' || socket === null) return null;
+  const remoteAddress = field(socket, 'remoteAddress');
+  const encrypted = field(socket, 'encrypted');
+  return {
+    remoteAddress: typeof remoteAddress === 'string' ? remoteAddress : undefined,
+    encrypted: typeof encrypted === 'boolean' ? encrypted : undefined,
+  };
 }
 
 function loopbackPeer(ip: string): boolean {
