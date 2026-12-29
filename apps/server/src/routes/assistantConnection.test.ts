@@ -172,16 +172,21 @@ type CallOptions = {
   cookie?: string;
   body?: unknown;
   headers?: Record<string, string>;
+  env?: Record<string, unknown>;
 };
 async function call(method: string, path: string, opts: CallOptions = {}) {
   const headers: Record<string, string> = { ...(opts.headers ?? {}) };
   if (opts.body !== undefined) headers['content-type'] = 'application/json';
   if (opts.cookie) headers.cookie = opts.cookie;
-  return app.request(path, {
-    method,
-    headers,
-    body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-  });
+  return app.request(
+    path,
+    {
+      method,
+      headers,
+      body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+    },
+    opts.env as never,
+  );
 }
 
 async function handoff(cookie: string, client = 'routly-cli on test') {
@@ -476,25 +481,38 @@ it('refuses plain-http deposits, support sessions and API keys', async () => {
   expect(insecure.status).toBe(403);
   expect(await insecure.json()).toMatchObject({ error: expect.stringContaining('HTTPS') });
 
-  /// A direct plain-http caller cannot vouch for itself with a forwarded header; only a
-  /// configured trusted proxy is believed.
-  const spoofed = await call('POST', 'http://fleet.example.com/v1/ask-panel/connection', {
-    body: {},
-    headers: { 'x-forwarded-proto': 'https' },
-  });
-  expect(spoofed.status).toBe(403);
   const edge = limits.edge as { trustedProxies: number };
   const was = edge.trustedProxies;
+  /// The socket decides the transport: a plain socket never looks encrypted, whatever the URL
+  /// target or the headers claim.
+  const socket = (remoteAddress: string, encrypted = false) => ({
+    incoming: { socket: { remoteAddress, encrypted } },
+  });
+  const post = (path: string, env?: Record<string, unknown>, headers?: Record<string, string>) =>
+    call('POST', path, { body: {}, env, headers });
+  const httpsTarget = 'https://fleet.example.com/v1/ask-panel/connection';
+  expect((await post(httpsTarget, socket('203.0.113.5'))).status).toBe(403);
+  expect(
+    (await post(httpsTarget, socket('203.0.113.5'), { 'x-forwarded-proto': 'https' })).status,
+  ).toBe(403);
+  expect((await post('/v1/ask-panel/connection', socket('203.0.113.5'))).status).toBe(403);
   edge.trustedProxies = 1;
   try {
-    const proxied = await call('POST', 'http://fleet.example.com/v1/ask-panel/connection', {
-      body: {},
-      headers: { 'x-forwarded-proto': 'https' },
-    });
-    expect(proxied.status).toBe(400);
+    expect((await post(httpsTarget, socket('203.0.113.5'))).status).toBe(403);
+    expect(
+      (await post(httpsTarget, socket('203.0.113.5'), { 'x-forwarded-proto': 'https' })).status,
+    ).toBe(403);
+    expect(
+      (await post(httpsTarget, socket('172.18.0.4'), { 'x-forwarded-proto': 'https' })).status,
+    ).toBe(400);
   } finally {
     edge.trustedProxies = was;
   }
+  expect(
+    (await post(httpsTarget, socket('203.0.113.5', true), { 'x-forwarded-proto': 'http' })).status,
+  ).toBe(400);
+  expect((await post('/v1/ask-panel/connection', socket('127.0.0.1'))).status).toBe(400);
+  expect((await post('/v1/ask-panel/connection', socket('::ffff:127.0.0.1'))).status).toBe(400);
 
   expect((await call('GET', '/v1/ask-panel/connection')).status).toBe(401);
   expect((await call('DELETE', '/v1/ask-panel/connection')).status).toBe(401);

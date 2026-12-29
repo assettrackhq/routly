@@ -2,11 +2,12 @@
 // under a console approval, and disconnect with a confirmation from OpenAI. Tokens only travel
 // from the terminal to the install, over HTTPS, and are sealed before they touch storage.
 import { chatGptDeposit } from '@routly/contract';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { connectionStatus, depositConnection, disconnectConnection } from '../access/chatgpt.js';
 import { limits } from '../config/limits.js';
 import { currentOrg } from '../db/org.js';
 import { callerIp } from '../infra/audit.js';
+import { privateAddress } from '../infra/outbound.js';
 import { loopbackHost } from '../infra/publicOrigin.js';
 import { audited, bodyOf, signedIn, type Vars } from './kit.js';
 
@@ -16,22 +17,38 @@ const ELSEWHERE = { error: 'a key cannot use this route: speak MCP at /v1/mcp' }
 const SUPPORT = { error: 'A support session cannot change the ChatGPT connection.' };
 const INSECURE = { error: 'The ChatGPT connection must be deposited over HTTPS.' };
 
-/// The deposit carries live tokens, so it is refused unless the request itself arrived over TLS,
-/// as the connection reports it or as a terminating proxy forwarded it: a configured public
-/// origin says where the install lives, not how this request travelled. X-Forwarded-Proto counts
-/// only when FS_TRUSTED_PROXIES names at least one proxy in front of the server, the same gate
-/// callerIp applies to X-Forwarded-For, so a direct plain-http caller cannot spoof the header. A
-/// plain-http request is accepted only on a loopback development host.
-function secureTransport(
-  url: string,
-  forwarded: string | undefined,
-  trustedProxies: number,
-): boolean {
-  const asked = new URL(url);
-  const scheme =
-    trustedProxies > 0 && forwarded === 'https' ? 'https' : asked.protocol.replace(/:$/, '');
-  if (scheme === 'https') return true;
-  return scheme === 'http' && loopbackHost(asked.host);
+type Socket = { remoteAddress?: string; encrypted?: boolean };
+
+/// The Node socket behind the request, or null under app.request() in a test.
+function nodeSocket(c: Context): Socket | null {
+  const env = c.env as { incoming?: { socket?: Socket } } | undefined;
+  return env?.incoming?.socket ?? null;
+}
+
+function loopbackPeer(ip: string): boolean {
+  const plain = ip.replace(/^::ffff:/i, '');
+  return plain === '::1' || plain.startsWith('127.');
+}
+
+/// The deposit carries live tokens, so it is refused unless this request arrived over TLS. The
+/// socket decides, never the URL: an absolute request target or a forged Host cannot make a
+/// plain-http connection look encrypted. X-Forwarded-Proto: https counts only when the install
+/// trusts a proxy (FS_TRUSTED_PROXIES > 0) and the socket's peer is a loopback or private address
+/// (a same-host or container-network proxy, never a direct public caller). A loopback development
+/// host on a loopback peer is the one place plain http is accepted. With no socket, app.request()
+/// in a test stands in as a loopback development host.
+function secureTransport(c: Context): boolean {
+  const socket = nodeSocket(c);
+  if (!socket) return loopbackHost(new URL(c.req.url).host);
+  if (socket.encrypted === true) return true;
+  const peer = socket.remoteAddress ?? '';
+  if (
+    c.req.header('x-forwarded-proto') === 'https' &&
+    limits.edge.trustedProxies > 0 &&
+    privateAddress(peer)
+  )
+    return true;
+  return loopbackHost(new URL(c.req.url).host) && loopbackPeer(peer);
 }
 
 assistantConnection.get('/', signedIn, async (c) => {
@@ -43,8 +60,7 @@ assistantConnection.get('/', signedIn, async (c) => {
 
 assistantConnection.post('/', async (c) => {
   if (c.get('keyOffered')) return c.json(ELSEWHERE, 401);
-  if (!secureTransport(c.req.url, c.req.header('x-forwarded-proto'), limits.edge.trustedProxies))
-    return c.json(INSECURE, 403);
+  if (!secureTransport(c)) return c.json(INSECURE, 403);
   const parsed = chatGptDeposit.safeParse(await bodyOf<object>(c));
   if (!parsed.success) return c.json({ error: 'The deposit is incomplete or malformed.' }, 400);
   const done = await depositConnection(parsed.data, { ip: callerIp(c) });
