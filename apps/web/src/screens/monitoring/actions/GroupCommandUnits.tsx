@@ -1,20 +1,13 @@
 // The group's units in one table: who will receive the command and who will not, with a button to
 // leave a unit out of this send and one to take it back.
-import type { CommandTemplateCheck, CommandTemplateCheckUnit } from '@routly/contract';
+import type { CommandTemplateCheck } from '@routly/contract';
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { type Column, DataTable } from '@/components/ui/table';
 import { m } from '@/paraglide/messages.js';
+import { deviceReason } from './GroupCommandText';
 
 type Row = { id: string; name: string; reason: string | null; removed: boolean };
-
-/** A few words in place of the server's sentence, which the result table shows in full. */
-function reasonOf(unit: CommandTemplateCheckUnit, check: CommandTemplateCheck): string {
-  if (unit.protocol === null) return m.commands_text_reason_unknown();
-  return unit.protocol === check.protocol
-    ? m.commands_text_reason_model()
-    : m.commands_text_reason_device();
-}
 
 /** By name, not by who is connected: a new check must not move a row from under the pointer. */
 const byName = (a: Row, b: Row) => a.name.localeCompare(b.name, undefined, { numeric: true });
@@ -48,7 +41,7 @@ export function GroupCommandUnits({
   const refused: Row[] = check.refused.map((one) => ({
     id: one.unitId,
     name: one.unitName,
-    reason: reasonOf(one, check),
+    reason: deviceReason(one.protocol, check.protocol) ?? m.commands_text_reason_model(),
     removed: false,
   }));
   const will = receivers.filter((one) => !one.removed).sort(byName);

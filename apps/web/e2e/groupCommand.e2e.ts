@@ -101,8 +101,8 @@ test('the group lightning checks every unit, sends to the group and keeps failed
       await expect(table).toBeVisible();
       const rows = table.getByRole('row');
       await expect(rows).toHaveCount(4);
-      await expect(rows.nth(1)).toContainText('Refused');
-      await expect(rows.nth(2)).toContainText('Failed');
+      await expect(rows.nth(1)).toHaveText(/Refused\s*Different model$/);
+      await expect(rows.nth(2)).toHaveText(/Failed$/);
       await expect(rows.nth(3)).toContainText('Queued');
       const remove = sentDialog.getByRole('button', { name: 'Remove 1 queued', exact: true });
       await expect(remove).toBeVisible();

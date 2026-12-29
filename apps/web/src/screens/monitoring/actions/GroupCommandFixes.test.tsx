@@ -231,7 +231,7 @@ it('sends only queued confirmed removals for every checked unit and shows the re
   );
   expect(refused).not.toContain(changedQueue);
   const other = rows.find((one) => one.includes('Van 3'))!;
-  expect(other).toContain('Van 3 is model Other, not FMB tracker. No command was sent.');
+  expect(other).toBe('Van 3RefusedDifferent model');
   act(() => root.unmount());
 });
 
@@ -404,5 +404,31 @@ it('says in a few words why a unit cannot receive it', async () => {
     ],
   });
   expect(lines(root).slice(-2)).toEqual(['Van 3Different device type', 'Van 4Unknown device type']);
+  act(() => root.unmount());
+});
+
+it('says in the result why a unit got no command, and leaves what a device said to its history', async () => {
+  const gone = 'The target disappeared before its command was queued. No command was sent.';
+  const refused = (id: string, over: object) => target(id, { compatible: false, ...over });
+  const root = await open();
+  post.mockResolvedValueOnce({
+    ...run,
+    targets: [
+      refused('u1', { protocol: 'jt808', refusal: 'Van 1 speaks jt808, not teltonika.' }),
+      refused('u2', { protocol: null, refusal: 'Van 2 speaks an unknown protocol.' }),
+      refused('u3', { refusal: gone }),
+      target('u4', { state: 'failed', error: 'No answer after 3 tries' }),
+      target('u5', { state: 'answered', reply: 'rebooting' }),
+    ],
+  });
+  await act(async () => button(root, 'Send')!.props.onClick());
+  expect(root.root.findAllByType('tr').map(text)).toEqual([
+    'UnitStatus',
+    'Van 1RefusedDifferent device type',
+    'Van 2RefusedUnknown device type',
+    `Van 3Refused${gone}`,
+    'Van 4Failed',
+    'Van 5Delivered',
+  ]);
   act(() => root.unmount());
 });

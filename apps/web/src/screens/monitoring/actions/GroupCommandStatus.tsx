@@ -1,10 +1,11 @@
 // One sent group command: every target of the run, failed and refused units first.
+// What a device answered is in its unit's own command history, not here.
 import type { CommandTemplateRun } from '@routly/contract';
 import { Badge } from '@/components/ui/badge';
 import { type Column, DataTable } from '@/components/ui/table';
-import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { STATE_META } from '@/screens/unit/commands/meta';
+import { deviceReason } from './GroupCommandText';
 
 type Target = CommandTemplateRun['targets'][number];
 type StatusRow = Target & { id: string };
@@ -21,9 +22,15 @@ function statusOf(one: StatusRow) {
 const changedQueue =
   'The command could not be queued: The queue changed before the command was sent. Read the updated warning and confirm again.';
 
-function answerOf(one: StatusRow): string | null {
-  const said = one.refusal ?? one.error ?? one.reply;
-  return one.refusal === changedQueue ? m.commands_text_queue_changed() : said;
+/** Why a unit got no command: its own history has nothing to say it. */
+function reasonOf(one: StatusRow, run: CommandTemplateRun): string | null {
+  if (one.refusal === null) return null;
+  if (one.refusal === changedQueue) return m.commands_text_queue_changed();
+  const device = deviceReason(one.protocol, run.protocol);
+  if (device) return device;
+  return one.refusal.startsWith(`${one.unitName} is model `)
+    ? m.commands_text_reason_model()
+    : one.refusal;
 }
 
 export function GroupCommandStatus({ run }: { run: CommandTemplateRun }) {
@@ -42,25 +49,12 @@ export function GroupCommandStatus({ run }: { run: CommandTemplateRun }) {
       header: m.commands_table_status(),
       cell: (row) => {
         const meta = statusOf(row);
-        return <Badge tone={meta.tone}>{meta.label}</Badge>;
-      },
-    },
-    {
-      key: 'answer',
-      header: m.commands_table_answer(),
-      cell: (row) => {
-        const said = answerOf(row);
-        return said ? (
-          <span
-            className={cn(
-              'whitespace-normal wrap-anywhere',
-              (row.refusal || row.state === 'failed') && 'text-danger',
-            )}
-          >
-            {said}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">—</span>
+        const reason = reasonOf(row, run);
+        return (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <Badge tone={meta.tone}>{meta.label}</Badge>
+            {reason ? <span className="wrap-anywhere text-muted-foreground">{reason}</span> : null}
+          </div>
         );
       },
       className: 'whitespace-normal',
