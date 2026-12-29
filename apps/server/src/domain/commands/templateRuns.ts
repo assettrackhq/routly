@@ -208,7 +208,9 @@ export async function runTemplate(
       }
     }
     if (targets.length) await tx.insert(commandTemplateTarget).values(targets);
-    await logRun(tx, (await templateRun(runId))!, actor);
+    const stored = await templateRun(runId);
+    if (!stored) throw new Error('the run just stored cannot be read back');
+    await logRun(tx, stored, actor);
     return { runId, queued };
   });
   if ('error' in prepared) {
