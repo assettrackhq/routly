@@ -28,11 +28,12 @@ export function GroupCommandPreflight({
         <Problem error={m.commands_error_lost()} />
       ) : checkError ? (
         <Problem error={checkError} />
-      ) : !check ? (
-        <Skeletons n={3} className="h-10" />
-      ) : (
+      ) : null}
+      {check ? (
         <GroupCommandCheck check={check} />
-      )}
+      ) : !lost && !checkError ? (
+        <Skeletons n={3} className="h-10" />
+      ) : null}
       <Problem error={error} />
     </>
   );

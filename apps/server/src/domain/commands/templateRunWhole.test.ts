@@ -110,6 +110,7 @@ it('writes a missing log entry once on a repeat, from the stored run, and sends 
   await send(id);
   const [first] = await logged(id);
   await forget(id);
+  await db.update(unitCommand).set({ state: 'answered', reply: 'ok' });
   await db.update(vehicle).set({ name: 'Renamed' }).where(eq(vehicle.id, 'w1'));
   try {
     await send(id);

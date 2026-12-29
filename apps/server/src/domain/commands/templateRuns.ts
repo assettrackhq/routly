@@ -66,7 +66,8 @@ function sameMembers(actual: readonly string[], checked: readonly string[]): boo
 }
 
 /// The run's one audit row, in the transaction the caller holds: a send whose row cannot be written
-/// does not happen. The targets are as they were queued; how each ended is read beside the row.
+/// does not happen. Every accepted target is written as queued, in a late row too; how each ended is
+/// read beside the row.
 async function logRun(tx: Tx, run: CommandTemplateRun, actor: Actor): Promise<void> {
   await writeAudit(
     {
@@ -84,7 +85,10 @@ async function logRun(tx: Tx, run: CommandTemplateRun, actor: Actor): Promise<vo
         properties: run.properties,
         profiles: run.profiles,
         target: run.groupId === null ? { unitId: run.unitIds[0] } : { groupId: run.groupId },
-        targets: run.targets.map(({ reply: _, error: __, ...one }) => one),
+        targets: run.targets.map(({ reply: _, error: __, ...one }) => ({
+          ...one,
+          state: one.compatible ? 'queued' : null,
+        })),
         unitIds: run.unitIds,
         sentAt: run.createdAt,
       },

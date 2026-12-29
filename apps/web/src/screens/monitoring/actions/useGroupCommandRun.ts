@@ -109,8 +109,10 @@ export function useGroupCommandRun({
 
   const named = (text: string) => `${template.name}, ${group.name}: ${text}`;
 
+  // After a lost answer this sends again under the same question id: the server answers a stored run
+  // as it is, and one that was never stored is sent now, by the check on screen.
   const send = async (check: CommandTemplateCheck | null) => {
-    if (!check || busy || lost || sending.current) return;
+    if (!check || busy || sending.current) return;
     sending.current = true;
     setBusy(true);
     setError(null);
@@ -140,7 +142,10 @@ export function useGroupCommandRun({
       const text = open.current ? receipt.text : named(receipt.text);
       if (receipt.failed) say(text, { failed: true });
       else say(text);
-      if (open.current) setRun(answer);
+      if (open.current) {
+        setRun(answer);
+        setLost(false);
+      }
     } catch (failed) {
       const failure = failed as Error;
       const lostAnswer = !(failure instanceof ApiError) || failure.status >= 500;
