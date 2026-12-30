@@ -41,6 +41,7 @@ import { TRASH_ROUTES } from './trash.js';
 import { TRIP_ROUTES } from './trips.js';
 import { UNIT_GROUP_ROUTES } from './unitGroups.js';
 import { UNIT_IMPORT_ROUTES } from './unitImport.js';
+import { UNIT_MODEL_ROUTES } from './unitModels.js';
 import { UNIT_VIEW_ROUTES } from './unitViews.js';
 import { WEBHOOK_ROUTES } from './webhooks.js';
 import { ZONE_GROUP_ROUTES, ZONE_ROUTES } from './zones.js';
@@ -78,6 +79,7 @@ export const ROUTES: Route[] = [
   ...WEBHOOK_ROUTES,
   ...TRASH_ROUTES,
   ...UNIT_IMPORT_ROUTES,
+  ...UNIT_MODEL_ROUTES,
   ...FLEET_ROUTES,
   ...TELEMETRY_ROUTES,
   ...SENSOR_ROUTES,

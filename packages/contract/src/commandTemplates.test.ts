@@ -1,11 +1,7 @@
 import { expect, it } from 'vitest';
 import { unitCommandSendBody } from './commands.js';
-import {
-  commandTemplateRunBody,
-  coversModel,
-  newCommandTemplate,
-  TEMPLATE_MODELS,
-} from './commandTemplates.js';
+import { commandTemplateRunBody, newCommandTemplate, TEMPLATE_MODELS } from './commandTemplates.js';
+import { coversModel } from './plain/unitModels.js';
 import { parseTemplateQuestion } from './templateQuestion.js';
 
 const base = {

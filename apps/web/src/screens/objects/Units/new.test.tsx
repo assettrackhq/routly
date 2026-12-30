@@ -1,11 +1,24 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Settings, Unit } from '@/api';
 import { DialRows } from './connect';
 import { mayAddUnits } from './locked';
 import { type Draft, NewUnitPanel } from './new';
 import { protocolMismatch } from './protocol-step';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const stubPhone = () =>
+  vi.stubGlobal('window', {
+    matchMedia: () => ({
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
+  });
 
 const BLANK: Draft = { name: 'Van', plate: '', ident: '', cameraChannels: 2 };
 const panel = (draft: Draft) =>
@@ -39,6 +52,13 @@ describe('adding a device', () => {
     expect(html).toContain('JT/T 808 camera (BSJ, Jimi, Streamax…)');
     expect(html).toContain('Teltonika tracker');
     expect(html).toContain('Streamax N9M camera (AD Plus…)');
+  });
+
+  it('keeps the model row and its chosen value on a phone', () => {
+    stubPhone();
+    const html = panel({ ...BLANK, protocol: 'teltonika', model: 'Teltonika FMB920' });
+    expect(html).toContain('Model');
+    expect(html).toContain('Teltonika FMB920');
   });
 
   it('asks a Teltonika tracker for its IMEI and no channels', () => {

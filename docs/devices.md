@@ -2,7 +2,9 @@
 
 What a camera, a recorder or a tracker sends reaches the platform as a message of two parts: the
 **standard** GNSS fix, the same for every device, and the device's own **parameters**. This page
-lists what each protocol adapter in `gateway/` sends, and how a device is added.
+lists what each protocol adapter in `gateway/` sends, and how a device is added. The compact model
+catalogue the console offers, and what is known of each model's commands and settings, is in
+[docs/unit-models.md](unit-models.md).
 
 ## Names
 

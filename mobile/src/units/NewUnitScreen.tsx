@@ -19,6 +19,7 @@ import {
   PROTOCOL_NAMES,
   UNIT_PROTOCOLS,
 } from './drafts';
+import { ModelPicker } from './ModelPicker';
 
 function NewUnitForm({
   canWrite,
@@ -33,6 +34,7 @@ function NewUnitForm({
   const [draft, setDraft] = useState(blankNewUnit);
   const [localError, setLocalError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
+  const [pickingModel, setPickingModel] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   // State feedback lands after a render; this reference stops a second tap in the same frame.
   const sending = useRef(false);
@@ -124,13 +126,31 @@ function NewUnitForm({
           onChangeText={(plate) => change((held) => ({ ...held, plate }))}
           autoCapitalize="characters"
         />
-        <RowField
-          label="Model"
-          value={draft.model}
-          onChangeText={(model) => change((held) => ({ ...held, model }))}
-          autoCapitalize="words"
+        <ListRow
+          title="Model"
+          value={draft.model.trim() || 'None'}
+          onPress={
+            canWrite
+              ? () => {
+                  feel.tap();
+                  setPickingModel(true);
+                }
+              : undefined
+          }
+          chevron={canWrite}
         />
       </Group>
+      {pickingModel ? (
+        <ModelPicker
+          protocol={draft.protocol ?? null}
+          value={draft.model}
+          onSelect={(model) => {
+            change((held) => ({ ...held, model }));
+            setPickingModel(false);
+          }}
+          onCancel={() => setPickingModel(false)}
+        />
+      ) : null}
       <Group title="Protocol" note="Optional; the server recognises the device ID when left out.">
         <ListRow
           title="Not specified"

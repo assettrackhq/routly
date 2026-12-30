@@ -1,7 +1,8 @@
 // Whether a unit can take a saved command, why not, and the sentence a run stores for that refusal.
 import { COMMANDS_BY_PROTOCOL, type CommandName } from './commands.js';
-import { coversModel, type SupportedProtocol } from './commandTemplates.js';
+import type { SupportedProtocol } from './commandTemplates.js';
 import type { DeviceProtocol } from './ingest.js';
+import { coversModel } from './plain/unitModels.js';
 
 const EITHER = new Intl.ListFormat('en', { type: 'disjunction' });
 

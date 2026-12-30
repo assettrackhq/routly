@@ -121,6 +121,7 @@
   "settings_button_make_link": "Make a link",
   "settings_button_new_unit": "New unit",
   "settings_button_push_closed_tab": "Also when no tab is open",
+  "settings_button_use_model": "Use “{model}”",
   "settings_dialog_backup_codes_title": "Your backup codes",
   "settings_dialog_apply_template_group_title": "Apply {template} to a unit group",
   "settings_dialog_enter_code_title": "Enter the code",
@@ -159,6 +160,7 @@
   "settings_field_letter_body": "Body",
   "settings_field_letter_subject": "Subject",
   "settings_field_mailed": "Mailed",
+  "settings_field_model_search": "Search or type a model…",
   "settings_field_motion": "Motion",
   "settings_field_only_from": "Only from",
   "settings_field_openai_verification": "Verification token",
@@ -291,6 +293,9 @@
   "settings_term_min_parking_time": "Minimum parking time",
   "settings_term_min_trip_distance": "Minimum trip distance",
   "settings_term_min_trip_time": "Minimum trip time",
+  "settings_term_models_catalogue": "Catalogue",
+  "settings_term_models_families": "Families",
+  "settings_term_models_fleet": "In the fleet",
   "settings_term_movement_detection": "Movement detection",
   "settings_term_paint_black": "Black",
   "settings_term_paint_blue": "Blue",
@@ -464,6 +469,7 @@
   "settings_tip_commissioning": "A row is ready when its camera is on air with a satellite fix, a working SD card, a clear lens and a first clip.",
   "settings_tip_series": "Series {n}",
   "settings_tip_contrast": "Hard to read on this colour ({ratio}:1)",
+  "settings_tip_models_protocol": "Models shown are for the protocol this unit joins as; a brand does not decide it.",
   "settings_receipt_audit_exporting": "Gathering the audit log…",
   "settings_text_sensor_on_units": [
     {

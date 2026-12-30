@@ -2,7 +2,13 @@
 // where one nobody has yet can be typed.
 
 import * as Popover from '@radix-ui/react-popover';
-import { coversModel, modelKey, TEMPLATE_MODELS, TEMPLATE_TITLE } from '@routly/contract';
+import {
+  coversModel,
+  modelChoices,
+  modelKey,
+  TEMPLATE_MODELS,
+  TEMPLATE_TITLE,
+} from '@routly/contract';
 import { useState } from 'react';
 import { type Unit, type Units, useLoad } from '@/api';
 import { ChevronDown, Plus, X } from '@/components/icons';
@@ -18,19 +24,16 @@ import type { Question } from './draft';
 
 type Device = Pick<Unit, 'protocol' | 'expectedProtocol' | 'model'>;
 
-/** Every model to choose from with its number of units: the chosen ones and those units have. A
- *  unit's model may be longer than a template takes, and is not offered then. */
+/** Every model to choose from with its number of units: the chosen ones, those the units of the
+ *  protocol have, and the catalogue's devices for it. A unit's model may be longer than a
+ *  template takes, and is not offered then; a family is left out because one exact name covers
+ *  one model. */
 export function modelsOf(units: Device[], protocol: Question['protocol'], chosen: string[]) {
-  const found = new Map(chosen.map((name) => [modelKey(name), { name, count: 0 }]));
-  for (const unit of units) {
-    const key = modelKey(unit.model);
-    if (!key || unit.model.trim().length > TEMPLATE_TITLE) continue;
-    if ((unit.protocol ?? unit.expectedProtocol) !== protocol) continue;
-    const one = found.get(key) ?? { name: unit.model.trim(), count: 0 };
-    one.count += 1;
-    found.set(key, one);
-  }
-  return [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const fleet = units.filter((unit) => unit.model.trim().length <= TEMPLATE_TITLE);
+  return modelChoices({ protocol, fleet, chosen, kinds: ['model'] }).map(({ name, count }) => ({
+    name,
+    count,
+  }));
 }
 
 export function ModelsField({

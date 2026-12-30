@@ -27,6 +27,7 @@ import { hasCamera } from '@/domain/camera';
 import { rememberReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
 import { DeviceRows } from './DeviceRows';
+import { ModelMenu } from './ModelPick';
 import { TripRows } from './TripRows';
 import { COLOR_NAME, ICON_NAME } from './unit-names';
 import { VehicleIcon } from './vehicle-icon';
@@ -184,9 +185,10 @@ export function UnitRows({
           disabled={!mayWrite}
           onChange={(color) => pick({ color: color as Unit['color'] })}
         />
-        <TextRow
+        <ModelMenu
           icon={Truck}
           label={m.common_term_model()}
+          protocol={kind}
           value={unit.model}
           placeholder={m.settings_text_not_reported()}
           disabled={!mayWrite}

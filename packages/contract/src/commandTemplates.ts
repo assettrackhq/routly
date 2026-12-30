@@ -13,6 +13,7 @@ import {
 } from './commands.js';
 import type { DeviceProtocol } from './ingest.js';
 import { TEMPLATE_REVISION_CONFLICT } from './plain/commands.js';
+import { modelKey } from './plain/unitModels.js';
 
 export type { CommandName as CommandTemplateName } from './commands.js';
 
@@ -42,11 +43,6 @@ const title = z.string().trim().min(1).max(TEMPLATE_TITLE);
 /** How many models one template covers. Protects the server: the list is copied into every run and
  *  named in full in every refusal, and a protocol's whole device family still fits. */
 export const TEMPLATE_MODELS = 50;
-/** Two spellings of one device model: spaces around it and letter case do not tell them apart. */
-export const modelKey = (model: string) => model.trim().toLowerCase();
-/** Whether a unit of this model is one the template is for. */
-export const coversModel = (profiles: string[], model: string) =>
-  profiles.some((one) => modelKey(one) === modelKey(model));
 
 const profiles = z
   .array(title)

@@ -55,6 +55,7 @@ export * from './trips.js';
 export * from './unitGroups.js';
 export * from './unitImport.js';
 export * from './unitInput.js';
+export * from './unitModels.js';
 export * from './unitProtocols.js';
 export * from './unitTrip.js';
 export * from './unitViews.js';

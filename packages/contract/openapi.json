@@ -11274,6 +11274,44 @@
         "x-routly-action": "settings.write"
       }
     },
+    "/v1/unit-models": {
+      "get": {
+        "summary": "Device models the catalogue offers for each protocol, for unit forms and templates.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitModels"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/vehicles": {
       "get": {
         "summary": "Every unit, vehicle and camera together as the console shows them.",
@@ -34474,6 +34512,56 @@
           }
         },
         "required": ["lines", "newGroups", "applied"],
+        "additionalProperties": false
+      },
+      "UnitModel": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable across releases; a saved choice is the name, not this id."
+          },
+          "brand": {
+            "type": "string",
+            "enum": ["Teltonika", "Streamax"]
+          },
+          "model": {
+            "type": "string",
+            "description": "The model as an installer writes it, without the brand."
+          },
+          "kind": {
+            "type": "string",
+            "enum": ["model", "family"],
+            "description": "`model` is one device; `family` stands for a range the catalogue does not list."
+          },
+          "protocol": {
+            "type": "string",
+            "enum": ["jt808", "teltonika", "n9m"],
+            "description": "The protocol units of it join as, written on the entry and never read from the brand."
+          },
+          "profile": {
+            "description": "What the gateway must be told about the device, or null for none.",
+            "type": ["string", "null"]
+          },
+          "note": {
+            "description": "One sentence on what sets it apart or where support stops.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["id", "brand", "model", "kind", "protocol", "profile", "note"],
+        "additionalProperties": false
+      },
+      "UnitModels": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitModel"
+            }
+          }
+        },
+        "required": ["models"],
         "additionalProperties": false
       },
       "UnitPatch": {
