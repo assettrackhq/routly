@@ -39,6 +39,7 @@ export class TemplatePermissionError extends Error {
   }
 }
 export class TemplateTargetLimitError extends Error {}
+export class TemplateExclusionError extends Error {}
 export type TemplateRow = Omit<typeof commandTemplate.$inferSelect, 'orgId'>;
 export type Actor = { id: string; name: string; ip?: string };
 

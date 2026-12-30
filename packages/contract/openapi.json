@@ -5711,6 +5711,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "byName",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
           }
         ],
         "responses": {
@@ -22419,6 +22428,9 @@
       "CommandTemplateRun": {
         "type": "object",
         "properties": {
+          "byName": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -22441,7 +22453,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The target membership stored at submission."
+            "description": "The target membership at submission; a unit left out has no target."
           },
           "actorId": {
             "type": ["string", "null"]
@@ -22555,6 +22567,11 @@
                 "type": "string",
                 "const": "group"
               },
+              "selection": {
+                "description": "Exact-name group selection returned by the menu. Supply unchanged at check and run. Omit for a single template.",
+                "type": "string",
+                "minLength": 1
+              },
               "groupId": {
                 "type": "string",
                 "minLength": 1
@@ -22600,6 +22617,14 @@
                     "minLength": 1
                   }
                 }
+              },
+              "excludedUnitIds": {
+                "description": "Units of the group to leave out: no command, no queue change, no target. The checked lists still name every unit. 400 if one is not in the group or nobody is left to receive it.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             },
             "required": ["kind", "groupId", "revision"],
@@ -22638,6 +22663,9 @@
       "CommandTemplateTarget": {
         "type": "object",
         "properties": {
+          "matched": {
+            "$ref": "#/components/schemas/MatchedTemplate"
+          },
           "unitId": {
             "type": "string"
           },
@@ -24488,9 +24516,27 @@
         "required": ["email"],
         "additionalProperties": false
       },
+      "GroupCommandMenuQuery": {
+        "type": "object",
+        "properties": {
+          "byName": {
+            "type": "string",
+            "const": "1"
+          }
+        },
+        "additionalProperties": false
+      },
       "GroupCommandTemplate": {
         "type": "object",
         "properties": {
+          "selection": {
+            "description": "Exact-name group selection returned by the menu. Supply unchanged at check and run. Omit for a single template.",
+            "type": "string",
+            "minLength": 1
+          },
+          "mixed": {
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -25521,6 +25567,55 @@
           }
         },
         "required": ["configured"],
+        "additionalProperties": false
+      },
+      "MatchedTemplate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "command": {
+            "type": "string",
+            "enum": [
+              "output.set",
+              "device.message",
+              "config.get",
+              "config.set",
+              "reboot",
+              "position.request",
+              "custom"
+            ]
+          },
+          "protocol": {
+            "type": "string",
+            "enum": ["jt808", "teltonika"]
+          },
+          "profiles": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "description": "The unit models it is for, each compared case-insensitively at submission."
+          },
+          "properties": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": ["id", "revision", "command", "protocol", "profiles"],
         "additionalProperties": false
       },
       "McpInfo": {

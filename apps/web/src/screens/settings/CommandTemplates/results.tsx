@@ -70,14 +70,18 @@ export function RunResults({
   return (
     <section
       className="border-t border-border pt-3 grid gap-2"
-      aria-label={m.settings_command_result_member({
-        name: updated.templateName,
-        revision: updated.templateRevision,
-      })}
+      aria-label={
+        updated.byName
+          ? updated.templateName
+          : m.settings_command_result_member({
+              name: updated.templateName,
+              revision: updated.templateRevision,
+            })
+      }
     >
       <div className="flex flex-wrap items-center gap-2">
         <h4 className="font-medium">{updated.templateName}</h4>
-        <Badge>{COMMAND_LABEL[updated.command]()}</Badge>
+        {updated.byName ? null : <Badge>{COMMAND_LABEL[updated.command]()}</Badge>}
         <span className="text-caption text-muted-foreground">
           {at(updated.createdAt)}, {updated.actorName}
         </span>
@@ -104,6 +108,7 @@ export function RunResults({
               <li key={target.unitId} className="border-l-2 border-muted pl-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <span>{target.unitName}</span>
+                  {target.matched ? <Badge>{COMMAND_LABEL[target.matched.command]()}</Badge> : null}
                   {target.state ? (
                     <Badge tone={STATE_META[target.state].tone}>
                       {STATE_META[target.state].label}

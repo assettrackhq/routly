@@ -69,7 +69,7 @@ export function PanelScroll({
         'flex-1',
         tabbed && '[--strip:calc(var(--spacing-control)+1rem)] pointer-coarse:[--strip:3.75rem]',
         // The inner list has the one scrollbar: two would lie on each other at the same edge.
-        fill && '[container-type:size] [scrollbar-gutter:auto] [scrollbar-width:none] [&>div]:mr-0',
+        fill && '[container-type:size] [scrollbar-gutter:auto] [scrollbar-width:none]',
       )}
     >
       <div className={cn('flex flex-col', fill && 'min-h-[100cqh]')}>

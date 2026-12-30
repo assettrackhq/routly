@@ -88,11 +88,16 @@ export function SavedCommand({
         {warning}
       </OutputDialog>
     );
+  const values = carried(next);
+  const same = template.command === 'custom' && values === template.name;
   return (
     <CommandCheck
-      title={m.commands_dialog_confirm({ command: template.name, name: unit.name })}
-      text={COMMAND_LABEL[template.command]()}
-      values={carried(next)}
+      title={m.commands_dialog_confirm({
+        command: same ? COMMAND_LABEL.custom() : template.name,
+        name: unit.name,
+      })}
+      text={same ? '' : COMMAND_LABEL[template.command]()}
+      values={values}
       verb={unit.connected ? m.commands_button_send() : m.commands_button_queue()}
       {...ask}
     >

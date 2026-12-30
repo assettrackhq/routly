@@ -235,13 +235,14 @@ test('a fleet of thousands draws only the lines near the view, and every one can
     page.getByRole('list', { name }).locator(`li[aria-posinset="${place}"]`);
   // The last line is always drawn, so the one before it tells whether the list followed the scroll.
   const toEnd = async () => {
-    await expect(page.getByRole('listitem').first()).toBeInViewport();
-    await page
-      .locator('section div:has(> div > div > div > ul)')
-      .first()
-      .evaluate((box) => {
-        box.scrollTop = box.scrollHeight;
-      });
+    const first = page.getByRole('listitem').first();
+    await expect(first).toBeInViewport();
+    await first.evaluate((item) => {
+      let box = item.parentElement;
+      while (box && getComputedStyle(box).overflowY !== 'auto') box = box.parentElement;
+      if (!box || box.scrollHeight <= box.clientHeight) throw new Error('No scrollable fleet list');
+      box.scrollTop = box.scrollHeight;
+    });
     for (const place of [count - 1, count]) await expect(at(place)).toBeInViewport();
     expect(await page.locator('section li').count()).toBeLessThan(80);
   };

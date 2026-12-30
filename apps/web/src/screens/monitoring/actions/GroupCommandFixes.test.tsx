@@ -9,6 +9,7 @@ import { TEMPLATE_REVISION_CONFLICT } from '@routly/contract/plain';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
 vi.stubGlobal('window', {
@@ -43,17 +44,20 @@ vi.mock('@/components/ui/modal', () => ({
   Modal: ({
     open,
     title,
+    hint,
     footer,
     children,
   }: {
     open: boolean;
     title: string;
+    hint?: string;
     footer: React.ReactNode;
     children: React.ReactNode;
   }) =>
     open ? (
       <div role="dialog" aria-label={title}>
         <h2>{title}</h2>
+        {hint ? <p>{hint}</p> : null}
         <div>{children}</div>
         <footer>{footer}</footer>
       </div>
@@ -120,7 +124,7 @@ const unit = (
   replaced: [],
   ...over,
 });
-const check: CommandTemplateCheck = {
+const withQueue: CommandTemplateCheck = {
   templateId: template.id,
   templateName: template.name,
   templateRevision: template.revision,
@@ -137,6 +141,10 @@ const check: CommandTemplateCheck = {
     }),
   ],
   refused: [unit('u3', 'Van 3', { refusal: 'Model Other, not FMB tracker' })],
+};
+const check: CommandTemplateCheck = {
+  ...withQueue,
+  queued: withQueue.queued.map((one) => ({ ...one, removed: [], replaced: [] })),
 };
 const target = (
   unitId: string,
@@ -180,12 +188,13 @@ const run: CommandTemplateRun = {
 async function open(
   answer: CommandTemplateCheck | Error = check,
   shown: CommandTemplate = template,
+  onClose: () => void = () => {},
 ) {
   if (answer instanceof Error) post.mockRejectedValueOnce(answer);
   else post.mockResolvedValueOnce(answer);
   let root!: ReactTestRenderer;
   await act(async () => {
-    root = create(<GroupCommandDialog group={group} template={shown} onClose={() => {}} />);
+    root = create(<GroupCommandDialog group={group} template={shown} onClose={onClose} />);
   });
   return root;
 }
@@ -198,11 +207,15 @@ beforeEach(() => {
   load.reload.mockReset();
 });
 
-it('sends only queued confirmed removals for every checked unit and shows the refused reason', async () => {
-  const root = await open();
+it('sends only queued confirmed removals for every checked unit and names an unexpected refusal', async () => {
+  const onClose = vi.fn();
+  const root = await open(withQueue, template, onClose);
+  expect(button(root, 'Send')!.props.disabled).toBe(true);
+  act(() => root.root.findByType('input').props.onChange({ currentTarget: { checked: true } }));
+  expect(button(root, 'Send')!.props.disabled).toBe(false);
   post.mockResolvedValueOnce(run);
   await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
+    button(root, 'Send')!.props.onClick();
     await Promise.resolve();
     await Promise.resolve();
   });
@@ -219,87 +232,73 @@ it('sends only queued confirmed removals for every checked unit and shows the re
       u3: [],
     },
   });
-  const rows = root.root.findAllByType('tr').map((row) => text(row));
-  const refused = rows.find((one) => one.includes('Van 2'))!;
-  expect(refused).toContain('Refused');
-  expect(refused).toContain(
-    'Its queue changed, so nothing was sent to it. Send it from the unit itself.',
-  );
-  expect(refused).not.toContain(changedQueue);
-  const other = rows.find((one) => one.includes('Van 3'))!;
-  expect(other).toContain('Van 3 is model Other, not FMB tracker. No command was sent.');
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenCalledWith('Queued for 1 unit. Failed for Van 2.', { failed: true });
+  expect(say.mock.calls[0]![0]).not.toContain(changedQueue);
+  expect(say.mock.calls[0]![0]).not.toContain('Van 3');
   act(() => root.unmount());
 });
 
-it('tells sent, queued and not received apart in the group receipt', () => {
-  const receipt = (targets: CommandTemplateRun['targets'][number][]) =>
-    receiptOf({ ...run, targets });
+it('tells the queued count and names only unexpected refusals in the group toast', () => {
+  const receipt = (targets: CommandTemplateRun['targets'][number][], refused: string[] = []) =>
+    receiptOf(
+      { ...run, unitIds: targets.map((one) => one.unitId), targets },
+      refused.length
+        ? { ...check, refused: refused.map((id) => unit(id, `Van ${id.slice(1)}`)) }
+        : check,
+    );
   const sent = () => target('s', { commandId: 's', state: 'answered', reply: 'ok' });
-  const sentTwo = () => target('t', { commandId: 't', state: 'sent' });
   const queued = () => target('q', { commandId: 'q', state: 'queued' });
-  const failed = () => target('f', { state: 'failed' });
-  const refused = () => target('r', { compatible: false, refusal: 'no' });
-  const cancelled = () => target('c', { commandId: 'c', state: 'cancelled' });
-  const cases: [string, CommandTemplateRun['targets'][number][], boolean][] = [
-    ['Sent to the group.', [sent(), sentTwo()], false],
-    ['Queued for 1 unit.', [queued()], false],
-    ['Queued for 2 units.', [queued(), queued()], false],
-    ['Sent to 1 unit, queued for 1.', [sent(), queued()], false],
-    ['Sent to 2 units, queued for 1.', [sent(), sentTwo(), queued()], false],
-    ['Sent to 1 unit, queued for 2.', [sent(), queued(), queued()], false],
-    ['Sent to 2 units, queued for 2.', [sent(), sentTwo(), queued(), queued()], false],
-    ['Sent to 1 unit, not received by 1.', [sent(), failed()], false],
-    ['Sent to 2 units, not received by 2.', [sent(), sentTwo(), failed(), cancelled()], false],
-    ['Queued for 1, not received by 1.', [queued(), refused()], false],
-    ['Queued for 2, not received by 2.', [queued(), queued(), failed(), cancelled()], false],
-    ['Sent to 1 unit, queued for 1, not received by 1.', [sent(), queued(), refused()], false],
+  const failed = () => target('u4', { state: 'failed' });
+  const refused = () => target('r', { unitName: 'Van r', compatible: false, refusal: 'no' });
+  const cancelled = () => target('u5', { commandId: 'c', state: 'cancelled' });
+  const cases: [string, CommandTemplateRun['targets'][number][], string[], boolean][] = [
+    ['Sent to 2 units.', [sent(), sent()], ['r'], false],
+    ['Queued for 1 unit.', [queued()], ['r'], false],
+    ['Queued for 2 units.', [queued(), queued()], ['r'], false],
+    ['Queued for 1 unit. Failed for Van r.', [queued(), refused()], [], true],
+    ['Queued for 1 unit.', [queued(), refused()], ['r'], false],
+    ['Sent to 1 unit, queued for 1. Failed for Van r.', [queued(), sent(), refused()], [], true],
+    ['Queued for 1 unit. Failed for Van 4, Van 5.', [queued(), failed(), cancelled()], ['r'], true],
     [
-      'Sent to 2 units, queued for 1, not received by 2.',
-      [sent(), sentTwo(), queued(), failed(), cancelled()],
-      false,
+      'Failed for Van 1, Van 2, Van 3 and 2 more.',
+      [1, 2, 3, 4, 5].map((i) => target(`u${i}`, { state: 'failed' })),
+      [],
+      true,
     ],
-    ['No unit received it: 1 unit refused or failed.', [cancelled()], true],
-    ['No unit received it: 2 units refused or failed.', [failed(), refused()], true],
+    ['No units received the command.', [refused()], ['r'], true],
+    ['Failed for Van r.', [refused()], [], true],
+    ['Failed for Van 5.', [cancelled()], ['r'], true],
+    ['Failed for Van 4.', [failed(), refused()], ['r'], true],
   ];
-  for (const [expected, targets, failedFlag] of cases) {
-    const answer = receipt(targets);
+  for (const [expected, targets, expectedRefused, failedFlag] of cases) {
+    const answer = receipt(targets, expectedRefused);
     expect(answer.text).toBe(expected);
     expect(answer.failed).toBe(failedFlag);
   }
 });
 
-it('hides the lost warning once every unit in the table has a final state', async () => {
-  const root = await open();
+it('keeps the lost warning and lets the send be tried again', async () => {
+  const onClose = vi.fn();
+  const root = await open(check, template, onClose);
   post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
-  get.mockResolvedValueOnce({
-    ...run,
-    targets: [
-      target('u1', { commandId: 'cmd-1', state: 'answered', reply: 'ok' }),
-      target('u2', { compatible: false, refusal: changedQueue }),
-    ],
-  });
   await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-  expect(body(root)).not.toContain('The answer was lost. Some units may have received it.');
-  expect(body(root)).toContain('Van 1');
-  act(() => root.unmount());
-});
-
-it('keeps the lost warning while a unit in the table still waits', async () => {
-  const root = await open();
-  post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
-  get.mockResolvedValueOnce(run);
-  await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
+    button(root, 'Send')!.props.onClick();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
   });
   expect(body(root)).toContain('The answer was lost. Some units may have received it.');
+  expect(onClose).not.toHaveBeenCalled();
+  expect(get).toHaveBeenCalledTimes(1);
+  post.mockResolvedValueOnce(run);
+  await act(async () => {
+    button(root, 'Send')!.props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenCalledWith('Queued for 1 unit. Failed for Van 2.', { failed: true });
   act(() => root.unmount());
 });
 
@@ -317,64 +316,195 @@ it('says what to do when the template changed in the group window', async () => 
   act(() => root.unmount());
 });
 
-it('names the moving units that will receive an output switch, and only for the switch', async () => {
-  const output: CommandTemplate = {
-    ...template,
-    id: 'output',
-    name: 'Night mode',
-    command: 'output.set' as const,
-    properties: { index: 1, on: false },
-  };
-  const moving: CommandTemplateCheck = {
+/** The table's rows, each with its section heading before it. */
+const lines = (root: ReactTestRenderer) =>
+  root.root
+    .findByType('tbody')
+    .findAllByType('tr')
+    .map((row) => text(row));
+const press = (root: ReactTestRenderer, label: string) =>
+  act(() => root.root.findByProps({ type: 'button', 'aria-label': label }).props.onClick());
+
+it('leaves out the units the person removed, through a new check and a lost answer', async () => {
+  vi.useFakeTimers();
+  try {
+    const runs: Record<string, unknown>[] = [];
+    const onClose = vi.fn();
+    const root = await open(check, template, onClose);
+    post.mockImplementation(async (path: string, sent: Record<string, unknown>) => {
+      if (path.endsWith('/check')) return check;
+      runs.push(sent);
+      if (runs.length === 1) throw new ApiError(500, 'it was rolled back');
+      if (runs.length === 2) throw new ApiError(409, 'the group changed since the check');
+      return { ...run, targets: [target('u1', { commandId: 'cmd-1', state: 'answered' })] };
+    });
+    press(root, 'Remove Van 2');
+    const without = [
+      'Will receive (1)',
+      'Van 1Remove',
+      'Won’t receive (2)',
+      'Van 2Add back',
+      'Van 3',
+    ];
+    expect(lines(root)).toEqual(without);
+
+    for (const said of ['The answer was lost.', 'the group changed since the check']) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS.live);
+      });
+      expect(lines(root)).toEqual(without);
+      await act(async () => {
+        button(root, 'Send')!.props.onClick();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(body(root)).toContain(said);
+    }
+    expect(lines(root)).toEqual(without);
+    await act(async () => {
+      button(root, 'Send')!.props.onClick();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(runs).toHaveLength(3);
+    for (const sent of runs)
+      expect(sent).toMatchObject({
+        id: runs[0]!.id,
+        checkedUnitIds: ['u1', 'u2', 'u3'],
+        checkedReceiverIds: ['u1', 'u2'],
+        excludedUnitIds: ['u2'],
+      });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(say).toHaveBeenCalledWith('Sent to 1 unit.');
+    act(() => root.unmount());
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('turns Send off once everybody is removed and on when a unit is added back', async () => {
+  const onClose = vi.fn();
+  const root = await open(check, template, onClose);
+  press(root, 'Remove Van 1');
+  press(root, 'Remove Van 2');
+  expect(lines(root)[0]).toBe('Won’t receive (3)');
+  expect(button(root, 'Send')?.props.disabled).toBe(true);
+
+  press(root, 'Add back Van 1');
+  press(root, 'Add back Van 2');
+  expect(lines(root)[0]).toBe('Will receive (2)');
+  post.mockResolvedValueOnce(run);
+  await act(async () => button(root, 'Send')!.props.onClick());
+  expect(post.mock.lastCall![1]).not.toHaveProperty('excludedUnitIds');
+  expect(onClose).toHaveBeenCalledTimes(1);
+  act(() => root.unmount());
+});
+
+it('lists only names for incompatible and unknown device types', async () => {
+  const root = await open({
     ...check,
-    templateId: output.id,
-    templateName: output.name,
-    command: 'output.set',
-    properties: output.properties,
-    receivesNow: [unit('u1', 'Van 1', { speed: 54 })],
-    queued: [unit('u2', 'Van 2', { speed: 12 }), unit('u4', 'Van 4', { speed: 0 })],
-    refused: [unit('u3', 'Van 3', { speed: 80, refusal: 'Model Other, not FMB tracker' })],
-  };
-  const root = await open(moving, output);
-  expect(body(root)).toContain('2 units that will receive it are moving.');
-  const list = root.root.findByProps({ 'aria-labelledby': 'moving-units' });
-  const rows = list.findAllByType('li').map((row) => text(row));
-  expect(rows).toHaveLength(2);
-  expect(rows.find((one) => one.includes('Van 1'))).toContain('54 km/h');
-  expect(rows.find((one) => one.includes('Van 2'))).toContain('12 km/h');
-  expect(text(list)).not.toContain('Van 3');
-  expect(text(list)).not.toContain('Van 4');
+    refused: [
+      unit('u3', 'Van 3', { protocol: 'jt808', refusal: 'Speaks jt808, not teltonika' }),
+      unit('u4', 'Van 4', { protocol: null, refusal: 'Speaks an unknown protocol, not teltonika' }),
+    ],
+  });
+  expect(lines(root).slice(-2)).toEqual(['Van 3', 'Van 4']);
+  act(() => root.unmount());
+});
+
+it('names an unexpected refusal when the send was accepted, and names failures even when nobody receives it', async () => {
+  const gone = 'The target disappeared before its command was queued. No command was sent.';
+  const refused = (id: string, over: object) => target(id, { compatible: false, ...over });
+  const onClose = vi.fn();
+  const root = await open(check, template, onClose);
+  post.mockResolvedValueOnce({
+    ...run,
+    targets: [
+      refused('u1', { protocol: 'jt808', refusal: 'Van 1 speaks jt808, not teltonika.' }),
+      refused('u2', { protocol: null, refusal: 'Van 2 speaks an unknown protocol.' }),
+      refused('u3', { refusal: gone }),
+      target('u4', { state: 'failed', error: 'No answer after 3 tries' }),
+      target('u5', { commandId: 'cmd-5', state: 'answered', reply: 'rebooting' }),
+    ],
+  });
+  await act(async () => button(root, 'Send')!.props.onClick());
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenCalledWith('Sent to 1 unit. Failed for Van 1, Van 2, Van 4.', {
+    failed: true,
+  });
   act(() => root.unmount());
 
-  const one = await open(
-    {
-      ...moving,
-      queued: [unit('u2', 'Van 2', { speed: 0 }), unit('u4', 'Van 4', { speed: 0 })],
-    },
-    output,
-  );
-  expect(body(one)).toContain('1 unit that will receive it is moving.');
-  act(() => one.unmount());
+  const secondClose = vi.fn();
+  const second = await open(check, template, secondClose);
+  post.mockResolvedValueOnce({
+    ...run,
+    targets: [
+      refused('u1', { protocol: 'jt808', refusal: 'Van 1 speaks jt808, not teltonika.' }),
+      target('u4', { state: 'failed', error: 'No answer after 3 tries' }),
+    ],
+  });
+  await act(async () => button(second, 'Send')!.props.onClick());
+  expect(secondClose).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenLastCalledWith('Failed for Van 1, Van 4.', {
+    failed: true,
+  });
+  act(() => second.unmount());
+});
 
-  const still = await open(
-    {
-      ...moving,
-      receivesNow: [unit('u1', 'Van 1', { speed: 0 })],
-      queued: [unit('u2', 'Van 2', { speed: 0 }), unit('u4', 'Van 4', { speed: 0 })],
-    },
-    output,
-  );
-  expect(body(still)).not.toContain('that will receive it are moving.');
-  expect(body(still)).not.toContain('that will receive it is moving.');
-  expect(still.root.findAllByProps({ 'aria-labelledby': 'moving-units' })).toHaveLength(0);
-  act(() => still.unmount());
+it('keeps a removed member excluded after it becomes incompatible without counting it against Send', async () => {
+  vi.useFakeTimers();
+  try {
+    const root = await open(withQueue);
+    press(root, 'Remove Van 2');
+    expect(root.root.findAllByType('input')).toHaveLength(0);
+    post.mockResolvedValueOnce({
+      ...check,
+      queued: [],
+      refused: [unit('u2', 'Van 2', { refusal: 'incompatible' }), ...check.refused],
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_MS.live);
+    });
+    expect(button(root, 'Send')!.props.disabled).toBe(false);
+    post.mockResolvedValueOnce(run);
+    await act(async () => button(root, 'Send')!.props.onClick());
+    expect(post.mock.lastCall![1]).toMatchObject({
+      checkedReceiverIds: ['u1'],
+      excludedUnitIds: ['u2'],
+      expectedRemovals: { u2: [] },
+    });
+    act(() => root.unmount());
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
-  const restart = await open(
-    { ...moving, command: template.command, properties: template.properties },
-    template,
-  );
-  expect(body(restart)).not.toContain('that will receive it are moving.');
-  expect(body(restart)).not.toContain('that will receive it is moving.');
-  expect(restart.root.findAllByProps({ 'aria-labelledby': 'moving-units' })).toHaveLength(0);
-  act(() => restart.unmount());
+it('requires approval again when a poll swaps one queued command and ignores sent switches', async () => {
+  vi.useFakeTimers();
+  try {
+    const root = await open(withQueue);
+    expect(body(root)).toContain('Cancel 2 queued commands for Van 2 and send.');
+    act(() => root.root.findByType('input').props.onChange({ currentTarget: { checked: true } }));
+    const refresh = async (answer: CommandTemplateCheck) => {
+      post.mockResolvedValueOnce(answer);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS.live);
+      });
+    };
+    await refresh(withQueue);
+    expect(button(root, 'Send')!.props.disabled).toBe(false);
+    await refresh({
+      ...withQueue,
+      queued: withQueue.queued.map((one) => ({ ...one, removed: [command('different')] })),
+    });
+    expect(root.root.findByType('input').props.checked).toBe(false);
+    expect(button(root, 'Send')!.props.disabled).toBe(true);
+    await refresh({
+      ...check,
+      queued: [unit('u2', 'Van 2', { replaced: [command('sent', 'sent')] })],
+    });
+    expect(root.root.findAllByType('input')).toHaveLength(0);
+    expect(button(root, 'Send')!.props.disabled).toBe(false);
+    act(() => root.unmount());
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -19,6 +19,7 @@ import {
   runTemplate,
   saveTemplate,
   TemplateConflictError,
+  TemplateExclusionError,
   TemplatePermissionError,
   TemplateTargetLimitError,
   templateAnswer,
@@ -31,6 +32,7 @@ import { audited, bodyOf, may, pageOf, senderOf, signedIn, type Vars } from './k
 export const commandTemplates = new Hono<Vars>();
 
 function templateFailure(c: Context<Vars>, error: unknown): Response {
+  if (error instanceof TemplateExclusionError) return c.json({ error: error.message }, 400);
   if (error instanceof TemplateTargetLimitError) return c.json({ error: error.message }, 413);
   if (error instanceof TemplateConflictError)
     return c.json({ error: error.message, ...(error.code ? { code: error.code } : {}) }, 409);
@@ -159,7 +161,7 @@ commandTemplates.post('/templates/:id/check', may('unit.control'), async (c) => 
   const target =
     parsed.data.kind === 'unit'
       ? parsed.data
-      : { kind: 'group' as const, groupId: parsed.data.groupId };
+      : { kind: 'group' as const, groupId: parsed.data.groupId, selection: parsed.data.selection };
   try {
     const checked = await checkTemplate(
       c.req.param('id'),
@@ -180,7 +182,7 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
   const target =
     parsed.data.kind === 'unit'
       ? parsed.data
-      : { kind: 'group' as const, groupId: parsed.data.groupId };
+      : { kind: 'group' as const, groupId: parsed.data.groupId, selection: parsed.data.selection };
   try {
     // A unit's own expectedRemovals travel in its target.
     const run = await runTemplate(

@@ -27,3 +27,19 @@ it('has a search once the list is long', () => {
   expect(menu(SEARCH_FROM)).not.toContain('Search commands');
   expect(menu(SEARCH_FROM + 1)).toContain('Search commands');
 });
+
+it('shows custom text verbatim under a different name and once under its own name', () => {
+  const raw = 'AT  STATUS ';
+  for (const name of ['Device info', raw]) {
+    const html = renderToStaticMarkup(
+      <CommandList
+        saved={[{ id: 'raw', name, command: 'custom', properties: { text: raw } }] as never}
+        verb="Send"
+        onPick={() => {}}
+      />,
+    );
+    expect(html.split(`>${raw}</span>`)).toHaveLength(2);
+    expect(html).toContain(`>${name}</span>`);
+    expect(html).toContain('whitespace-pre');
+  }
+});

@@ -8,7 +8,7 @@ import { ASSISTANT_ROUTES } from './assistant.js';
 import { ASSISTANT_CONNECTION_ROUTES } from './assistantConnection.js';
 import { BRAND_ROUTES } from './brand.js';
 import { COMMAND_ROUTES } from './commands.js';
-import { COMMAND_TEMPLATE_ROUTES } from './commandTemplates.js';
+import { COMMAND_TEMPLATE_ROUTES } from './commandTemplateRoutes.js';
 import { DASHBOARD_ROUTES } from './dashboards.js';
 import { DEVICE_ROUTES } from './device.js';
 import { DRIVER_GROUP_ROUTES } from './driverGroups.js';

@@ -1,6 +1,4 @@
-// A box that scrolls down without moving what is in it: its gutter is kept, and the content
-// reaches under the bar (`--scrollbar`, measured once in main.tsx), so rows keep their own
-// padding on both sides and the bar sits over the right one.
+// A stable gutter keeps the content width fixed even when the list starts to overflow.
 import type { ReactNode, Ref } from 'react';
 import { cn } from '@/lib/cn';
 
@@ -21,7 +19,7 @@ export function ScrollArea({
         className,
       )}
     >
-      <div className="mr-[calc(var(--scrollbar,0px)*-1)]">{children}</div>
+      {children}
     </div>
   );
 }

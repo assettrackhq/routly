@@ -2,16 +2,14 @@
 // unit's queue currently does, split into units that receive now, wait, or will not receive it.
 // Nothing is inserted, queued, cancelled or audited.
 import {
-  COMMAND_ACTION,
-  type CommandName,
   type CommandTemplateCheck,
   type CommandTemplateCheckUnit,
   displacedBy,
   type GroupCommandTemplates,
+  namedMenu,
   type Role,
 } from '@routly/contract';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { can } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type UnitCommandRow, unitCommand, unitGroup } from '../../db/schema.js';
@@ -20,22 +18,19 @@ import { commandAnswer, withTemplates } from './queue.js';
 import {
   compatibility,
   decideTemplate,
+  permitted,
+  planFor,
   type Target,
   targetsOf,
-  type Unit,
 } from './templateDecision.js';
 import {
   type Actor,
   allTemplates,
   readTemplateIn,
   templateAnswer,
+  templateBody,
   templateChanged,
 } from './templates.js';
-
-type CheckedUnit = {
-  unit: Unit;
-  refusal: string | null;
-};
 
 export async function checkTemplate(
   templateId: string,
@@ -47,12 +42,9 @@ export async function checkTemplate(
     const template = await readTemplateIn(tx, templateId);
     const decided = await decideTemplate(tx, template, target, revision, actor.role);
     if ('error' in decided) return decided;
-    const { template: found, body, members } = decided;
-    const checked: CheckedUnit[] = members.map((unit) => ({
-      unit,
-      refusal: compatibility(unit, found.command, found.protocol, found.profiles),
-    }));
-    const compatibleIds = checked.filter((one) => one.refusal === null).map((one) => one.unit.id);
+    const { template: found } = decided;
+    const checked = await planFor(tx, target, decided, actor.role);
+    const compatibleIds = checked.filter((one) => one.reason === null).map((one) => one.unit.id);
     const openRows = compatibleIds.length
       ? await tx
           .select()
@@ -83,14 +75,15 @@ export async function checkTemplate(
         unitName: one.unit.name,
         protocol: one.unit.protocol ?? one.unit.expectedProtocol,
         speed: one.unit.speedKmh,
-        refusal: one.refusal,
+        refusal: one.reason,
         removed: [],
         replaced: [],
       };
-      if (one.refusal !== null) {
+      if (!one.chosen || one.reason !== null) {
         refused.push(base);
         continue;
       }
+      const body = templateBody(one.chosen);
       const open = byUnit.get(one.unit.id) ?? [];
       const waiting = open.filter((row) => row.state === 'queued');
       const { dropped } = displacedBy(waiting, body, limits.commands.waiting);
@@ -138,6 +131,7 @@ export async function checkTemplate(
 export async function listGroupTemplates(
   groupId: string,
   actor: Actor & { role: Role },
+  byName = false,
 ): Promise<GroupCommandTemplates | null> {
   const [group] = await db
     .select({ id: unitGroup.id })
@@ -145,9 +139,9 @@ export async function listGroupTemplates(
     .where(eq(unitGroup.id, groupId));
   if (!group) return null;
   const units = await targetsOf(db, { kind: 'group', groupId });
-  const rows = await allTemplates();
+  const rows = permitted(await allTemplates(), actor.role);
+  if (byName) return { templates: namedMenu(units, rows.map(templateAnswer)), units: units.length };
   const templates = rows
-    .filter((row) => can(actor.role, COMMAND_ACTION[row.command as CommandName]))
     .map((row) => ({
       ...templateAnswer(row),
       canTake: units.filter(

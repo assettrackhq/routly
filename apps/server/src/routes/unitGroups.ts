@@ -17,7 +17,11 @@ export const unitGroups = new Hono<Vars>();
 unitGroups.get('/', signedIn, async (c) => c.json({ groups: await listUnitGroups() }));
 
 unitGroups.get('/:id/command-templates', may('unit.control'), async (c) => {
-  const found = await listGroupTemplates(c.req.param('id'), senderOf(c));
+  const found = await listGroupTemplates(
+    c.req.param('id'),
+    senderOf(c),
+    c.req.query('byName') === '1',
+  );
   return found ? c.json(found) : c.json({ error: 'no such group' }, 404);
 });
 

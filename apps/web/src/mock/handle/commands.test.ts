@@ -241,6 +241,57 @@ it('refuses a group run when the units that can take it changed since the check'
   expect(legacy).not.toBeInstanceOf(Response);
 });
 
+it('leaves excluded units out of a group run while keeping them in its membership', async () => {
+  const group = unitGroups.find((one) => one.id === 'g1')!;
+  const counts = () =>
+    Object.fromEntries(group.unitIds.map((id) => [id, list(id).commands.length]));
+  const before = counts();
+  const run = template('ct2', 'run', {
+    kind: 'group',
+    groupId: 'g1',
+    revision: 1,
+    id: 'run-id-exclude-v1',
+    excludedUnitIds: ['v1'],
+  }) as CommandTemplateRun;
+  expect(run.unitIds).toEqual(group.unitIds);
+  expect(run.targets.find((one) => one.unitId === 'v1')).toBeUndefined();
+  expect(run.targets.find((one) => one.unitId === 'v4')).toMatchObject({
+    compatible: true,
+    commandId: expect.any(String),
+  });
+  expect(list('v1').commands).toHaveLength(before.v1!);
+  expect(list('v4').commands).toHaveLength(before.v4! + 1);
+
+  const after = counts();
+  const stranger = template('ct2', 'run', {
+    kind: 'group',
+    groupId: 'g1',
+    revision: 1,
+    id: 'run-id-exclude-stranger',
+    excludedUnitIds: ['v1', 'elsewhere'],
+  });
+  expect(stranger).toBeInstanceOf(Response);
+  expect((stranger as Response).status).toBe(400);
+  expect(await (stranger as Response).json()).toEqual({
+    error: 'a unit left out of this send is not in the group',
+  });
+  for (const id of group.unitIds) expect(list(id).commands).toHaveLength(after[id]!);
+
+  const all = template('ct2', 'run', {
+    kind: 'group',
+    groupId: 'g1',
+    revision: 1,
+    id: 'run-id-exclude-receivers',
+    excludedUnitIds: ['v1', 'v4'],
+  });
+  expect(all).toBeInstanceOf(Response);
+  expect((all as Response).status).toBe(400);
+  expect(await (all as Response).json()).toEqual({
+    error: 'every unit that can take the command is left out',
+  });
+  for (const id of group.unitIds) expect(list(id).commands).toHaveLength(after[id]!);
+});
+
 it('answers each unit speed in a check', () => {
   const checked = template('ct1', 'check', {
     kind: 'group',
@@ -251,5 +302,92 @@ it('answers each unit speed in a check', () => {
   for (const one of seen) {
     const unit = units.find((entry) => entry.id === one.unitId)!;
     expect(one.speed).toBe(unit.position.speed ?? 0);
+  }
+});
+
+it('resolves the demo group by name and rejects a new collision without touching the queues', async () => {
+  const { TEMPLATES } = await import('./commandState.js');
+  const base = TEMPLATES[1]!;
+  const name = 'Read both';
+  const save = (id: string, model: string, key: string) => ({
+    ...base,
+    name,
+    id,
+    profiles: [model],
+    properties: { keys: [key] },
+  });
+  const a = save('demo-a', 'JC400P', '0x0029');
+  const b = save('demo-b', 'JC450', '0x0028');
+  TEMPLATES.push(a, b);
+  try {
+    const menu = handleCommands(
+      'unit-groups',
+      'GET',
+      'g1',
+      'command-templates',
+      new URLSearchParams('byName=1'),
+      {},
+      [],
+    ) as import('@routly/contract').GroupCommandTemplates;
+    const entries = menu.templates.filter((t) => t.name === name);
+    expect(entries).toHaveLength(1);
+    const entry = entries[0]!;
+    expect(entry.canTake).toBe(3);
+    const body = {
+      kind: 'group',
+      groupId: 'g1',
+      revision: entry.revision,
+      selection: entry.selection,
+    };
+    const check = template(entry.id, 'check', body) as CommandTemplateCheck;
+    const receivers = [...check.receivesNow, ...check.queued];
+    const ids = receivers.map((t) => t.unitId);
+    const send = {
+      ...body,
+      id: 'named-demo',
+      checkedUnitIds: ids,
+      checkedReceiverIds: ids,
+      expectedRemovals: Object.fromEntries(
+        receivers.map((t) => [t.unitId, t.removed.map((c) => c.id)]),
+      ),
+      excludedUnitIds: ['v4'],
+    };
+    const refused = template(entry.id, 'run', {
+      ...send,
+      id: 'named-changed',
+      expectedRemovals: { v1: ['gone'], v3: ['gone'] },
+    }) as CommandTemplateRun;
+    expect(refused.targets.find((t) => t.unitId === 'v3')).toMatchObject({
+      commandId: null,
+      refusal: expect.any(String),
+      matched: { id: b.id, properties: b.properties },
+    });
+    const filtered = handleCommands(
+      'commands',
+      'GET',
+      'templates',
+      'results',
+      new URLSearchParams({ templateId: b.id }),
+      {},
+      [],
+    );
+    expect(filtered).toMatchObject({
+      runs: expect.arrayContaining([expect.objectContaining({ id: refused.id })]),
+    });
+    const run = template(entry.id, 'run', send) as CommandTemplateRun;
+    expect(run.targets).toHaveLength(2);
+    expect(list('v1').commands.find((c) => c.template?.id === a.id)?.properties).toEqual(
+      a.properties,
+    );
+    expect(list('v3').commands.find((c) => c.template?.id === b.id)?.properties).toEqual(
+      b.properties,
+    );
+    const before = ids.map((id) => list(id).commands);
+    TEMPLATES.push({ ...a, id: 'collision' });
+    expect((template(entry.id, 'run', { ...send, id: 'stale' }) as Response).status).toBe(409);
+    expect(template(entry.id, 'run', send)).toEqual(run);
+    expect(ids.map((id) => list(id).commands)).toEqual(before);
+  } finally {
+    TEMPLATES.splice(TEMPLATES.indexOf(a));
   }
 });

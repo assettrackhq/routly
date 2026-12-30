@@ -1,4 +1,4 @@
-import type { SupportedProtocol, UnitCommandBody } from '@routly/contract';
+import type { MatchedTemplate, SupportedProtocol, UnitCommandBody } from '@routly/contract';
 import { sql } from 'drizzle-orm';
 import {
   boolean,
@@ -41,6 +41,7 @@ export const commandTemplateRun = pgTable(
   {
     orgId: orgId(),
     id: text().primaryKey(),
+    byName: boolean('by_name').notNull().default(false),
     templateId: text('template_id').notNull(),
     templateRevision: integer('template_revision').notNull(),
     templateName: text('template_name').notNull(),
@@ -71,6 +72,7 @@ export const commandTemplateTarget = pgTable(
     unitId: text('unit_id').notNull(),
     unitName: text('unit_name').notNull(),
     protocol: text(),
+    matched: jsonb().$type<MatchedTemplate>(),
     compatible: boolean().notNull(),
     refusal: text(),
     commandId: text('command_id').references(() => unitCommand.id, { onDelete: 'set null' }),

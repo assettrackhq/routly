@@ -1,6 +1,8 @@
 // What the demo counts as a confirmed queue removal and the refusal a changed queue produces.
 import {
+  type CommandTemplate,
   type CommandTemplateTarget,
+  compatibility,
   displacedBy,
   type Unit,
   type UnitCommand,
@@ -9,6 +11,36 @@ import {
 
 export const CHANGED_QUEUE =
   'The command could not be queued: The queue changed before the command was sent. Read the updated warning and confirm again.';
+
+export function excludedOf(
+  members: Unit[],
+  template: Pick<CommandTemplate, 'command' | 'protocol' | 'profiles'>,
+  body: Record<string, unknown>,
+  matches?: ReadonlyMap<string, CommandTemplate>,
+): Response | Set<string> {
+  const list =
+    body.kind === 'group' && Array.isArray(body.excludedUnitIds) ? body.excludedUnitIds : [];
+  const excluded = new Set(list.filter((one): one is string => typeof one === 'string'));
+  if (!excluded.size) return excluded;
+  const kept = members.filter((unit) => !excluded.has(unit.id));
+  if (members.length - kept.length !== excluded.size)
+    return Response.json(
+      { error: 'a unit left out of this send is not in the group' },
+      { status: 400 },
+    );
+  if (
+    !kept.some((unit) =>
+      matches
+        ? matches.has(unit.id)
+        : compatibility(unit, template.command, template.protocol, template.profiles) === null,
+    )
+  )
+    return Response.json(
+      { error: 'every unit that can take the command is left out' },
+      { status: 400 },
+    );
+  return excluded;
+}
 
 export function refusedTarget(unit: Unit, refusal: string): CommandTemplateTarget {
   return {

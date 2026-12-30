@@ -6,7 +6,7 @@ import {
   type UnitCommandBody,
   type UnitCommandSendBody,
 } from '@routly/contract';
-import { and, asc, count, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import {
@@ -43,7 +43,10 @@ export async function withTemplates(rows: UnitCommandRow[]): Promise<CommandRow[
     ? await db
         .select({
           targetId: commandTemplateTarget.id,
-          template: { id: commandTemplateRun.templateId, name: commandTemplateRun.templateName },
+          template: {
+            id: sql<string>`coalesce(${commandTemplateTarget.matched}->>'id',${commandTemplateRun.templateId})`,
+            name: commandTemplateRun.templateName,
+          },
           group: { id: unitGroup.id, name: unitGroup.name },
         })
         .from(commandTemplateTarget)

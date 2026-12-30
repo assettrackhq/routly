@@ -174,6 +174,47 @@ it('refuses a send whose receivers changed since the check, and takes one that n
   expect(old!.targets.every((one) => one.compatible)).toBe(true);
 });
 
+it('gives a unit left out nothing, keeps what it waits for and names it in the log', async () => {
+  const before = await runTemplate(template.id, { kind: 'unit', unitId: 'w2' }, 1, actor);
+  const id = randomUUID();
+  const checked = { checkedUnitIds: units, checkedReceiverIds: units };
+  const run = await send(id, { ...checked, excludedUnitIds: ['w2'] });
+  expect(run!.unitIds).toEqual(units);
+  expect(run!.targets.map((one) => one.unitId)).toEqual(['w1', 'w3']);
+  const waiting = (await commands()).filter((one) => one.vehicleId === 'w2');
+  expect(waiting.map((one) => [one.id, one.state])).toEqual([
+    [before!.targets[0]!.commandId, 'queued'],
+  ]);
+  const [first] = await logged(id);
+  expect(first!.detail).toMatchObject({ unitIds: units, excludedUnitIds: ['w2'] });
+
+  // A repeat is the stored run whatever it leaves out, and a late row still names the unit.
+  await forget(id);
+  const again = await send(id, { excludedUnitIds: ['w1'] });
+  expect(again!.targets.map((one) => one.unitId)).toEqual(['w1', 'w3']);
+  expect((await logged(id))[0]!.detail).toEqual(first!.detail);
+  expect(await commands()).toHaveLength(units.length);
+});
+
+it('still refuses a changed group, and a send that leaves out a stranger or everybody', async () => {
+  const refused = async (options: object, said: string) => {
+    await expect(send(randomUUID(), options)).rejects.toThrow(said);
+    expect(await commands()).toEqual([]);
+  };
+  const excludedUnitIds = ['w2'];
+  await refused({ excludedUnitIds, checkedUnitIds: ['w1', 'w3'] }, 'the group changed');
+  await refused({ excludedUnitIds, checkedReceiverIds: ['w1', 'w3'] }, 'the units that can take');
+  await refused({ excludedUnitIds: ['w2', 'elsewhere'] }, 'is not in the group');
+  await refused({ excludedUnitIds: units }, 'every unit that can take the command is left out');
+
+  await db.update(vehicle).set({ model: 'Other' }).where(eq(vehicle.id, 'w3'));
+  try {
+    await refused({ excludedUnitIds: ['w1', 'w2'] }, 'is left out');
+  } finally {
+    await db.update(vehicle).set({ model: 'FMB920' }).where(eq(vehicle.id, 'w3'));
+  }
+});
+
 pooled('sends once when the same id arrives several times together', async () => {
   const id = randomUUID();
   const runs = await Promise.all(Array.from({ length: 6 }, () => send(id)));
@@ -234,4 +275,91 @@ pooled('sends to two groups of the same units at once without a deadlock', async
     ),
   );
   for (const run of runs) expect(run!.targets.every((one) => one.compatible)).toBe(true);
+});
+
+it('delivers the exact payload per unit once, skipping collisions, case mismatches and manual exclusions', async () => {
+  const models = ['Alpha', 'Beta', 'Ambiguous', 'Case', 'Missing', 'Removed'];
+  const members = models.map((model) => ({
+    id: `named-${model}`,
+    ident: `sim-${model}`,
+    name: model,
+    model,
+    protocol: 'teltonika' as const,
+    connected: true,
+  }));
+  await db.insert(vehicle).values(members);
+  await db.insert(unitGroup).values({ id: 'named', name: 'Synthetic' });
+  await db
+    .insert(unitGroupMember)
+    .values(members.map((unit) => ({ groupId: 'named', unitId: unit.id })));
+  const { checkTemplate, listGroupTemplates, withTemplates, resolveCommandHistory, templateRun } =
+    await import('./index.js');
+  const save = (text: string, profiles: string[], templateName = 'Read status') =>
+    saveTemplate(
+      { templateName, profiles, name: 'custom', protocol: 'teltonika', properties: { text } },
+      actor,
+    );
+  const a = await save('  synthetic A  ', ['Alpha', 'Ambiguous', 'Removed']);
+  const b = await save('synthetic B', ['Beta', 'Ambiguous']);
+  await save('wrong case', ['Case'], 'read status');
+  const menu = await listGroupTemplates('named', actor, true);
+  expect(menu!.templates.map((t) => t.name).sort()).toEqual(['Read status', 'read status']);
+  const entry = menu!.templates.find((t) => t.name === 'Read status')!;
+  expect(entry).toMatchObject({ mixed: true, canTake: 3 });
+  const target = { kind: 'group' as const, groupId: 'named', selection: entry.selection! };
+  const preview = await checkTemplate(entry.id, target, entry.revision, actor);
+  expect(preview!.refused.map((t) => t.unitName).sort()).toEqual(['Ambiguous', 'Case', 'Missing']);
+  const id = randomUUID();
+  const options = {
+    id,
+    checkedUnitIds: members.map((u) => u.id),
+    checkedReceiverIds: ['named-Alpha', 'named-Beta', 'named-Removed'],
+    expectedRemovals: {},
+    excludedUnitIds: ['named-Removed'],
+  };
+  const submit = () => runTemplate(entry.id, target, entry.revision, actor, options);
+  gateway.on = true;
+  gateway.ask.mockResolvedValue({});
+  const result = await submit();
+  expect(result!.targets).toHaveLength(5);
+  expect(gateway.ask.mock.calls).toEqual([
+    ['sim-Alpha', { name: 'custom', properties: { text: '  synthetic A  ' } }],
+    ['sim-Beta', { name: 'custom', properties: { text: 'synthetic B' } }],
+  ]);
+  expect(await templateRun(id)).toEqual(result);
+  const { templateResults } = await import('./index.js');
+  for (const row of [a, b])
+    expect((await templateResults(row.id, 1, 10)).runs.map((r) => r.id)).toEqual([id]);
+  const history = await withTemplates(
+    await db.select().from(unitCommand).orderBy(unitCommand.vehicleId),
+  );
+  expect(history.map((row) => [row.vehicleId, row.template?.id])).toEqual([
+    ['named-Alpha', a.id],
+    ['named-Beta', b.id],
+  ]);
+  const [record] = await resolveCommandHistory(await logged(id));
+  expect(record!.detail).toMatchObject({
+    byName: true,
+    sent: {
+      targets: expect.arrayContaining([
+        expect.objectContaining({
+          unitId: 'named-Alpha',
+          matchedLive: true,
+          matched: expect.objectContaining({ id: a.id, properties: a.properties }),
+        }),
+        expect.objectContaining({
+          unitId: 'named-Beta',
+          matchedLive: true,
+          matched: expect.objectContaining({ id: b.id, properties: b.properties }),
+        }),
+      ]),
+    },
+  });
+  await save('now ambiguous', ['Beta']);
+  await expect(submit()).resolves.toEqual(result);
+  await expect(
+    runTemplate(entry.id, target, entry.revision, actor, { ...options, id: randomUUID() }),
+  ).rejects.toThrow(/changed/);
+  expect(gateway.ask).toHaveBeenCalledTimes(2);
+  expect(await logged(id)).toHaveLength(1);
 });

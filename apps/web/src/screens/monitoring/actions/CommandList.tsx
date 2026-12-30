@@ -6,8 +6,10 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Skeletons } from '@/components/ui/feedback';
 import { SearchField } from '@/components/ui/field';
+import { MenuLabel } from '@/components/ui/menu';
 import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
+import { rawCommandText } from './GroupCommandText';
 
 /** Past this many rows a list takes a search. */
 export const SEARCH_FROM = 8;
@@ -30,7 +32,7 @@ export function CommandList({
   const needle = find.trim().toLowerCase();
   const shown = saved?.filter((one) => one.name.toLowerCase().includes(needle));
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-2">
       {saved && saved.length > SEARCH_FROM ? (
         <SearchField
           value={find}
@@ -45,9 +47,7 @@ export function CommandList({
         <ul className="divide-y divide-border">
           {shown.map((one) => (
             <li key={one.id} className="flex items-center gap-3 py-1.5">
-              <span className="min-w-0 flex-1 truncate text-body" title={one.name}>
-                {one.name}
-              </span>
+              <MenuLabel label={one.name} detail={rawCommandText(one)} />
               <Button
                 size="sm"
                 variant="outline"

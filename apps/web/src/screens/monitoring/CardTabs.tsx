@@ -34,7 +34,7 @@ export function CardTabs({
         onChange={(key) => {
           if (key !== module) onModule(key);
         }}
-        className="flex w-full overflow-x-auto [scrollbar-width:none] [&>button]:flex-auto [&>button]:justify-center [&>button]:px-1"
+        className="flex w-full overflow-x-auto [scrollbar-width:none] [&>button]:flex-auto [&>button]:justify-center [&>button]:px-0.5"
       />
     </div>
   );

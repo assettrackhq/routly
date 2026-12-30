@@ -32,6 +32,29 @@ applyStoredAppearance();
   probe.remove();
 }
 
+// A scrollbar's thumb shows while its box is moving, even when the pointer is somewhere else.
+{
+  const timers = new WeakMap<Element, number>();
+  document.addEventListener(
+    'scroll',
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      target.setAttribute('data-scrolling', '');
+      const old = timers.get(target);
+      if (old !== undefined) clearTimeout(old);
+      timers.set(
+        target,
+        window.setTimeout(() => {
+          target.removeAttribute('data-scrolling');
+          timers.delete(target);
+        }, 600),
+      );
+    },
+    { capture: true, passive: true },
+  );
+}
+
 // VITE_FS_DEMO=1 answers every /v1 call from fixtures in the browser. A dynamic import keeps
 // the whole demo fleet out of the production bundle.
 const demo =

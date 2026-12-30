@@ -1,33 +1,38 @@
-// The receipt after closing tells sent, queued and not received units apart; sent includes answered.
-import type { CommandTemplateRun } from '@routly/contract';
+import type { CommandTemplateCheck, CommandTemplateRun } from '@routly/contract';
 import { m } from '@/paraglide/messages.js';
 
-export function receiptOf(answer: CommandTemplateRun) {
-  const sent = answer.targets.filter(
-    (one) => one.refusal === null && (one.state === 'sent' || one.state === 'answered'),
-  ).length;
-  const queued = answer.targets.filter(
-    (one) => one.refusal === null && one.state === 'queued',
-  ).length;
-  const missed = answer.targets.length - sent - queued;
-  if (missed === 0 && queued === 0) return { text: m.commands_receipt_group_sent(), failed: false };
-  if (sent === 0 && missed === 0) {
-    return { text: m.commands_receipt_group_queued({ count: queued }), failed: false };
+export function receiptOf(answer: CommandTemplateRun, check: CommandTemplateCheck) {
+  const expected = new Set(check.refused.map((one) => one.unitId));
+  const failures: string[] = [];
+  let sent = 0;
+  let queued = 0;
+  for (const target of answer.targets) {
+    if (target.refusal !== null && expected.has(target.unitId)) continue;
+    if (target.refusal === null && (target.state === 'sent' || target.state === 'answered')) sent++;
+    else if (target.refusal === null && target.state === 'queued') queued++;
+    else failures.push(target.unitName);
   }
-  if (sent === 0 && queued === 0) {
-    return { text: m.commands_receipt_group_failed({ count: missed }), failed: true };
-  }
-  if (sent > 0 && queued > 0 && missed > 0)
-    return {
-      text: m.commands_receipt_group_sent_queued_missed({ sent, queued, missed }),
-      failed: false,
-    };
-  if (sent > 0 && queued > 0)
-    return { text: m.commands_receipt_group_sent_queued({ sent, queued }), failed: false };
-  if (sent > 0 && missed > 0)
-    return { text: m.commands_receipt_group_sent_missed({ sent, missed }), failed: false };
+  if (!sent && !queued && !failures.length)
+    return { text: m.commands_receipt_group_none(), failed: true };
+  const receipt =
+    sent && queued
+      ? m.commands_receipt_group_sent_queued({ sent, queued })
+      : sent
+        ? m.commands_receipt_group_sent({ count: sent })
+        : queued
+          ? m.commands_receipt_group_queued({ count: queued })
+          : '';
+  if (!failures.length) return { text: receipt, failed: false };
+  const first = failures.slice(0, 3).join(', ');
+  const names =
+    failures.length > 3
+      ? m.commands_receipt_group_more({ names: first, count: failures.length - 3 })
+      : first;
   return {
-    text: m.commands_receipt_group_queued_missed({ queued, missed }),
-    failed: false,
+    text:
+      sent || queued
+        ? m.commands_receipt_group_partial({ receipt, names })
+        : m.commands_receipt_group_failed({ names }),
+    failed: true,
   };
 }

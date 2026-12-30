@@ -50,17 +50,20 @@ vi.mock('@/components/ui/modal', () => ({
   Modal: ({
     open,
     title,
+    hint,
     footer,
     children,
   }: {
     open: boolean;
     title: string;
+    hint?: string;
     footer: React.ReactNode;
     children: React.ReactNode;
   }) =>
     open ? (
       <div role="dialog" aria-label={title}>
         <h2>{title}</h2>
+        {hint ? <p>{hint}</p> : null}
         <div>{children}</div>
         <footer>{footer}</footer>
       </div>
@@ -125,7 +128,7 @@ const checkUnit = (
   replaced: [],
   ...over,
 });
-const check: CommandTemplateCheck = {
+const withQueue: CommandTemplateCheck = {
   templateId: template.id,
   templateName: template.name,
   templateRevision: template.revision,
@@ -164,6 +167,10 @@ const check: CommandTemplateCheck = {
   refused: [checkUnit('u3', 'Van 3', { refusal: 'Model Other, not FMB tracker' })],
 };
 
+const check: CommandTemplateCheck = {
+  ...withQueue,
+  queued: withQueue.queued.map((one) => ({ ...one, removed: [], replaced: [] })),
+};
 const target = (
   unitId: string,
   unitName: string,
@@ -229,82 +236,84 @@ beforeEach(() => {
   load.reload.mockReset();
 });
 
-it('shows every unit in its one list, names what a full queue or switch removes, and sends to both kinds', async () => {
-  const root = await open();
-  expect(post).toHaveBeenCalledWith('/commands/templates/t1/check', {
+it.each([
+  ['a harmless command', template],
+  [
+    'an output switch',
+    {
+      ...template,
+      id: 'output',
+      name: 'Night mode',
+      command: 'output.set' as const,
+      properties: { index: 2, on: false },
+    },
+  ],
+])('names who will and will not receive %s, and nothing else about them', async (_, shown) => {
+  const onClose = vi.fn();
+  const root = await open(
+    {
+      ...check,
+      templateId: shown.id,
+      templateName: shown.name,
+      command: shown.command,
+      properties: shown.properties,
+      receivesNow: [checkUnit('u1', 'Van 1', { speed: 54 })],
+    },
+    shown,
+    onClose,
+  );
+  expect(post).toHaveBeenCalledWith(`/commands/templates/${shown.id}/check`, {
     kind: 'group',
     groupId: 'g1',
     revision: 3,
   });
-  expect(body(root)).toContain('Send “Restart after service” to the whole group North depot?');
-  expect(body(root)).toContain('Reboot');
-  expect(body(root)).toContain('Receives it now');
-  expect(body(root)).toContain('Van 1');
-  expect(body(root)).toContain('Queued');
-  expect(body(root)).not.toContain('Waits for its turn, or until it connects.');
-  expect(body(root)).toContain('The queue is full.');
-  expect(body(root)).toMatch(/“Read settings: 0x0029” from .*, sent by Ada, will be removed\./);
-  expect(body(root)).toMatch(/“Read settings: 0x0022” from .*, sent by Ada, will be removed\./);
-  expect(body(root)).toMatch(
-    /“Night mode: Output 1 on” from .*, sent by Ada, waits for the same output and will be replaced\./,
+  // The whole window, word for word: anything about moving, dropped commands or the server's own
+  // sentence fails it. The first word is the header row, which only a screen reader gets.
+  expect(body(root)).toBe(
+    `${shown.name}North depotUnitWill receive (2)Van 1RemoveVan 2Remove` +
+      'Won’t receive (1)Van 3CancelSend',
   );
-  expect(body(root)).toContain('Will not receive it');
-  expect(body(root)).toContain('Model Other, not FMB tracker');
-  expect(body(root)).not.toContain('No command was sent.');
+  expect(root.root.findAllByType('input')).toHaveLength(0);
   expect(button(root, 'Cancel')?.props['data-autofocus']).toBe(true);
-  expect(button(root, 'Send to 2')?.props.disabled).toBe(false);
+  expect(button(root, 'Send')?.props.disabled).toBe(false);
+
+  post.mockResolvedValueOnce(run);
+  await act(async () => {
+    button(root, 'Send')!.props.onClick();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenCalledWith('Sent to 1 unit, queued for 1. Failed for Van 2.', {
+    failed: true,
+  });
+  expect(body(root)).not.toContain('Remove 1 queued');
   act(() => root.unmount());
 });
 
-it('shows the kind and carried values of a command before sending', async () => {
-  const read = { ...template, command: 'config.get' as const, properties: { keys: ['0x0029'] } };
+it('uses a custom command raw text as the title', async () => {
+  const custom: CommandTemplate = {
+    ...template,
+    id: 'raw',
+    name: 'Check status',
+    command: 'custom',
+    properties: { text: 'AT+STATUS' },
+  };
   const root = await open(
     {
       ...check,
-      command: 'config.get',
-      properties: { keys: ['0x0029'] },
+      templateId: custom.id,
+      templateName: custom.name,
+      command: custom.command,
+      properties: custom.properties,
     },
-    read,
+    custom,
   );
-  expect(body(root)).toContain('Read settings');
-  expect(body(root)).toContain('0x0029');
-  act(() => root.unmount());
-});
-
-it('asks for the group name before an output switches, with the same rule as one unit', async () => {
-  const output = {
-    ...template,
-    id: 'output',
-    name: 'Night mode',
-    command: 'output.set' as const,
-    properties: { index: 2, on: true },
-  };
-  const root = await open(
-    { ...check, command: 'output.set', properties: output.properties },
-    output,
+  expect(body(root)).toBe(
+    'AT+STATUSNorth depotUnitWill receive (2)Van 1RemoveVan 2Remove' +
+      'Won’t receive (1)Van 3CancelSend',
   );
-  expect(body(root)).toContain(
-    'Send “Night mode” to the whole group North depot: switch output 2 on?',
-  );
-  expect(body(root)).toContain('Type North depot to go ahead');
-  expect(button(root, 'Send to 2')?.props.disabled).toBe(true);
-  const input = root.root.findByType('input');
-  act(() => {
-    input.props.onChange({ target: { value: 'North' } });
-  });
-  expect(button(root, 'Send to 2')?.props.disabled).toBe(true);
-  act(() => {
-    input.props.onChange({ target: { value: ' North depot ' } });
-  });
-  expect(button(root, 'Send to 2')?.props.disabled).toBe(false);
-  post.mockResolvedValueOnce(run);
-  await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-  // The result is a new window, which asks for its own focus as it opens.
-  expect(button(root, 'Close')?.props['data-autofocus']).toBe(true);
+  expect(body(root)).not.toContain('Check status');
   act(() => root.unmount());
 });
 
@@ -316,11 +325,13 @@ it('turns Send off at zero units that can receive it', async () => {
     refused: [checkUnit('u3', 'Van 3', { refusal: 'Model Other, not FMB tracker' })],
   };
   const root = await open(none);
-  expect(button(root, 'Send to 0')?.props.disabled).toBe(true);
+  expect(button(root, 'Send')?.props.disabled).toBe(true);
+  expect(body(root)).not.toContain('Will receive');
+  expect(body(root)).toContain('Won’t receive (1)Van 3');
   act(() => root.unmount());
 });
 
-it('shows a refused check and Send without a number before anything can be sent', async () => {
+it('shows a refused check and keeps Send off', async () => {
   const root = await open(
     new Error('A command template submits at most 50 units at once. Choose a smaller group.'),
   );
@@ -328,7 +339,6 @@ it('shows a refused check and Send without a number before anything can be sent'
     'A command template submits at most 50 units at once. Choose a smaller group.',
   );
   expect(button(root, 'Send')?.props.disabled).toBe(true);
-  expect(button(root, 'Send to 0')).toBeUndefined();
   act(() => root.unmount());
 });
 
@@ -346,7 +356,7 @@ it('reads the check again while the question is open, turns Send off after a fai
       first(check);
       await Promise.resolve();
     });
-    expect(button(root, 'Send to 2')?.props.disabled).toBe(false);
+    expect(button(root, 'Send')?.props.disabled).toBe(false);
     expect(post).toHaveBeenCalledTimes(1);
 
     post.mockRejectedValueOnce(new Error('The check did not answer'));
@@ -355,14 +365,13 @@ it('reads the check again while the question is open, turns Send off after a fai
     });
     expect(body(root)).toContain('The check did not answer');
     expect(button(root, 'Send')?.props.disabled).toBe(true);
-    expect(button(root, 'Send to 2')).toBeUndefined();
 
     post.mockResolvedValueOnce(check);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(POLL_MS.live);
     });
     expect(body(root)).not.toContain('The check did not answer');
-    expect(button(root, 'Send to 2')?.props.disabled).toBe(false);
+    expect(button(root, 'Send')?.props.disabled).toBe(false);
     expect(post).toHaveBeenCalledTimes(3);
     act(() => root.unmount());
   } finally {
@@ -370,12 +379,15 @@ it('reads the check again while the question is open, turns Send off after a fai
   }
 });
 
-it('sends the checked unit ids, confirmed removals and one question id and reads the run back after a lost answer', async () => {
-  const root = await open();
+it('sends the checked unit ids, confirmed removals and one question id and keeps a lost answer in the window', async () => {
+  const onClose = vi.fn();
+  const root = await open(withQueue, template, onClose);
+  expect(button(root, 'Send')!.props.disabled).toBe(true);
+  act(() => root.root.findByType('input').props.onChange({ currentTarget: { checked: true } }));
+  expect(button(root, 'Send')!.props.disabled).toBe(false);
   post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
-  get.mockResolvedValueOnce(run);
   await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
+    button(root, 'Send')!.props.onClick();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
@@ -396,92 +408,40 @@ it('sends the checked unit ids, confirmed removals and one question id and reads
   });
   expect(typeof sent.id).toBe('string');
   expect(get).toHaveBeenCalledWith(`/commands/templates/results/${String(sent.id)}`);
+  expect(onClose).not.toHaveBeenCalled();
   expect(body(root)).toContain('The answer was lost. Some units may have received it.');
-  expect(
-    root.root.findByProps({ 'aria-label': 'Restart after service, North depot' }),
-  ).toBeTruthy();
+  expect(root.root.findByProps({ 'aria-label': 'Restart after service' })).toBeTruthy();
   expect(post).toHaveBeenCalledTimes(2);
   act(() => root.unmount());
 });
 
-it('keeps reading a lost run while compatible units have no state or refusal', async () => {
-  const root = await open();
+it('closes with the toast when a lost run appears on the read endpoint', async () => {
+  const onClose = vi.fn();
+  const root = await open(check, template, onClose);
   post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
-  const pending: CommandTemplateRun = {
-    ...run,
-    targets: [
-      target('u1', 'Van 1', { commandId: 'cmd-1', state: 'answered', reply: 'ok' }),
-      target('u2', 'Van 2'),
-      target('u3', 'Van 3'),
-    ],
-  };
-  get.mockResolvedValueOnce(pending);
+  get.mockResolvedValueOnce(run);
   await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
+    button(root, 'Send')!.props.onClick();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
   });
-  expect(body(root)).toContain('The answer was lost. Some units may have received it.');
-  expect(load.paths.at(-1)).toBe('/commands/templates/results/r1');
-  expect(load.polls.at(-1)).toBe(POLL_MS.live);
-  const rows = root.root.findAllByType('tr').map((row) => text(row));
-  expect(rows.find((one) => one.includes('Van 2'))).toContain('Outcome pending');
-  expect(rows.find((one) => one.includes('Van 3'))).toContain('Outcome pending');
-
-  load.data = {
-    ...pending,
-    targets: pending.targets.map((one) =>
-      one.unitId === 'u1'
-        ? one
-        : { ...one, commandId: 'cmd-2', state: 'failed', error: 'No answer after 3 tries' },
-    ),
-  };
-  await act(async () => {
-    root.update(<GroupCommandDialog group={group} template={template} onClose={() => {}} />);
-    await Promise.resolve();
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenCalledWith('Sent to 1 unit, queued for 1. Failed for Van 2.', {
+    failed: true,
   });
-  expect(load.polls.at(-1)).toBeUndefined();
+  expect(body(root)).not.toContain('Outcome pending');
+  // The host may not have unmounted the dialog when another key event arrives.
+  await act(async () => button(root, 'Send')!.props.onClick());
+  expect(post.mock.calls.filter(([path]) => String(path).endsWith('/run'))).toHaveLength(1);
   act(() => root.unmount());
-});
-
-it('reads a lost run again every live poll until it appears, without sending again by itself', async () => {
-  vi.useFakeTimers();
-  try {
-    const root = await open();
-    post.mockResolvedValue(check);
-    post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
-    get.mockRejectedValueOnce(new Error('still unreachable'));
-    await act(async () => {
-      button(root, 'Send to 2')!.props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(get).toHaveBeenCalledTimes(1);
-    expect(body(root)).toContain('The answer was lost. Some units may have received it.');
-    const runs = () => post.mock.calls.filter(([path]) => String(path).endsWith('/run'));
-    expect(runs()).toHaveLength(1);
-
-    get.mockResolvedValueOnce(run);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(POLL_MS.live);
-    });
-    expect(get).toHaveBeenCalledTimes(2);
-    expect(body(root)).toContain('The answer was lost. Some units may have received it.');
-    expect(body(root)).toContain('Van 1');
-    expect(button(root, 'Send to 2')).toBeUndefined();
-    expect(runs()).toHaveLength(1);
-    act(() => root.unmount());
-  } finally {
-    vi.useRealTimers();
-  }
 });
 
 it('sends again under the same id and the newest check when a failed send left no run', async () => {
   vi.useFakeTimers();
   try {
-    const root = await open();
+    const onClose = vi.fn();
+    const root = await open(check, template, onClose);
     const answers: (Error | CommandTemplateRun)[] = [new ApiError(500, 'it was rolled back'), run];
     // Van 1 can no longer take it by the time the person sends again.
     const newest = { ...check, receivesNow: [], refused: [...check.refused, ...check.receivesNow] };
@@ -491,9 +451,8 @@ it('sends again under the same id and the newest check when a failed send left n
       if (answer instanceof Error) throw answer;
       return answer;
     });
-    get.mockRejectedValue(new ApiError(404, 'no such submission'));
     await act(async () => {
-      button(root, 'Send to 2')!.props.onClick();
+      button(root, 'Send')!.props.onClick();
       await vi.advanceTimersByTimeAsync(0);
     });
     expect(body(root)).toContain('The answer was lost. Some units may have received it.');
@@ -501,9 +460,10 @@ it('sends again under the same id and the newest check when a failed send left n
       await vi.advanceTimersByTimeAsync(POLL_MS.live);
     });
 
-    expect(button(root, 'Send to 1')?.props.disabled).toBe(false);
+    expect(body(root)).toContain('Will receive (1)Van 2');
+    expect(button(root, 'Send')?.props.disabled).toBe(false);
     await act(async () => {
-      button(root, 'Send to 1')!.props.onClick();
+      button(root, 'Send')!.props.onClick();
       await vi.advanceTimersByTimeAsync(0);
     });
     const [first, second] = post.mock.calls.flatMap(([path, sent]) =>
@@ -512,8 +472,11 @@ it('sends again under the same id and the newest check when a failed send left n
     expect(second!.id).toBe(first!.id);
     expect(first!.checkedReceiverIds).toEqual(['u1', 'u2']);
     expect(second!.checkedReceiverIds).toEqual(['u2']);
-    expect(root.root.findAllByType('tr').length).toBeGreaterThan(0);
-    expect(body(root)).not.toContain('The answer was lost.');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(say).toHaveBeenCalledWith('Sent to 1 unit, queued for 1. Failed for Van 2.', {
+      failed: true,
+    });
+    expect(get).toHaveBeenCalledWith(`/commands/templates/results/${String(first!.id)}`);
     act(() => root.unmount());
   } finally {
     vi.useRealTimers();
@@ -523,6 +486,7 @@ it('sends again under the same id and the newest check when a failed send left n
 it('tells a closed window the receipt for all, some and no units receiving the command', async () => {
   const all: CommandTemplateRun = {
     ...run,
+    unitIds: ['u1', 'u2'],
     targets: [
       target('u1', 'Van 1', { commandId: 'cmd-1', state: 'sent' }),
       target('u2', 'Van 2', { commandId: 'cmd-2', state: 'answered', reply: 'ok' }),
@@ -551,16 +515,16 @@ it('tells a closed window the receipt for all, some and no units receiving the c
     ],
   };
   const cases: [CommandTemplateRun, string, boolean][] = [
-    [all, 'Sent to the group.', false],
-    [mixed, 'Queued for 1, not received by 2.', false],
-    [none, 'No unit received it: 3 units refused or failed.', true],
+    [all, 'Sent to 2 units.', false],
+    [mixed, 'Queued for 1 unit. Failed for Van 2.', true],
+    [none, 'Failed for Van 1, Van 2.', true],
   ];
   for (const [answer, text, failed] of cases) {
     let settle!: (value: unknown) => void;
     const root = await open();
     post.mockImplementationOnce(() => new Promise((resolve) => (settle = resolve)));
     act(() => {
-      button(root, 'Send to 2')!.props.onClick();
+      button(root, 'Send')!.props.onClick();
     });
     act(() => root.unmount());
     await act(async () => {
@@ -585,7 +549,7 @@ it('tells a closed window when the send itself was refused', async () => {
       }),
   );
   act(() => {
-    button(root, 'Send to 2')!.props.onClick();
+    button(root, 'Send')!.props.onClick();
   });
   act(() => root.unmount());
   await act(async () => {
@@ -598,19 +562,12 @@ it('tells a closed window when the send itself was refused', async () => {
   });
 });
 
-it('shows statuses failed first after sending and removes only the queued commands', async () => {
-  const cancelled = command({
-    id: 'cmd-1',
-    vehicleId: 'u1',
-    state: 'cancelled',
-    error: null,
-    template: { id: template.id, name: template.name },
-    group,
-  });
-  const root = await open();
-  post.mockResolvedValueOnce(run).mockResolvedValueOnce(cancelled);
+it('closes at once after a send with no post-send screen or bulk remove', async () => {
+  const onClose = vi.fn();
+  const root = await open(check, template, onClose);
+  post.mockResolvedValueOnce(run);
   await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
+    button(root, 'Send')!.props.onClick();
     await Promise.resolve();
     await Promise.resolve();
   });
@@ -623,69 +580,18 @@ it('shows statuses failed first after sending and removes only the queued comman
     checkedReceiverIds: ['u1', 'u2'],
     id: expect.any(String),
   });
-  expect(
-    root.root.findByProps({ 'aria-label': 'Restart after service, North depot' }),
-  ).toBeTruthy();
-  expect(body(root)).not.toContain('Send “Restart after service” to the whole group North depot?');
-  const rows = root.root.findAllByType('tr').map((row) => text(row));
-  expect(rows[1]).toContain('Van 2');
-  expect(rows[1]).toContain('Failed');
-  expect(rows[2]).toContain('Van 3');
-  expect(rows[2]).toContain('Refused');
-  expect(rows[3]).toContain('Van 1');
-  expect(rows[3]).toContain('Queued');
-  expect(rows[4]).toContain('Van 4');
-  expect(rows[4]).toContain('Delivered');
-
-  await act(async () => {
-    button(root, 'Remove 1 queued')!.props.onClick();
-    await Promise.resolve();
-    await Promise.resolve();
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenCalledWith('Sent to 1 unit, queued for 1. Failed for Van 2.', {
+    failed: true,
   });
-  expect(post).toHaveBeenLastCalledWith('/vehicles/u1/commands/cmd-1/cancel');
-  expect(post).toHaveBeenCalledTimes(3);
-  expect(body(root)).toContain('Removed');
+  expect(get).not.toHaveBeenCalled();
+  expect(load.paths).toEqual([]);
+  // The host may not have unmounted the dialog when another key event arrives.
+  await act(async () => button(root, 'Send')!.props.onClick());
+  expect(post.mock.calls.filter(([path]) => String(path).endsWith('/run'))).toHaveLength(1);
   expect(button(root, 'Remove 1 queued')).toBeUndefined();
-  act(() => root.unmount());
-});
-
-it('reads one run while a command is open, follows fresh statuses and stops polling when settled', async () => {
-  const twoQueued: CommandTemplateRun = {
-    ...run,
-    targets: run.targets.map((one) =>
-      one.unitId === 'u4' ? { ...one, state: 'queued', reply: null } : one,
-    ),
-  };
-  const root = await open();
-  post.mockResolvedValueOnce(twoQueued);
-  await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-  expect(load.paths.at(-1)).toBe('/commands/templates/results/r1');
-  expect(load.polls.at(-1)).toBe(POLL_MS.live);
-  expect(button(root, 'Remove 2 queued')).toBeTruthy();
-
-  load.data = {
-    ...twoQueued,
-    targets: twoQueued.targets.map((one) => {
-      if (one.unitId === 'u1') return { ...one, state: 'answered', reply: 'ok' };
-      if (one.unitId === 'u4') return { ...one, state: 'failed', error: 'No answer after 3 tries' };
-      return one;
-    }),
-  };
-  await act(async () => {
-    root.update(<GroupCommandDialog group={group} template={template} onClose={() => {}} />);
-    await Promise.resolve();
-  });
-  const rows = root.root.findAllByType('tr').map((row) => text(row));
-  const row = (unit: string) => rows.find((one) => one.includes(unit)) ?? '';
-  expect(row('Van 2')).toContain('Failed');
-  expect(row('Van 4')).toContain('Failed');
-  expect(row('Van 1')).toContain('Delivered');
   expect(button(root, 'Remove 2 queued')).toBeUndefined();
-  expect(load.polls.at(-1)).toBeUndefined();
+  expect(root.root.findAllByType('table')).toHaveLength(1);
   act(() => root.unmount());
 });
 
@@ -729,7 +635,7 @@ it('keeps the question open and asks for fresh templates when the send answers t
     ),
   );
   await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
+    button(root, 'Send')!.props.onClick();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
@@ -739,7 +645,7 @@ it('keeps the question open and asks for fresh templates when the send answers t
   expect(onStale).toHaveBeenCalledTimes(1);
   expect(body(root)).toContain('This template was changed. Close and choose it again.');
   expect(body(root)).not.toContain('the template has a newer revision; read it again');
-  expect(button(root, 'Send to 2')?.props.disabled).toBe(false);
+  expect(button(root, 'Send')?.props.disabled).toBe(false);
   act(() => root.unmount());
 });
 
@@ -769,7 +675,7 @@ it('shows another conflict’s own words even when they match the old template s
     ),
   );
   await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
+    button(root, 'Send')!.props.onClick();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
@@ -792,30 +698,13 @@ it('shows an older server’s uncoded refusal in its own words when it is not th
   act(() => root.unmount());
 });
 
-it('shows what to do when reading the run fails with a changed template', async () => {
-  const root = await open();
-  post.mockResolvedValueOnce(run);
-  await act(async () => {
-    button(root, 'Send to 2')!.props.onClick();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-  load.error = 'this template was changed; read its new revision';
-  await act(async () => {
-    root.update(<GroupCommandDialog group={group} template={template} onClose={() => {}} />);
-    await Promise.resolve();
-  });
-  expect(body(root)).toContain('This template was changed. Close and choose it again.');
-  expect(body(root)).not.toContain('this template was changed; read its new revision');
-  act(() => root.unmount());
-});
-
 it('sends once when Send is clicked twice before the answer comes back', async () => {
+  const onClose = vi.fn();
   let settle!: (value: unknown) => void;
-  const root = await open();
+  const root = await open(check, template, onClose);
   post.mockImplementationOnce(() => new Promise((resolve) => (settle = resolve)));
   await act(async () => {
-    const send = button(root, 'Send to 2')!;
+    const send = button(root, 'Send')!;
     send.props.onClick();
     send.props.onClick();
     await Promise.resolve();
@@ -828,11 +717,14 @@ it('sends once when Send is clicked twice before the answer comes back', async (
     await Promise.resolve();
     await Promise.resolve();
   });
-  expect(body(root)).toContain('Van 1');
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenCalledWith('Sent to 1 unit, queued for 1. Failed for Van 2.', {
+    failed: true,
+  });
   act(() => root.unmount());
 });
 
-it('stops polling the check and a lost run once the window is closed', async () => {
+it('stops polling the check once the window is closed', async () => {
   vi.useFakeTimers();
   try {
     const root = await open();
@@ -842,22 +734,7 @@ it('stops polling the check and a lost run once the window is closed', async () 
       await vi.advanceTimersByTimeAsync(POLL_MS.live * 3);
     });
     expect(post).toHaveBeenCalledTimes(1);
-
-    const second = await open();
-    post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
-    get.mockRejectedValueOnce(new Error('still unreachable'));
-    await act(async () => {
-      button(second, 'Send to 2')!.props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(get).toHaveBeenCalledTimes(1);
-    act(() => second.unmount());
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(POLL_MS.live * 3);
-    });
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }
