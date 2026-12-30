@@ -65,6 +65,8 @@ it('adds a nullable personal zone and can only be applied once', async () => {
       alter table command_template_run owner to held_owner;
       -- 0077 adds the purpose and deposit columns to device_login.
       alter table device_login owner to held_owner;
+      -- 0079 records the saved command matched for each target.
+      alter table command_template_target owner to held_owner;
       set session authorization held_owner;
     `);
     const before = await client.query<{ id: number }>(
@@ -75,13 +77,13 @@ it('adds a nullable personal zone and can only be applied once', async () => {
     // index's 0067 and sensor provenance's 0068/0069 follow it. The file-removal queue is 0070,
     // OAuth grants are 0071, report schedules are 0072, run sensitivity is 0073, the pending
     // OAuth consent row is 0074, the command queue is 0075, template models are 0076, the
-    // ChatGPT connection is 0077, and group sends cut short are 0078.
+    // ChatGPT connection is 0077, group sends cut short are 0078, and named commands are 0079.
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 15,
+      before.rows.length + 16,
     );
     await migrate(database, { migrationsFolder: through() });
     expect((await client.query('select id from drizzle.__drizzle_migrations')).rows).toHaveLength(
-      before.rows.length + 15,
+      before.rows.length + 16,
     );
     await client.exec('set role fs_system');
     expect((await client.query('select id, timezone from "user" order by id')).rows).toEqual([
