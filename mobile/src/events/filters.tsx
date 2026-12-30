@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { People, UnitGroups, Units } from '@/api/schema';
 import { CARD_ORDER, CARD_STATUS, LEVEL, LEVEL_ORDER } from '@/domain/meta';
 import { GUTTER, SPACE, useTheme } from '@/theme';
@@ -206,6 +207,7 @@ export function EventFiltersSheet({
   onApply: (filters: EventFilters) => void;
 } & FilterData) {
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState(filters);
   const route = useRef({ open: visible, filters: JSON.stringify(filters) });
   useEffect(() => {
@@ -239,7 +241,11 @@ export function EventFiltersSheet({
             borderTopRightRadius: 24,
             maxHeight: '90%',
           }}
-          contentContainerStyle={{ padding: GUTTER, paddingBottom: SPACE.xxl, gap: SPACE.md }}
+          contentContainerStyle={{
+            padding: GUTTER,
+            paddingBottom: SPACE.xxl + insets.bottom,
+            gap: SPACE.md,
+          }}
           keyboardShouldPersistTaps="handled"
         >
           <Group

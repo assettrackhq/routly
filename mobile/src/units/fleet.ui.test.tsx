@@ -42,6 +42,8 @@ const probe = vi.hoisted(() => ({
   rows: [] as RowProps[],
   sections: [] as Array<{ title: string; data: Unit[] }>,
   screenOptions: [] as Array<Record<string, unknown>>,
+  views: [] as Array<{ style?: Record<string, unknown> }>,
+  safeBottom: 0,
   refresh: null as { onRefresh?: () => void } | null,
   push: vi.fn(),
   pull: vi.fn(),
@@ -131,6 +133,9 @@ vi.mock('@/theme', () => ({
   SPACE: { xs: 4, sm: 8, md: 12, lg: 16, xxl: 32 },
   useTheme: () => ({ c: { card: '#fff' } }),
 }));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: probe.safeBottom, left: 0 }),
+}));
 vi.mock('@/map', () => ({
   FleetMap: (props: MapProps) => {
     probe.maps.push(props);
@@ -145,7 +150,10 @@ vi.mock('@/media', () => ({
   },
 }));
 vi.mock('react-native', () => ({
-  View: ({ children }: Children) => <div>{children}</div>,
+  View: (props: Children & { style?: Record<string, unknown> }) => {
+    probe.views.push(props);
+    return <div>{props.children}</div>;
+  },
   Pressable: ({
     children,
     onPress,
@@ -382,6 +390,8 @@ beforeEach(() => {
   probe.rows.length = 0;
   probe.sections.length = 0;
   probe.screenOptions.length = 0;
+  probe.views.length = 0;
+  probe.safeBottom = 0;
   probe.refresh = null;
   probe.fleet = reading({ data: { vehicles: [moving(), parked()] } });
   vi.clearAllMocks();
@@ -571,6 +581,15 @@ describe('Fleet map and list share the displayed set and selection', () => {
   });
 });
 describe('cluster member sheet', () => {
+  it('keeps the sheet content above a three-button navigation bar', async () => {
+    probe.safeBottom = 48;
+    const widget = await open();
+    await act(async () => currentMap()?.onCluster?.(['u1', 'u2']));
+    const sheet = probe.views.find((props) => props.style?.maxHeight === '80%');
+    expect(sheet?.style?.paddingBottom).toBe(12 + 48);
+    await act(async () => widget.unmount());
+  });
+
   it('lists each clustered unit as an accessible entry and opens the chosen unit', async () => {
     const widget = await open();
     await act(async () => currentMap()?.onCluster?.(['u1', 'u2']));

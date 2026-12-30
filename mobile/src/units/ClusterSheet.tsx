@@ -1,6 +1,7 @@
 // Units a cluster cannot zoom apart, listed so each one is readable and opens its own screen.
 import { useEffect, useMemo } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Measurement, Unit } from '@/api/schema';
 import { unitsForIds } from '@/map/cluster';
 import { GUTTER, RADIUS, SPACE, useTheme } from '@/theme';
@@ -16,6 +17,7 @@ export interface ClusterSheetProps {
 
 export function ClusterSheet({ ids, units, measurement, onOpen, onClose }: ClusterSheetProps) {
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
   const members = useMemo(() => (ids ? unitsForIds(ids, units) : []), [ids, units]);
   const empty = Boolean(ids) && members.length === 0;
   useEffect(() => {
@@ -35,7 +37,8 @@ export function ClusterSheet({ ids, units, measurement, onOpen, onClose }: Clust
           accessibilityViewIsModal
           style={{
             maxHeight: '80%',
-            paddingVertical: SPACE.md,
+            paddingTop: SPACE.md,
+            paddingBottom: SPACE.md + insets.bottom,
             backgroundColor: c.background,
             borderTopLeftRadius: RADIUS.lg,
             borderTopRightRadius: RADIUS.lg,

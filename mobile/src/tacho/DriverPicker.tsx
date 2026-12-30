@@ -2,6 +2,7 @@
 // driver list, so a driver past the first page can still narrow the file list.
 import { useEffect, useState } from 'react';
 import { Modal, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '@/api/client';
 import { usePoll } from '@/api/hooks';
 import type { Driver } from '@/api/schema';
@@ -31,6 +32,7 @@ export function DriverPicker({
   allowNone?: boolean;
 }) {
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
   const [needle, setNeedle] = useState('');
   const q = useDebounced(needle, LIMITS.searchPauseMs).trim() || undefined;
   const paging = usePaging(q ?? '');
@@ -72,7 +74,11 @@ export function DriverPicker({
             borderTopRightRadius: 24,
             maxHeight: '90%',
           }}
-          contentContainerStyle={{ padding: GUTTER, paddingBottom: SPACE.xxl, gap: SPACE.md }}
+          contentContainerStyle={{
+            padding: GUTTER,
+            paddingBottom: SPACE.xxl + insets.bottom,
+            gap: SPACE.md,
+          }}
           keyboardShouldPersistTaps="handled"
         >
           <Search value={needle} onChangeText={setNeedle} placeholder="Search drivers" />

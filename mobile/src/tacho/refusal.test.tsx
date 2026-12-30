@@ -30,6 +30,8 @@ const calls = vi.hoisted(() => ({
   handle: vi.fn(),
   lost: vi.fn(),
   buttons: [] as Array<{ label?: string; onPress?: () => void }>,
+  scrolls: [] as { contentContainerStyle?: Record<string, unknown> }[],
+  safeBottom: 0,
   flat: null as { onEndReached?: () => void } | null,
   pull: null as (() => void) | null,
 }));
@@ -50,7 +52,13 @@ vi.mock('react-native', async () => {
   return {
     View: ({ children }: Children) => <div>{children}</div>,
     Text: ({ children }: Children) => <span>{children}</span>,
-    ScrollView: ({ children }: Children) => <div>{children}</div>,
+    ScrollView: (props: {
+      children?: ReactNode;
+      contentContainerStyle?: Record<string, unknown>;
+    }) => {
+      calls.scrolls.push(props);
+      return <div>{props.children}</div>;
+    },
     Modal: ({ visible, children }: { visible?: boolean; children?: ReactNode }) =>
       visible ? <div>{children}</div> : null,
     Pressable: ({ children }: Children) => <div>{children}</div>,
@@ -123,6 +131,9 @@ vi.mock('@/theme', () => ({
   GUTTER: 16,
   SPACE: { md: 12, xxl: 32 },
   useTheme: () => ({ c: { card: '#fff', background: '#fff' } }),
+}));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: calls.safeBottom, left: 0 }),
 }));
 vi.mock('@/ui', () => {
   const box = ({ children }: Children) => <div>{children}</div>;
@@ -250,6 +261,8 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-28T12:00:00.000Z'));
   vi.clearAllMocks();
   calls.buttons.length = 0;
+  calls.scrolls.length = 0;
+  calls.safeBottom = 0;
   calls.flat = null;
   calls.pull = null;
   raceSeen = null;
@@ -395,6 +408,17 @@ describe('tachograph reads after permission is withdrawn', () => {
     await settle();
     expect(jsonOf(screen)).toContain('Your role does not allow this record.');
     expect(jsonOf(screen)).not.toContain('Nordic Freight');
+    await act(async () => screen.unmount());
+  });
+
+  it('keeps the driver picker buttons above a three-button navigation bar', async () => {
+    calls.safeBottom = 48;
+    serve({ '/v1/drivers': [{ body: driversAnswer }] });
+    const screen = await mount(
+      <DriverPicker visible chosenId={null} onClose={() => {}} onChoose={() => {}} />,
+    );
+    const sheet = calls.scrolls.find((props) => props.contentContainerStyle !== undefined);
+    expect(sheet?.contentContainerStyle?.paddingBottom).toBe(32 + 48);
     await act(async () => screen.unmount());
   });
 
