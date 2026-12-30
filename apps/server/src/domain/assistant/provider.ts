@@ -5,6 +5,7 @@ import type {
   AssistantPerson,
   AssistantRequest,
 } from '../../ports/assistant.js';
+import { forModel } from './result.js';
 
 type Call = { type: string; id: string; call_id: string; name: string; arguments: string };
 const CALL_KEYS = ['type', 'id', 'call_id', 'name', 'arguments'] as const;
@@ -83,7 +84,7 @@ async function readStream(response: Response): Promise<{ text: string; calls: Ca
   return { text, calls: calls ?? callsOf(null) };
 }
 function boundedResult(result: unknown): string {
-  const text = JSON.stringify(result);
+  const text = JSON.stringify(forModel(result));
   if (Buffer.byteLength(text) > limits.assistant.toolResultChars)
     fail('That fleet read is too large; ask for a narrower window or explicit page.', 'TOO_BIG');
   return text;
