@@ -2,14 +2,14 @@
 // and families for it, and a search that saves a name the catalogue does not list as typed.
 import { useState } from 'react';
 import { useLoad } from '@/api/hooks';
-import { PROTOCOL_NAMES } from '@/api/schema';
 import { Group, ListRow, Search } from '@/ui';
+import { PROTOCOL_NAMES, type UnitProtocol } from './drafts';
 import { modelKey, modelOptions } from './models';
 
 const SEARCH = 'Search or type a model…';
 
-function protocolLabel(protocol: string): string {
-  return PROTOCOL_NAMES[protocol as keyof typeof PROTOCOL_NAMES] ?? protocol;
+function protocolLabel(protocol: UnitProtocol): string {
+  return PROTOCOL_NAMES[protocol] ?? protocol;
 }
 
 export function ModelPicker({
@@ -18,7 +18,7 @@ export function ModelPicker({
   onSelect,
   onCancel,
 }: {
-  protocol: string | null;
+  protocol: UnitProtocol | null;
   value: string;
   onSelect: (model: string) => void;
   onCancel: () => void;
