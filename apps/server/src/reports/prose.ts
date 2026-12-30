@@ -79,8 +79,11 @@ const without = (row: Row, gone: (key: string) => boolean): Row =>
 export function scrubAnswer(query: unknown, answer: Answer): Answer {
   const keys = proseKeysOf(query);
   const kept = countedKeysOf(query);
+  /// A counted alias stays only while its row cells are numbers: a later prose metric under the
+  /// same alias writes text into the row, and the totals line's `Total` label is no prose cell.
+  const textIn = (key: string) => answer.rows.some((row) => typeof row[key] === 'string');
   const gone = (key: string) =>
-    !kept.has(key) && (keys.has(key) || PROSE_SOURCE.has(key.toLowerCase()));
+    kept.has(key) ? textIn(key) : keys.has(key) || PROSE_SOURCE.has(key.toLowerCase());
   return {
     ...answer,
     columns: answer.columns.filter((column) => !gone(column.key)),

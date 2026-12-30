@@ -29,7 +29,18 @@ const FREE_TEXT = new Set([
 /// Keys that name a link, a secret or an identity of the fleet's devices. The value goes whole,
 /// whether a string or an object, so no token or device identity reaches the provider.
 const NOT_FOR_MODEL =
-  /password|passcode|secret|credential|token|url|uri|href|link|webhook|^vin$|^ident$/i;
+  /^(?:password|passcode|secret|credential|token|url|uri|href|link|webhook|vin|ident)s?$/i;
+
+/// A key's camel-case and separator words, so `hourlyEvents` and `duringShift` keep their numbers
+/// while `shareUrl` drops its link.
+const keyWords = (key: string): string[] =>
+  key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
+    .filter(Boolean);
+const notForModel = (key: string): boolean =>
+  keyWords(key).some((word) => NOT_FOR_MODEL.test(word));
 
 /// A link left in a kept string, such as `result` or an error a tool returned. A share link is
 /// either absolute or the `/s/`, `/share/` or `/shared/` path when the install has no public host
@@ -74,7 +85,7 @@ function rewrite(value: unknown, keys: Set<string>, inRow = false): unknown {
     Array.isArray(value.rows) && ('columns' in value || 'totals' in value || 'ranAt' in value);
   for (const [key, part] of Object.entries(value)) {
     const bare = key.toLowerCase();
-    if (NOT_FOR_MODEL.test(key)) continue;
+    if (notForModel(key)) continue;
     if (FREE_TEXT.has(bare) && prose(part)) continue;
     /// A condition a question filters a prose field by: the field stays, its value does not.
     if (onProse && bare === 'value') {

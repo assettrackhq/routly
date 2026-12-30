@@ -57,6 +57,13 @@ it('removes a renamed prose column from answer rows and totals only', () => {
   });
 });
 
+it('keeps numeric aliases that merely contain url or uri', () => {
+  expect(forModel({ hourlyEvents: 3, duringShift: 2, shareUrl: 'https://x.test/live' })).toEqual({
+    hourlyEvents: 3,
+    duringShift: 2,
+  });
+});
+
 it('removes links from kept text without touching a speed unit', () => {
   expect(
     forModel({ note: '/s/share-token', speed: 'km/s', detail: 'see https://x.test/a' }),
