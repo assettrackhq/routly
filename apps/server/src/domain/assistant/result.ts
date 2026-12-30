@@ -62,12 +62,16 @@ function keysIn(value: unknown, into = new Set<string>()): Set<string> {
 const asksProse = (value: Record<string, unknown>): boolean =>
   typeof value.field === 'string' && PROSE_SOURCE.has(value.field.toLowerCase());
 
-function rewrite(value: unknown, keys: Set<string>): unknown {
+function rewrite(value: unknown, keys: Set<string>, inRow = false): unknown {
   if (typeof value === 'string') return text(value);
-  if (Array.isArray(value)) return value.map((part) => rewrite(part, keys));
+  if (Array.isArray(value)) return value.map((part) => rewrite(part, keys, inRow));
   if (!plain(value)) return value;
   const out: Record<string, unknown> = {};
   const onProse = asksProse(value);
+  /// A report answer is the one place a prose column's alias can name a value; a saved
+  /// definition that carries the same spec keeps its own `field` and `id` properties.
+  const answer =
+    Array.isArray(value.rows) && ('columns' in value || 'totals' in value || 'ranAt' in value);
   for (const [key, part] of Object.entries(value)) {
     const bare = key.toLowerCase();
     if (NOT_FOR_MODEL.test(key)) continue;
@@ -77,8 +81,9 @@ function rewrite(value: unknown, keys: Set<string>): unknown {
       out[key] = WITHHELD;
       continue;
     }
-    if (keys.has(key) && prose(part)) continue;
-    out[key] = rewrite(part, keys);
+    if (inRow && keys.has(key) && prose(part)) continue;
+    const childRow = inRow || (answer && (bare === 'rows' || bare === 'totals'));
+    out[key] = rewrite(part, keys, childRow);
   }
   return out;
 }

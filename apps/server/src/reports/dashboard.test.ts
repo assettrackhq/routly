@@ -212,7 +212,7 @@ describe('runDefinition', () => {
     );
     const query = {
       source: 'stops',
-      metrics: [{ field: 'address', agg: 'count', as: 'area' }],
+      metrics: [{ field: 'address', agg: 'first', as: 'area' }],
     };
     const config = {
       data: 'report',

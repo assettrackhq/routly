@@ -1,7 +1,7 @@
 // Fields a question reads that hold text somebody typed rather than a name, id, number or state a
 // fleet question is answered from. A report answer that read one never hands its value to a model,
 // whatever alias a metric gave the column, and a saved filter on one keeps its value back with it.
-import type { Answer, Row } from './spec.js';
+import { type Answer, COUNTING, type Row } from './spec.js';
 
 export const PROSE_SOURCE = new Set([
   'address',
@@ -29,6 +29,9 @@ export const plain = (value: unknown): value is Record<string, unknown> => {
 const list = (value: unknown): unknown[] =>
   Array.isArray(value) ? value : plain(value) ? [value] : [];
 
+const counts = (metric: Record<string, unknown>): boolean =>
+  COUNTING.some((agg) => agg === metric.agg);
+
 /**
  * The answer keys a question holds prose under: a dimension keeps the source field's name, a group
  * level keeps the field it groups by, and a metric takes the `as` it was given, else its field.
@@ -37,7 +40,7 @@ export function proseKeysOf(query: unknown): Set<string> {
   const keys = new Set<string>();
   if (!plain(query)) return keys;
   for (const metric of list(query.metrics)) {
-    if (!plain(metric)) continue;
+    if (!plain(metric) || counts(metric)) continue;
     if (typeof metric.field === 'string' && PROSE_SOURCE.has(metric.field.toLowerCase()))
       keys.add(typeof metric.as === 'string' ? metric.as : metric.field);
   }
@@ -55,6 +58,19 @@ export function proseKeysOf(query: unknown): Set<string> {
   return keys;
 }
 
+/// The answer keys a count of a prose field comes back under: a count is a number whatever it
+/// counted, so its column and cell stay.
+function countedKeysOf(query: unknown): Set<string> {
+  const keys = new Set<string>();
+  if (!plain(query)) return keys;
+  for (const metric of list(query.metrics)) {
+    if (!plain(metric) || !counts(metric)) continue;
+    if (typeof metric.field === 'string' && PROSE_SOURCE.has(metric.field.toLowerCase()))
+      keys.add(typeof metric.as === 'string' ? metric.as : metric.field);
+  }
+  return keys;
+}
+
 const without = (row: Row, gone: (key: string) => boolean): Row =>
   Object.fromEntries(Object.entries(row).filter(([key]) => !gone(key)));
 
@@ -62,7 +78,9 @@ const without = (row: Row, gone: (key: string) => boolean): Row =>
 /// field leave out, under the field's own name or any alias a metric gave it; every other value stays.
 export function scrubAnswer(query: unknown, answer: Answer): Answer {
   const keys = proseKeysOf(query);
-  const gone = (key: string) => keys.has(key) || PROSE_SOURCE.has(key.toLowerCase());
+  const kept = countedKeysOf(query);
+  const gone = (key: string) =>
+    !kept.has(key) && (keys.has(key) || PROSE_SOURCE.has(key.toLowerCase()));
   return {
     ...answer,
     columns: answer.columns.filter((column) => !gone(column.key)),
