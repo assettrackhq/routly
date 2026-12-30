@@ -199,6 +199,9 @@ export function modelChoices({
   for (const name of chosen) keep(name, 0);
   for (const unit of fleet) {
     if ((unit.protocol ?? unit.expectedProtocol) !== protocol) continue;
+    // A fleet spelling that names a family is not a device model for an exact-match picker.
+    const entry = catalogueEntryOf(unit.model);
+    if (entry && !kinds.includes(entry.kind)) continue;
     keep(unit.model, 1);
   }
   for (const entry of UNIT_MODELS) {

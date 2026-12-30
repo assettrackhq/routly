@@ -127,6 +127,10 @@ describe('modelChoices', () => {
     const families = modelChoices({ protocol: 'n9m', fleet: [] });
     expect(families.map((one) => one.name)).toEqual(['Streamax AD Plus', 'Streamax N9M']);
     expect(families.some((one) => one.entry?.kind === 'family')).toBe(true);
+    const fleet = [{ model: 'Streamax Bus camera', protocol: 'jt808' }];
+    const exact = { protocol: 'jt808', fleet, kinds: ['model'] as const };
+    expect(modelChoices(exact)).toEqual([]);
+    expect(modelChoices({ ...exact, chosen: ['Streamax Bus camera'] })[0]?.count).toBe(0);
   });
 
   it('splits units by the protocol they actually joined, whatever their model says', () => {

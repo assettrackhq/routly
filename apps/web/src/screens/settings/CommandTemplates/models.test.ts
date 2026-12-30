@@ -30,6 +30,12 @@ it('counts the units of the protocol by model, keeps chosen ones, and adds the c
 it('offers no catalogue entry for a protocol the catalogue holds no device of', () => {
   expect(modelsOf([], 'jt808', [])).toEqual([]);
   expect(modelsOf([], 'jt808', ['EH26'])).toEqual([{ name: 'EH26', count: 0 }]);
+  const units = [unit('Streamax Bus camera', 'jt808'), unit('EH26', 'jt808')];
+  expect(modelsOf(units, 'jt808', [])).toEqual([{ name: 'EH26', count: 1 }]);
+  expect(modelsOf(units, 'jt808', ['Streamax Bus camera'])[1]).toEqual({
+    name: 'Streamax Bus camera',
+    count: 0,
+  });
 });
 
 it('offers a model that lower-cases longer than a template takes, and not one already too long', () => {

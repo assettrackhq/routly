@@ -30,7 +30,3 @@ Commands are decided by protocol and gateway implementation, never by brand or m
 | Howen        | Not offered in model catalogue or unit creation                                                                          | H-protocol carries positions and alarms only: no commands, no video through the gateway                                                      |
 
 Settings coverage is the protocol default sensors and the seeded templates in [docs/devices.md](devices.md): the seeded Teltonika FMB920/FMB130/FMC130, JT/T 808 EH26 and Streamax N9M templates (no Mileage entry; a unit keeps its own Storage sensor where not every recorder sends the card fault). Saving a model name neither changes the protocol defaults nor applies a template: the installer applies one separately. A model the catalogue does not list is not refused: a unit keeps whatever name it had or was given, its protocol's default sensors apply, and command template matching stays exact against the model written on the template.
-
-## Changing the catalogue
-
-Edit `UNIT_MODELS` in `packages/contract/src/plain/unitModels.ts`, keep the entry's protocol and profile truthful, update `plain/unitModels.test.ts`, regenerate `openapi.json` with `pnpm --filter @routly/contract openapi`, and update the table above when coverage or a gap changes. Raw vendor data and captures belong with the gateway's captures, not here.
