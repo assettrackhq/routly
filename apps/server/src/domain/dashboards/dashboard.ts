@@ -219,9 +219,13 @@ export async function runDashboard(
   over: Parameters = {},
   widgetId?: string,
   role?: Role,
+  /// The assistant's model reads the answer, not a person at a screen: prose columns stay back.
+  scrub = false,
 ): Promise<{ name: string; widgets: RanWidget[] } | { error: string }> {
   const found = await readableDashboard(id, viewer);
-  return found ? runFound(found, zone, over, widgetId, role) : { error: 'no such dashboard' };
+  return found
+    ? runFound(found, zone, over, widgetId, role, scrub)
+    : { error: 'no such dashboard' };
 }
 
 /// A public link's own run: the link is the authorisation, so no viewer is asked. The screen the
@@ -241,7 +245,8 @@ async function runFound(
   over: Parameters,
   widgetId?: string,
   role?: Role,
+  scrub = false,
 ) {
-  const ran = await runDefinition(found.definition, zone, over, widgetId, undefined, role);
+  const ran = await runDefinition(found.definition, zone, over, widgetId, undefined, role, scrub);
   return 'error' in ran ? ran : { name: found.name, widgets: ran.widgets };
 }
