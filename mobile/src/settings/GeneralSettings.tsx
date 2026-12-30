@@ -13,10 +13,8 @@ import {
   unitIconLabel,
 } from './generalDraft';
 
-const protocolOf = (unit: Unit): UnitProtocol | null =>
-  UNIT_PROTOCOLS.includes(unit.expectedProtocol as UnitProtocol)
-    ? (unit.expectedProtocol as UnitProtocol)
-    : null;
+const protocolOf = (value: string | null): UnitProtocol | null =>
+  UNIT_PROTOCOLS.find((one) => one === value) ?? null;
 
 export function GeneralSettings({
   unit,
@@ -39,7 +37,14 @@ export function GeneralSettings({
   const [pickingModel, setPickingModel] = useState(false);
   const showFields = canWrite || draftMounted;
   const identChanged = generalPatch(unit, draft).ident !== undefined;
-  const typed = protocolOf(unit) !== null;
+  const configured = protocolOf(unit.expectedProtocol);
+  const typed = configured !== null;
+  // The picker follows the protocol the device reports, as command compatibility reads it, unless
+  // the person has changed the protocol in this draft.
+  const modelProtocol =
+    draft.protocol !== configured
+      ? draft.protocol
+      : protocolOf(unit.protocol ?? unit.expectedProtocol);
 
   const change = (value: Partial<GeneralDraft>) => {
     if (!writable.current) return;
@@ -161,7 +166,7 @@ export function GeneralSettings({
       </Group>
       {pickingModel ? (
         <ModelPicker
-          protocol={draft.protocol}
+          protocol={modelProtocol}
           value={draft.model}
           onSelect={(model) => {
             change({ model });

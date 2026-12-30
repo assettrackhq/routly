@@ -105,6 +105,10 @@ export function UnitRows({
   const made = unit.expectedProtocol ?? unit.protocol;
   // A device on a protocol no unit is added as yet (Howen) shows no type to pick.
   const kind = isDeviceProtocol(made) ? made : null;
+  // The model catalogue follows the protocol the device reports, as command compatibility does;
+  // the device-type controls keep the configured type.
+  const spoken = unit.protocol ?? unit.expectedProtocol;
+  const modelProtocol = isDeviceProtocol(spoken) ? spoken : null;
   const channels = useRef(unit.channels);
   const [shown, setShown] = useState(unit.channels);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -188,11 +192,11 @@ export function UnitRows({
         <ModelMenu
           icon={Truck}
           label={m.common_term_model()}
-          protocol={kind}
+          protocol={modelProtocol}
           value={unit.model}
           placeholder={m.settings_text_not_reported()}
           disabled={!mayWrite}
-          onChange={(model) => onUpdate({ model })}
+          onChange={(model) => pick({ model })}
         />
         {groupsRow ?? (
           <ActionRow

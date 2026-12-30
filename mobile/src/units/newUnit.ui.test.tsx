@@ -67,6 +67,7 @@ const probe = vi.hoisted(() => ({
   appState: undefined as ((state: string) => void) | undefined,
   asked: vi.fn(),
   platform: 'android' as string,
+  modelsFailure: false,
   error: null as string | null,
   sends: [] as Array<[string, string]>,
   send: vi.fn(),
@@ -220,7 +221,11 @@ beforeEach(() => {
   fetched.mockImplementation(async (url) => {
     const path = new URL(String(url)).pathname;
     if (probe.permissionFailure) return Response.json({ error: 'Offline' }, { status: 403 });
-    if (path === '/v1/unit-models') return Response.json({ models: MODELS });
+    if (path === '/v1/unit-models') {
+      return probe.modelsFailure
+        ? Response.json({ error: 'catalogue unavailable' }, { status: 400 })
+        : Response.json({ models: MODELS });
+    }
     if (path === '/v1/vehicles') return Response.json({ vehicles: probe.fleet });
     return Response.json({
       role: 'viewer',
@@ -229,6 +234,7 @@ beforeEach(() => {
     });
   });
   probe.platform = 'android';
+  probe.modelsFailure = false;
   probe.error = null;
   probe.sends.length = 0;
   probe.prevent.length = 0;
@@ -608,6 +614,62 @@ describe('model catalogue in the add-unit form', () => {
         protocol: 'teltonika',
       },
     });
+    await act(async () => widget.unmount());
+  });
+
+  it('lists a family a fleet unit names once, under the fleet', async () => {
+    probe.fleet = [
+      {
+        model: 'Teltonika Other FMB/FMC tracker',
+        protocol: 'teltonika',
+        expectedProtocol: 'teltonika',
+      },
+    ];
+    const widget = await mount();
+    await openModel('Teltonika');
+    const hits = probe.rows.filter((item) => item.title === 'Teltonika Other FMB/FMC tracker');
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.every((item) => item.value === '1')).toBe(true);
+    await act(async () => widget.unmount());
+  });
+
+  it('shows a failed catalogue read with retry and keeps custom names working', async () => {
+    probe.modelsFailure = true;
+    const widget = await mount();
+    await openModel('Teltonika');
+    expect(probe.refusals.some((item) => item !== null)).toBe(true);
+    expect(button('Try the catalogue again')).toBeDefined();
+    await act(async () => {
+      probe.searches.at(-1)?.onChangeText('Cargo 9');
+    });
+    expect(row('Use “Cargo 9”')).toBeDefined();
+    await act(async () => {
+      probe.searches.at(-1)?.onChangeText('');
+    });
+    probe.modelsFailure = false;
+    await act(async () => {
+      button('Try the catalogue again')?.onPress?.();
+    });
+    await settle();
+    expect(row('Teltonika FMB920')).toBeDefined();
+    await act(async () => widget.unmount());
+  });
+
+  it('clears a chosen model back to None', async () => {
+    const widget = await mount();
+    await openModel('Teltonika');
+    await act(async () => {
+      row('Teltonika FMB920')?.onPress?.();
+    });
+    expect(row('Model')?.value).toBe('Teltonika FMB920');
+    await act(async () => {
+      row('Model')?.onPress?.();
+    });
+    await settle();
+    await act(async () => {
+      row('None')?.onPress?.();
+    });
+    expect(row('Model')?.value).toBe('None');
     await act(async () => widget.unmount());
   });
 

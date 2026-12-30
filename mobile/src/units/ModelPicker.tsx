@@ -2,7 +2,7 @@
 // and families for it, and a search that saves a name the catalogue does not list as typed.
 import { useState } from 'react';
 import { useLoad } from '@/api/hooks';
-import { Group, ListRow, Search } from '@/ui';
+import { Busy, Button, Group, ListRow, Refusal, Search } from '@/ui';
 import { PROTOCOL_NAMES, type UnitProtocol } from './drafts';
 import { modelKey, modelOptions } from './models';
 
@@ -42,7 +42,7 @@ export function ModelPicker({
       title: 'Catalogue',
       items: shown.filter((one) => one.count === 0 && !one.family),
     },
-    { title: 'Families', items: shown.filter((one) => one.family) },
+    { title: 'Families', items: shown.filter((one) => one.count === 0 && one.family) },
   ];
   const note =
     protocol === null
@@ -53,6 +53,19 @@ export function ModelPicker({
       <Group note={note}>
         <Search value={query} onChangeText={setQuery} placeholder={SEARCH} />
       </Group>
+      {catalogue.loading || fleet.loading ? <Busy label="Loading models…" /> : null}
+      {catalogue.error ? (
+        <>
+          <Refusal>{catalogue.error}</Refusal>
+          <Button label="Try the catalogue again" kind="plain" onPress={catalogue.reload} />
+        </>
+      ) : null}
+      {fleet.error ? (
+        <>
+          <Refusal>{fleet.error}</Refusal>
+          <Button label="Try the fleet again" kind="plain" onPress={fleet.reload} />
+        </>
+      ) : null}
       {typed && !exact ? (
         <Group>
           <ListRow title={`Use “${typed}”`} onPress={() => onSelect(typed)} chevron={false} />
@@ -76,6 +89,9 @@ export function ModelPicker({
         ),
       )}
       <Group>
+        {value.trim() !== '' ? (
+          <ListRow title="None" onPress={() => onSelect('')} chevron={false} />
+        ) : null}
         <ListRow title="Cancel" onPress={onCancel} chevron={false} />
       </Group>
     </>

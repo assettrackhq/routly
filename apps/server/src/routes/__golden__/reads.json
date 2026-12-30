@@ -6675,7 +6675,7 @@
           "id": "teltonika-fmb920",
           "kind": "model",
           "model": "FMB920",
-          "note": "Basic tracker: Ignition, Mileage, Power, Battery and Signal sensors.",
+          "note": "Seeded FMB920 template: Ignition, Mileage, Power, Battery and Signal sensors.",
           "profile": null,
           "protocol": "teltonika"
         },
@@ -6684,7 +6684,7 @@
           "id": "teltonika-fmb130",
           "kind": "model",
           "model": "FMB130",
-          "note": "As FMB920, with Input 1 and Temperature sensors.",
+          "note": "Seeded FMB130 template: as FMB920, with Input 1 and Temperature sensors.",
           "profile": null,
           "protocol": "teltonika"
         },
@@ -6693,7 +6693,7 @@
           "id": "teltonika-fmc130",
           "kind": "model",
           "model": "FMC130",
-          "note": "As FMB920, with Input 1 and Temperature sensors.",
+          "note": "Seeded FMC130 template: as FMB920, with Input 1 and Temperature sensors.",
           "profile": null,
           "protocol": "teltonika"
         },

@@ -12,17 +12,17 @@ itself.
 
 ## What the catalogue covers
 
-| Brand     | Model                 | Kind   | Protocol  | Gateway profile | What is known and where support stops                                                                       |
-| --------- | --------------------- | ------ | --------- | --------------- | ----------------------------------------------------------------------------------------------------------- |
-| Teltonika | FMB920                | model  | teltonika | none            | Basic tracker: default Ignition, Mileage, Power, Battery and Signal sensors                                 |
-| Teltonika | FMB130                | model  | teltonika | none            | As FMB920, with Input 1 and Temperature sensors                                                             |
-| Teltonika | FMC130                | model  | teltonika | none            | As FMB920, with Input 1 and Temperature sensors                                                             |
-| Teltonika | FMC640                | model  | teltonika | `fmc6xx`        | Name it under `fmc6xx` by IMEI (`FS_PROFILE_IDENTS` or `FS_PROFILE_FILE`): GNSS status is IO 71, not IO 69  |
-| Teltonika | FMC650                | model  | teltonika | `fmc6xx`        | As FMC640                                                                                                   |
-| Teltonika | Other FMB/FMC tracker | family | teltonika | none            | Protocol takes it, but its IOs and sensors follow the model: nothing beyond the default sensors is promised |
-| Streamax  | N9M                   | model  | n9m       | none            | A protocol of its own; no commands are sent to it, and its sensor template has no Mileage                   |
-| Streamax  | AD Plus               | family | n9m       | none            | A family name some Streamax recorders carry; same protocol as N9M, so the same limits                       |
-| Streamax  | Bus camera            | family | jt808     | `streamax-bus`  | Bus firmware on JT/T 808; the profile is assigned by terminal ID, and only its `0x0200` additions are read  |
+| Brand     | Model                 | Kind   | Protocol  | Gateway profile | What is known and where support stops                                                                                                                              |
+| --------- | --------------------- | ------ | --------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Teltonika | FMB920                | model  | teltonika | none            | Seeded FMB920 template: Ignition, Mileage, Power, Battery and Signal sensors; a new unit gets only the Teltonika defaults until the installer applies the template |
+| Teltonika | FMB130                | model  | teltonika | none            | Seeded FMB130 template: as FMB920, with Input 1 and Temperature sensors                                                                                            |
+| Teltonika | FMC130                | model  | teltonika | none            | Seeded FMC130 template: as FMB920, with Input 1 and Temperature sensors                                                                                            |
+| Teltonika | FMC640                | model  | teltonika | `fmc6xx`        | Name it under `fmc6xx` by IMEI (`FS_PROFILE_IDENTS` or `FS_PROFILE_FILE`): GNSS status is IO 71, not IO 69                                                         |
+| Teltonika | FMC650                | model  | teltonika | `fmc6xx`        | As FMC640                                                                                                                                                          |
+| Teltonika | Other FMB/FMC tracker | family | teltonika | none            | Protocol takes it, but its IOs and sensors follow the model: nothing beyond the default sensors is promised                                                        |
+| Streamax  | N9M                   | model  | n9m       | none            | A protocol of its own; no commands are sent to it, and its sensor template has no Mileage                                                                          |
+| Streamax  | AD Plus               | family | n9m       | none            | A family name some Streamax recorders carry; same protocol as N9M, so the same limits                                                                              |
+| Streamax  | Bus camera            | family | jt808     | `streamax-bus`  | Bus firmware on JT/T 808; the profile is assigned by terminal ID, and only its `0x0200` additions are read                                                         |
 
 A model entry names one device; a family entry names a range the catalogue does not list one by
 one. The picker groups the fleet's own values, catalogue models and families apart, and a fleet's
@@ -43,12 +43,14 @@ contract's `COMMANDS_BY_PROTOCOL` is the authority:
 | Streamax N9M | None                                                                                                                     | No commands are sent to it                                                                                                                   |
 | Howen        | Not offered in model catalogue or unit creation                                                                          | H-protocol carries positions and alarms only: no commands, no video through the gateway                                                      |
 
-Settings coverage is the default sensors and seeded templates in [docs/devices.md](devices.md):
-Teltonika FMB920/FMB130/FMC130 defaults and formulas; the JT/T 808 EH26 template; the Streamax N9M
-template (no Mileage entry; a unit keeps its own Storage sensor where not every recorder sends the
-card fault). A model the catalogue does not list is not refused: a unit keeps whatever model name
-it had or was given, its protocol's default sensors apply, and command template matching stays
-exact against the model written on the template.
+Settings coverage is the protocol default sensors and the seeded templates in
+[docs/devices.md](devices.md): the seeded Teltonika FMB920/FMB130/FMC130, JT/T 808 EH26 and
+Streamax N9M templates (no Mileage entry; a unit keeps its own Storage sensor where not every
+recorder sends the card fault). Saving a model name neither changes the protocol defaults nor
+applies a template: the installer applies a template to the unit separately. A model the
+catalogue does not list is not refused: a unit keeps whatever model name it had or was given, its
+protocol's default sensors apply, and command template matching stays exact against the model
+written on the template.
 
 ## Changing the catalogue
 

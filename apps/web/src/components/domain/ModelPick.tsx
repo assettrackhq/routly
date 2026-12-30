@@ -5,7 +5,7 @@
 import { type ModelChoice, modelChoices, modelKey, type UnitProtocol } from '@routly/contract';
 import { useState } from 'react';
 import { type Units, useLoad } from '@/api';
-import { type Icon, Plus } from '@/components/icons';
+import { type Icon, Plus, X } from '@/components/icons';
 import { SearchField } from '@/components/ui/field';
 import { MENU_ROW } from '@/components/ui/menu';
 import { MenuRow, OptionRows } from '@/components/ui/setting-rows';
@@ -98,6 +98,12 @@ export function ModelMenu({
               <button type="button" className={MENU_ROW} onClick={() => pick(typed)}>
                 <Plus className="text-muted-foreground" />
                 <span className="truncate">{m.settings_button_use_model({ model: typed })}</span>
+              </button>
+            ) : null}
+            {value.trim() ? (
+              <button type="button" className={MENU_ROW} onClick={() => pick('')}>
+                <X className="text-muted-foreground" />
+                <span className="truncate">{m.common_badge_none()}</span>
               </button>
             ) : null}
             <p className="px-2.5 pt-1.5 pb-1 text-caption text-muted-foreground">

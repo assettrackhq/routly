@@ -36,7 +36,7 @@ export const UNIT_MODELS: readonly UnitModelEntry[] = [
     kind: 'model',
     protocol: 'teltonika',
     profile: null,
-    note: 'Basic tracker: Ignition, Mileage, Power, Battery and Signal sensors.',
+    note: 'Seeded FMB920 template: Ignition, Mileage, Power, Battery and Signal sensors.',
   },
   {
     id: 'teltonika-fmb130',
@@ -45,7 +45,7 @@ export const UNIT_MODELS: readonly UnitModelEntry[] = [
     kind: 'model',
     protocol: 'teltonika',
     profile: null,
-    note: 'As FMB920, with Input 1 and Temperature sensors.',
+    note: 'Seeded FMB130 template: as FMB920, with Input 1 and Temperature sensors.',
   },
   {
     id: 'teltonika-fmc130',
@@ -54,7 +54,7 @@ export const UNIT_MODELS: readonly UnitModelEntry[] = [
     kind: 'model',
     protocol: 'teltonika',
     profile: null,
-    note: 'As FMB920, with Input 1 and Temperature sensors.',
+    note: 'Seeded FMC130 template: as FMB920, with Input 1 and Temperature sensors.',
   },
   {
     id: 'teltonika-fmc640',
