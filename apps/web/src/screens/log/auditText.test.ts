@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import type { AuditEntry } from '@/api';
 import { auditColumns } from './auditColumns';
-import { COMMANDS, commandsOnly, openUnits, tally } from './auditCommands';
+import { COMMANDS, commandOf, commandsOnly, openUnits, tally } from './auditCommands';
 import { exportAudit } from './auditExport';
 import { type Names, placeHref, placeLabel, templateHref } from './auditPlaces';
 import {
@@ -533,4 +533,32 @@ it('shows a disconnected app, its owner and the important change it represents',
     'Person',
     'Olga Owner',
   ]);
+});
+
+it('keeps the matched name but links only a live target template', () => {
+  for (const matchedLive of [true, false, undefined]) {
+    const run = row('commands.template.run', 'named', {
+      templateName: 'Restart',
+      target: { groupId: 'g1' },
+      sent: {
+        template: restart,
+        targets: [
+          target('u2', 'queued', {
+            matchedLive,
+            matched: {
+              id: 't2',
+              revision: 1,
+              command: 'reboot',
+              profiles: ['JC450'],
+              protocol: 'jt808',
+              properties: {},
+            },
+          }),
+        ],
+      },
+    });
+    const expanded = openUnits([run], new Set([run.id]))[1]!;
+    expect(commandOf(expanded)?.template?.name).toBe('Restart');
+    expect(templateHref(expanded)).toBe(matchedLive ? '/settings/templates/commands/t2' : null);
+  }
 });

@@ -40,7 +40,9 @@ test("the card's Commands tab opens the pane, and its title the unit's own tab",
 test('at desk and phone widths the tabs stay on one line, and switch the open module', async ({
   page,
 }) => {
-  const { unit } = await stand(page);
+  const { vehicles } = await read<Units>(page, '/v1/vehicles');
+  const unit = vehicles.find((one) => (one.cameraChannels ?? 0) > 0);
+  if (!unit) throw new Error('The four-tab layout needs a camera unit');
   const names = ['Info', 'Timeline', 'Video', 'Commands'];
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 800 });

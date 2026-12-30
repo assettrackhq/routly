@@ -145,14 +145,14 @@ function entryOf(row: AuditRow): CommandEntry | null {
     ),
   };
   if (!row.outcome) return entry;
-  const { unitId, unitName, refusal, matched } = row.outcome;
+  const { unitId, unitName, refusal, matched, matchedLive } = row.outcome;
   return {
     ...entry,
     ...(matched
       ? {
           kind: kindOf({ name: matched.command, properties: matched.properties ?? {} }),
           models: matched.profiles,
-          template: written ? { id: matched.id, name: written } : null,
+          template: written ? { id: matchedLive ? matched.id : null, name: written } : null,
         }
       : {}),
     label: refusal

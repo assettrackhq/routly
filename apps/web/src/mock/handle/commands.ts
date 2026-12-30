@@ -186,12 +186,13 @@ function runAnswer(
       );
       continue;
     }
+    const match = plan ? { matched: snapshotOf(chosen) } : {};
     const expected = removals.expectedRemovalsOf(body, unit.id);
     if (
       expected !== undefined &&
       removals.queueChanged(openOf(unit.id), questionOf(chosen), WAITING_LIMIT, expected)
     ) {
-      targets.push(removals.refusedTarget(unit, removals.CHANGED_QUEUE));
+      targets.push({ ...removals.refusedTarget(unit, removals.CHANGED_QUEUE), ...match });
       continue;
     }
     const command = sent(unit.id, chosen.command, chosen.properties ?? {}, {
@@ -199,7 +200,7 @@ function runAnswer(
       group: group ? { id: group.id, name: group.name } : null,
     });
     targets.push({
-      ...(plan ? { matched: snapshotOf(chosen) } : {}),
+      ...match,
       unitId: unit.id,
       unitName: unit.name,
       protocol: unit.protocol ?? unit.expectedProtocol,

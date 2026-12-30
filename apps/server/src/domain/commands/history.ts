@@ -27,7 +27,7 @@ const written = ({ action, target, detail }: AuditRow): Named | null => {
   return typeof id === 'string' && typeof name === 'string' ? { id, name } : null;
 };
 
-/// Three reads for a page, each asked for no more ids than the page has rows.
+/// Check each distinct template once, including matches other than the group anchor.
 export async function resolveCommandHistory<T extends AuditRow>(rows: T[]): Promise<T[]> {
   const mine = rows.filter((row) => ours(row.action));
   if (!mine.length) return rows;
@@ -76,7 +76,12 @@ export async function resolveCommandHistory<T extends AuditRow>(rows: T[]): Prom
   const byId = new Map(commands.map((one) => [one.id, one]));
   const commandOf = (row: AuditRow) => byId.get(String(((row.detail ?? {}) as Detail).commandId));
   const named = mine.map((row) => written(row) ?? commandOf(row)?.template ?? null);
-  const templateIds = [...new Set(named.flatMap((one) => one?.id ?? []))];
+  const templateIds = [
+    ...new Set([
+      ...named.flatMap((one) => one?.id ?? []),
+      ...targets.flatMap((one) => one.matched?.id ?? []),
+    ]),
+  ];
   const live = new Set(
     (templateIds.length
       ? await db
@@ -102,7 +107,7 @@ export async function resolveCommandHistory<T extends AuditRow>(rows: T[]): Prom
                 .filter((one) => one.runId === row.target)
                 .map(({ runId: _, matched, ...one }) => ({
                   ...one,
-                  ...(matched ? { matched } : {}),
+                  ...(matched ? { matched, matchedLive: live.has(matched.id) } : {}),
                 }))
             : row.action !== WRITE && row.target
               ? [

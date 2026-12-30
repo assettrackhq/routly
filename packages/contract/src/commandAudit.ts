@@ -16,6 +16,7 @@ export const commandAudit = z.object({
   targets: z.array(
     z.object({
       matched: matchedTemplate.optional(),
+      matchedLive: z.boolean().optional().describe('Whether the saved match still has an editor.'),
       unitId: z.string(),
       unitName: z.string().nullable().describe('As it was when the template ran.'),
       state: z.enum(COMMAND_STATES).nullable(),

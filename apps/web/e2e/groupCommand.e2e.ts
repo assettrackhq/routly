@@ -229,11 +229,13 @@ test('one exact name sends each synthetic tracker its own text and shows no repr
   const stamp = Date.now().toString(36);
   const name = `Synthetic status ${stamp}`;
   const depot = `Synthetic depot ${stamp}`;
+  // Other tests on this stand use the first demo vehicles as cameras.
+  const tracker = (model: string) => `ZZ tracker ${model} ${stamp}`;
   const ids: string[] = [];
   for (const [i, model] of ['Alpha', 'Beta', 'Both', 'Other', 'Omit'].entries()) {
     const response = await page.request.post('/v1/vehicles', {
       data: {
-        name: `${model} ${stamp}`,
+        name: tracker(model),
         ident: String(861712000000000 + (Date.now() % 1000000) * 10 + i),
         protocol: 'teltonika',
         model,
@@ -270,15 +272,15 @@ test('one exact name sends each synthetic tracker its own text and shows no repr
   await expect(dialog).not.toContainText(/synthetic alpha|synthetic beta/);
   await expect(dialog.locator('tbody tr')).toHaveText([
     'Will receive (3)',
-    `Alpha ${stamp}Remove`,
-    `Beta ${stamp}Remove`,
-    `Omit ${stamp}Remove`,
+    `${tracker('Alpha')}Remove`,
+    `${tracker('Beta')}Remove`,
+    `${tracker('Omit')}Remove`,
     'Won’t receive (2)',
-    `Both ${stamp}`,
-    `Other ${stamp}`,
+    tracker('Both'),
+    tracker('Other'),
   ]);
-  await button(`Remove Omit ${stamp}`).click();
-  await expect(button(`Add back Omit ${stamp}`)).toBeVisible();
+  await button(`Remove ${tracker('Omit')}`).click();
+  await expect(button(`Add back ${tracker('Omit')}`)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('exact-preview.png'), animations: 'disabled' });
   const run = page.waitForResponse(
     (r) => r.url().endsWith('/run') && r.request().method() === 'POST',
@@ -308,7 +310,7 @@ test('one exact name sends each synthetic tracker its own text and shows no repr
     await expect(
       page
         .getByRole('row')
-        .filter({ hasText: `${model} ${stamp}` })
+        .filter({ hasText: tracker(model) })
         .filter({ hasText: name })
         .first(),
     ).toContainText(text);

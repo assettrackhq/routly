@@ -352,6 +352,28 @@ it('resolves the demo group by name and rejects a new collision without touching
       ),
       excludedUnitIds: ['v4'],
     };
+    const refused = template(entry.id, 'run', {
+      ...send,
+      id: 'named-changed',
+      expectedRemovals: { v1: ['gone'], v3: ['gone'] },
+    }) as CommandTemplateRun;
+    expect(refused.targets.find((t) => t.unitId === 'v3')).toMatchObject({
+      commandId: null,
+      refusal: expect.any(String),
+      matched: { id: b.id, properties: b.properties },
+    });
+    const filtered = handleCommands(
+      'commands',
+      'GET',
+      'templates',
+      'results',
+      new URLSearchParams({ templateId: b.id }),
+      {},
+      [],
+    );
+    expect(filtered).toMatchObject({
+      runs: expect.arrayContaining([expect.objectContaining({ id: refused.id })]),
+    });
     const run = template(entry.id, 'run', send) as CommandTemplateRun;
     expect(run.targets).toHaveLength(2);
     expect(list('v1').commands.find((c) => c.template?.id === a.id)?.properties).toEqual(

@@ -344,10 +344,12 @@ it('delivers the exact payload per unit once, skipping collisions, case mismatch
       targets: expect.arrayContaining([
         expect.objectContaining({
           unitId: 'named-Alpha',
+          matchedLive: true,
           matched: expect.objectContaining({ id: a.id, properties: a.properties }),
         }),
         expect.objectContaining({
           unitId: 'named-Beta',
+          matchedLive: true,
           matched: expect.objectContaining({ id: b.id, properties: b.properties }),
         }),
       ]),
