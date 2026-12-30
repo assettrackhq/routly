@@ -25,6 +25,8 @@ type PickerProps = {
 const probe = vi.hoisted(() => ({
   allowed: ['tacho.upload', 'drivers.read'] as string[],
   rows: [] as RowProps[],
+  scrolls: [] as { contentContainerStyle?: Record<string, unknown> }[],
+  safeBottom: 0,
   picker: null as PickerProps | null,
   lost: vi.fn(),
 }));
@@ -76,7 +78,13 @@ vi.mock('./DriverPicker', () => ({
 vi.mock('react-native', () => ({
   Modal: ({ visible, children }: { visible?: boolean; children?: ReactNode }) =>
     visible ? <div>{children}</div> : null,
-  ScrollView: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
+  ScrollView: (props: {
+    children?: ReactNode;
+    contentContainerStyle?: Record<string, unknown>;
+  }) => {
+    probe.scrolls.push(props);
+    return <div>{props.children}</div>;
+  },
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   StyleSheet: { hairlineWidth: 0.5 },
 }));
@@ -84,6 +92,9 @@ vi.mock('@/theme', () => ({
   GUTTER: 16,
   SPACE: { md: 12, xxl: 32 },
   useTheme: () => ({ c: { card: '#fff', background: '#fff' } }),
+}));
+vi.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: probe.safeBottom, left: 0 }),
 }));
 vi.mock('@/ui', () => {
   const box = ({ children }: { children?: ReactNode }) => <div>{children}</div>;
@@ -128,6 +139,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   probe.allowed = ['tacho.upload', 'drivers.read'];
   probe.rows.length = 0;
+  probe.scrolls.length = 0;
+  probe.safeBottom = 0;
   probe.picker = null;
 });
 
@@ -136,6 +149,16 @@ afterEach(() => {
 });
 
 describe('tachograph file assignment', () => {
+  it('keeps the vehicle picker buttons above a three-button navigation bar', async () => {
+    probe.safeBottom = 48;
+    const screen = await mount(unmatchedVu);
+    await act(async () => row('Assign to vehicle')?.onPress?.());
+    await settle();
+    const sheet = probe.scrolls.find((props) => props.contentContainerStyle !== undefined);
+    expect(sheet?.contentContainerStyle?.paddingBottom).toBe(32 + 48);
+    await act(async () => screen.unmount());
+  });
+
   it('offers only vehicles for a VU file and patches the chosen vehicle', async () => {
     const onAssigned = vi.fn();
     vi.mocked(assignTachoFile).mockResolvedValue(

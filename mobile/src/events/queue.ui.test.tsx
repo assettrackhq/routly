@@ -18,6 +18,8 @@ const probe = vi.hoisted(() => ({
   asks: [] as { title: string; choose: (at: number | null) => void }[],
   segments: [] as { choices?: { value: string; label: string }[] }[],
   text: [] as { label?: string; value?: string; onChangeText?: (value: string) => void }[],
+  scrolls: [] as { contentContainerStyle?: Record<string, unknown> }[],
+  safeBottom: 0,
   answers: {
     counts: { new: 9, in_review: 3, action_needed: 2, done: 30 },
     events: { events: [], total: 0, page: 1 },
@@ -112,7 +114,7 @@ vi.mock('@/ui', async () => {
 });
 vi.mock('expo-symbols', () => ({ SymbolView: () => null }));
 vi.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: probe.safeBottom, left: 0 }),
 }));
 vi.mock('expo-blur', () => ({
   BlurView: ({ children }: { children?: ReactNode }) => <>{children}</>,
@@ -123,7 +125,13 @@ vi.mock('expo-glass-effect', () => ({
 }));
 vi.mock('react-native', () => ({
   Modal: ({ children }: { children?: ReactNode }) => <>{children}</>,
-  ScrollView: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  ScrollView: (props: {
+    children?: ReactNode;
+    contentContainerStyle?: Record<string, unknown>;
+  }) => {
+    probe.scrolls.push(props);
+    return <>{props.children}</>;
+  },
   View: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   Text: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
   TextInput: () => <input />,
@@ -201,6 +209,8 @@ beforeEach(() => {
     list.length = 0;
   }
   probe.segments.length = 0;
+  probe.scrolls.length = 0;
+  probe.safeBottom = 0;
   probe.setParams.mockReset();
 });
 afterEach(() => {
@@ -209,6 +219,14 @@ afterEach(() => {
 });
 
 describe('queue filters', () => {
+  it('keeps the filter sheet buttons above a three-button navigation bar', async () => {
+    probe.safeBottom = 48;
+    await show();
+    await opening();
+    const sheet = probe.scrolls.find((props) => props.contentContainerStyle !== undefined);
+    expect(sheet?.contentContainerStyle?.paddingBottom).toBe(32 + 48);
+  });
+
   it('applies several units and a group into the URL, card request and counts', async () => {
     await show();
     await opening();

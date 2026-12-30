@@ -2,6 +2,7 @@
 // file. The form offers only the kind the server accepts, and says why when a permission is absent.
 import { useEffect, useRef, useState } from 'react';
 import { Modal, ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { accessDecision, useAccess } from '@/api/access';
 import { ApiError } from '@/api/client';
 import { readFailure } from '@/api/failure';
@@ -27,6 +28,7 @@ export function AssignTachoFile({
   onAssigned: (updated: TachoFile) => void;
 }) {
   const { c } = useTheme();
+  const insets = useSafeAreaInsets();
   const { base, lost } = useSession();
   const access = useAccess();
   const assignAccess = accessDecision(access, 'tacho.upload');
@@ -175,7 +177,11 @@ export function AssignTachoFile({
                 borderTopRightRadius: 24,
                 maxHeight: '90%',
               }}
-              contentContainerStyle={{ padding: GUTTER, paddingBottom: SPACE.xxl, gap: SPACE.md }}
+              contentContainerStyle={{
+                padding: GUTTER,
+                paddingBottom: SPACE.xxl + insets.bottom,
+                gap: SPACE.md,
+              }}
             >
               <Group title="Vehicle" note="Only a vehicle can be given a VU file.">
                 {vehicles.loading ? <Busy label="Asking the install for its vehicles…" /> : null}
