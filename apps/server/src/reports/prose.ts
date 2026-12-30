@@ -81,9 +81,17 @@ export function scrubAnswer(query: unknown, answer: Answer): Answer {
   const kept = countedKeysOf(query);
   /// A counted alias stays only while its row cells are numbers: a later prose metric under the
   /// same alias writes text into the row, and the totals line's `Total` label is no prose cell.
-  const textIn = (key: string) => answer.rows.some((row) => typeof row[key] === 'string');
+  /// The full answer is scanned once before any display slice cuts it.
+  const text = new Set<string>();
+  if (kept.size > 0) {
+    for (const row of answer.rows) {
+      for (const [key, value] of Object.entries(row)) {
+        if (kept.has(key) && typeof value === 'string') text.add(key);
+      }
+    }
+  }
   const gone = (key: string) =>
-    kept.has(key) ? textIn(key) : keys.has(key) || PROSE_SOURCE.has(key.toLowerCase());
+    kept.has(key) ? text.has(key) : keys.has(key) || PROSE_SOURCE.has(key.toLowerCase());
   return {
     ...answer,
     columns: answer.columns.filter((column) => !gone(column.key)),
