@@ -32,7 +32,7 @@ export function resolveCommands<T extends Saved>(units: Member[], templates: T[]
       (t) => compatibility(unit, t.command, t.protocol, t.profiles) === null,
     );
     if (fits.length) applicable = true;
-    if (fits.length === 1) matches.set(unit.id, fits[0]!);
+    if (fits.length === 1 && fits[0]) matches.set(unit.id, fits[0]);
     else
       reasons.set(
         unit.id,
@@ -47,17 +47,17 @@ export function resolveCommands<T extends Saved>(units: Member[], templates: T[]
 }
 
 export function namedMenu<T extends Saved>(units: Member[], templates: T[]) {
-  const groups = new Map<string, T[]>();
+  const groups = new Map<string, [T, ...T[]]>();
   for (const t of templates) {
-    const group = groups.get(t.name) ?? [];
-    group.push(t);
-    groups.set(t.name, group);
+    const group = groups.get(t.name);
+    if (group) group.push(t);
+    else groups.set(t.name, [t]);
   }
   return Array.from(groups, ([name, rows]) => {
     const { matches, selection, applicable } = resolveCommands(units, rows, name);
     const chosen = [...matches.values()];
     // The URL still needs a template id. It never supplies another unit's payload.
-    const anchor = chosen[0] ?? rows[0]!;
+    const anchor = chosen[0] ?? rows[0];
     const mixed = chosen.some(
       (t) =>
         t.command !== anchor.command ||
