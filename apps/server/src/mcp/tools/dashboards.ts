@@ -120,6 +120,8 @@ export const DASHBOARD_READS: Record<string, ToolShape> = {
         over,
         input.widgetId as string | undefined,
         isAgent(caller) ? undefined : 'owner',
+        /// The assistant reads answers through a model provider: prose a question read stays back.
+        Boolean(caller.assistantTurn),
       );
       if ('error' in ran) {
         if (ran.error === 'no such dashboard') return noSuchDashboard(id);

@@ -83,8 +83,8 @@ async function readStream(response: Response): Promise<{ text: string; calls: Ca
   }
   return { text, calls: calls ?? callsOf(null) };
 }
-function boundedResult(result: unknown): string {
-  const text = JSON.stringify(forModel(result));
+function boundedResult(result: unknown, args: Record<string, unknown>): string {
+  const text = JSON.stringify(forModel(result, args));
   if (Buffer.byteLength(text) > limits.assistant.toolResultChars)
     fail('That fleet read is too large; ask for a narrower window or explicit page.', 'TOO_BIG');
   return text;
@@ -292,7 +292,7 @@ export function createChatGptAssistant(
           input.push({
             type: 'function_call_output',
             call_id: call.call_id,
-            output: boundedResult(result),
+            output: boundedResult(result, args),
           });
         }
       }

@@ -182,4 +182,67 @@ describe('runDefinition', () => {
     expect(whole?.answer?.rows).toHaveLength(5);
     expect(whole).not.toHaveProperty('rowsTotal');
   });
+
+  it('holds prose columns back from a model read and keeps them for the screen', async () => {
+    const answer = {
+      columns: [
+        { key: 'area', label: 'Area' },
+        { key: 'trips', label: 'Trips' },
+      ],
+      rows: [{ area: '1 Harbour Street', trips: 4 }],
+      totals: null,
+      ranAt: '2026-03-02T00:00:00.000Z',
+      credits: [],
+    };
+    const dashboards = createDashboards(
+      {
+        newMemo: () => ({}),
+        parseSpec: (query: unknown) => ({ spec: query }),
+        runSpec: async () => answer,
+      } as never,
+      {
+        widgets: 24,
+        widgetRows: 10,
+        longestName: 80,
+        newId: () => 'id',
+        today: () => '2026-03-02',
+        unitsOf: async () => undefined,
+        templateOf: async () => undefined,
+      },
+    );
+    const query = {
+      source: 'stops',
+      metrics: [{ field: 'address', agg: 'count', as: 'area' }],
+    };
+    const config = {
+      data: 'report',
+      show: 'table',
+      fields: [],
+      only: {},
+      widget: {
+        layout: { x: 0, y: 0, w: 4, h: 3 },
+        query,
+        view: { kind: 'table' },
+      },
+    };
+    const run = async (scrub: boolean) => {
+      const ran = await dashboards.runDefinition(
+        { cards: [{ key: 'all', x: 0, y: 0, w: 4, h: 3, config }] as never },
+        'UTC',
+        {},
+        undefined,
+        undefined,
+        undefined,
+        scrub,
+      );
+      if ('error' in ran) throw new Error(ran.error);
+      return ran.widgets[0];
+    };
+    const forModel = await run(true);
+    expect(JSON.stringify(forModel)).not.toContain('Harbour Street');
+    expect(forModel?.answer?.columns.map((column) => column.key)).toEqual(['trips']);
+    expect(forModel?.answer?.rows[0]).toEqual({ trips: 4 });
+    const forScreen = await run(false);
+    expect(forScreen?.answer?.rows[0]).toEqual({ area: '1 Harbour Street', trips: 4 });
+  });
 });

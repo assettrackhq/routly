@@ -21,6 +21,7 @@ import {
 import { z } from 'zod';
 import { listAt, readDefinition, sourceAt } from './definition.js';
 import type { Memo, Reports } from './engine/index.js';
+import { shownAnswer } from './prose.js';
 import { issueRefusal, type Refusal, refusalAt, specRefusal } from './refusal.js';
 import { type Answer, DRIVER_SELECTION, type DriverSelection } from './spec.js';
 import { typedOf } from './typed.js';
@@ -292,7 +293,7 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
    * The whole screen answered in one call, or one card of it. A card that will not compile under
    * these parameters carries its refusal instead of taking the screen down with it: a window the one
    * chart cannot be asked over is no reason for the other five to go blank. Cards the console draws
-   * from data of its own are not run.
+   * from data of its own are not run; `scrub` keeps prose back when a model reads the screen.
    */
   async function runDefinition(
     screenDefinition: Definition,
@@ -301,6 +302,7 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
     widgetId?: string,
     ctx?: C,
     role?: Role,
+    scrub = false,
   ): Promise<{ widgets: RanWidget[] } | { error: string }> {
     const wanted: { card: UnitCard; asked: Widget }[] = [];
     for (const one of screenDefinition.cards) {
@@ -334,9 +336,7 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
         if (scoped?.selection !== undefined) parsed.spec[DRIVER_SELECTION] = scoped.selection;
         try {
           const answer = await reports.runSpec(parsed.spec, zone, memo, ctx);
-          const rows = answer.rows.slice(0, options.widgetRows);
-          const cut = rows.length < answer.rows.length ? { rowsTotal: answer.rows.length } : {};
-          return { ...head, answer: { ...answer, rows }, ...cut };
+          return { ...head, ...shownAnswer(parsed.spec, answer, options.widgetRows, scrub) };
         } catch (error) {
           options.onError?.(error, head.id);
           return { ...head, error: 'This card could not be answered.' };
