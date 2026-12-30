@@ -124,7 +124,7 @@ const unit = (
   replaced: [],
   ...over,
 });
-const check: CommandTemplateCheck = {
+const withQueue: CommandTemplateCheck = {
   templateId: template.id,
   templateName: template.name,
   templateRevision: template.revision,
@@ -141,6 +141,10 @@ const check: CommandTemplateCheck = {
     }),
   ],
   refused: [unit('u3', 'Van 3', { refusal: 'Model Other, not FMB tracker' })],
+};
+const check: CommandTemplateCheck = {
+  ...withQueue,
+  queued: withQueue.queued.map((one) => ({ ...one, removed: [], replaced: [] })),
 };
 const target = (
   unitId: string,
@@ -205,7 +209,10 @@ beforeEach(() => {
 
 it('sends only queued confirmed removals for every checked unit and names an unexpected refusal', async () => {
   const onClose = vi.fn();
-  const root = await open(check, template, onClose);
+  const root = await open(withQueue, template, onClose);
+  expect(button(root, 'Send')!.props.disabled).toBe(true);
+  act(() => root.root.findByType('input').props.onChange({ currentTarget: { checked: true } }));
+  expect(button(root, 'Send')!.props.disabled).toBe(false);
   post.mockResolvedValueOnce(run);
   await act(async () => {
     button(root, 'Send')!.props.onClick();
@@ -440,4 +447,64 @@ it('names an unexpected refusal when the send was accepted, and names failures e
     failed: true,
   });
   act(() => second.unmount());
+});
+
+it('keeps a removed member excluded after it becomes incompatible without counting it against Send', async () => {
+  vi.useFakeTimers();
+  try {
+    const root = await open(withQueue);
+    press(root, 'Remove Van 2');
+    expect(root.root.findAllByType('input')).toHaveLength(0);
+    post.mockResolvedValueOnce({
+      ...check,
+      queued: [],
+      refused: [unit('u2', 'Van 2', { refusal: 'incompatible' }), ...check.refused],
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(POLL_MS.live);
+    });
+    expect(button(root, 'Send')!.props.disabled).toBe(false);
+    post.mockResolvedValueOnce(run);
+    await act(async () => button(root, 'Send')!.props.onClick());
+    expect(post.mock.lastCall![1]).toMatchObject({
+      checkedReceiverIds: ['u1'],
+      excludedUnitIds: ['u2'],
+      expectedRemovals: { u2: [] },
+    });
+    act(() => root.unmount());
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('requires approval again when a poll swaps one queued command and ignores sent switches', async () => {
+  vi.useFakeTimers();
+  try {
+    const root = await open(withQueue);
+    expect(body(root)).toContain('Cancel 2 queued commands for Van 2 and send.');
+    act(() => root.root.findByType('input').props.onChange({ currentTarget: { checked: true } }));
+    const refresh = async (answer: CommandTemplateCheck) => {
+      post.mockResolvedValueOnce(answer);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS.live);
+      });
+    };
+    await refresh(withQueue);
+    expect(button(root, 'Send')!.props.disabled).toBe(false);
+    await refresh({
+      ...withQueue,
+      queued: withQueue.queued.map((one) => ({ ...one, removed: [command('different')] })),
+    });
+    expect(root.root.findByType('input').props.checked).toBe(false);
+    expect(button(root, 'Send')!.props.disabled).toBe(true);
+    await refresh({
+      ...check,
+      queued: [unit('u2', 'Van 2', { replaced: [command('sent', 'sent')] })],
+    });
+    expect(root.root.findAllByType('input')).toHaveLength(0);
+    expect(button(root, 'Send')!.props.disabled).toBe(false);
+    act(() => root.unmount());
+  } finally {
+    vi.useRealTimers();
+  }
 });

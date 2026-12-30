@@ -96,6 +96,22 @@
       }
     }
   ],
+  "commands_field_confirm_queue": [
+    {
+      "declarations": [
+        "input count",
+        "input units",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Cancel 1 queued command for {units} and send.",
+        "countPlural=*": "Cancel {count} queued commands for {units} and send."
+      }
+    }
+  ],
   "commands_receipt_group_sent": [
     {
       "declarations": [

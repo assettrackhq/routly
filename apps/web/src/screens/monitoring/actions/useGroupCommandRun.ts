@@ -2,6 +2,7 @@
 // server accepts it with a toast; a failed or lost answer stays in the window to try again.
 import type {
   CommandTemplateCheck,
+  CommandTemplateCheckUnit,
   CommandTemplateRun,
   GroupCommandTemplate,
 } from '@routly/contract';
@@ -12,6 +13,11 @@ import { POLL_MS } from '@/api/rhythm';
 import { m } from '@/paraglide/messages.js';
 import { receiptOf } from './GroupCommandReceipt';
 import { commandTitle, readable } from './GroupCommandText';
+
+// A sent switch can appear under replaced, but only waiting commands can be cancelled.
+export function queuedRemovals(one: CommandTemplateCheckUnit) {
+  return [...one.removed, ...one.replaced].filter((c) => c.state === 'queued').map((c) => c.id);
+}
 
 export function useGroupCommandRun({
   group,
@@ -81,7 +87,11 @@ export function useGroupCommandRun({
 
   // After a lost answer this sends again under the same question id: the server answers a stored run
   // as it is, and one that was never stored is sent now, by the check on screen.
-  const send = async (check: CommandTemplateCheck | null, excludedUnitIds: string[]) => {
+  const send = async (
+    check: CommandTemplateCheck | null,
+    excludedUnitIds: string[],
+    expectedRemovals: Record<string, string[]>,
+  ) => {
     if (!check || busy || sending.current || accepted.current) return;
     sending.current = true;
     setBusy(true);
@@ -90,15 +100,6 @@ export function useGroupCommandRun({
     const receivers = [...check.receivesNow, ...check.queued];
     const checkedUnits = [...receivers, ...check.refused];
     const checkedUnitIds = checkedUnits.map((one) => one.unitId);
-    // The check lists a sent switch under replaced too, while the queue only compares waiting ones.
-    const expectedRemovals = Object.fromEntries(
-      checkedUnits.map((one) => [
-        one.unitId,
-        [...one.removed, ...one.replaced]
-          .filter((command) => command.state === 'queued')
-          .map((command) => command.id),
-      ]),
-    );
     try {
       const answer = await api.post<CommandTemplateRun>(`/commands/templates/${template.id}/run`, {
         kind: 'group',

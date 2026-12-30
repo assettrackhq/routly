@@ -3,12 +3,13 @@
 import type { GroupCommandTemplate } from '@routly/contract';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Check } from '@/components/ui/field';
 import { Modal } from '@/components/ui/modal';
 import { m } from '@/paraglide/messages.js';
 import { GroupCommandPreflight } from './GroupCommandPreflight';
 import { commandTitle } from './GroupCommandText';
 import { useGroupCommandCheck } from './useGroupCommandCheck';
-import { useGroupCommandRun } from './useGroupCommandRun';
+import { queuedRemovals, useGroupCommandRun } from './useGroupCommandRun';
 
 export function GroupCommandDialog({
   group,
@@ -32,8 +33,18 @@ export function GroupCommandDialog({
 
   // Kept through every new check, and gone with the window: the group itself never changes.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  const receivers = check ? [...check.receivesNow, ...check.queued].map((one) => one.unitId) : [];
-  const excluded = receivers.filter((id) => removed.has(id));
+  const receivers = check ? [...check.receivesNow, ...check.queued] : [];
+  const members = [...receivers, ...(check?.refused ?? [])];
+  const excluded = members.filter((one) => removed.has(one.unitId)).map((one) => one.unitId);
+  const included = receivers.filter((one) => !removed.has(one.unitId));
+  const effects = new Map(included.map((one) => [one.unitId, queuedRemovals(one)]));
+  const affected = included.filter((one) => effects.get(one.unitId)?.length);
+  const count = Array.from(effects.values()).reduce((sum, ids) => sum + ids.length, 0);
+  // A refresh may swap one queued command for another without changing the count.
+  const signature = JSON.stringify(affected.map((one) => [one.unitId, effects.get(one.unitId)]));
+  const [approval, setApproval] = useState<string | null>(null);
+  if (approval !== null && approval !== signature) setApproval(null);
+  const disabled = !included.length || busy || (count > 0 && approval !== signature);
 
   return (
     <Modal
@@ -53,8 +64,14 @@ export function GroupCommandDialog({
           </Button>
           <Button
             variant="primary"
-            disabled={receivers.length === excluded.length || busy}
-            onClick={() => void send(check, excluded)}
+            disabled={disabled}
+            onClick={() => {
+              if (disabled) return;
+              const expected = Object.fromEntries(
+                members.map((one) => [one.unitId, effects.get(one.unitId) ?? []]),
+              );
+              void send(check, excluded, expected);
+            }}
           >
             {busy ? m.common_badge_working() : m.commands_button_send()}
           </Button>
@@ -71,6 +88,21 @@ export function GroupCommandDialog({
           lost={lost}
           error={error}
         />
+        {count > 0 && (
+          <Check
+            checked={approval === signature}
+            disabled={busy}
+            onChange={(next) => setApproval(next ? signature : null)}
+            label={
+              <span className="min-w-0 wrap-anywhere">
+                {m.commands_field_confirm_queue({
+                  count,
+                  units: affected.map((one) => one.unitName).join(', '),
+                })}
+              </span>
+            }
+          />
+        )}
       </div>
     </Modal>
   );

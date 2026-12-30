@@ -128,7 +128,7 @@ const checkUnit = (
   replaced: [],
   ...over,
 });
-const check: CommandTemplateCheck = {
+const withQueue: CommandTemplateCheck = {
   templateId: template.id,
   templateName: template.name,
   templateRevision: template.revision,
@@ -167,6 +167,10 @@ const check: CommandTemplateCheck = {
   refused: [checkUnit('u3', 'Van 3', { refusal: 'Model Other, not FMB tracker' })],
 };
 
+const check: CommandTemplateCheck = {
+  ...withQueue,
+  queued: withQueue.queued.map((one) => ({ ...one, removed: [], replaced: [] })),
+};
 const target = (
   unitId: string,
   unitName: string,
@@ -377,7 +381,10 @@ it('reads the check again while the question is open, turns Send off after a fai
 
 it('sends the checked unit ids, confirmed removals and one question id and keeps a lost answer in the window', async () => {
   const onClose = vi.fn();
-  const root = await open(check, template, onClose);
+  const root = await open(withQueue, template, onClose);
+  expect(button(root, 'Send')!.props.disabled).toBe(true);
+  act(() => root.root.findByType('input').props.onChange({ currentTarget: { checked: true } }));
+  expect(button(root, 'Send')!.props.disabled).toBe(false);
   post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
   await act(async () => {
     button(root, 'Send')!.props.onClick();

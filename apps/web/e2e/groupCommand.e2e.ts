@@ -84,6 +84,10 @@ test('the group lightning checks every unit, sends to the group and names the fa
       await expect(refused.locator('[title], [aria-description], [aria-describedby]')).toHaveCount(
         0,
       );
+      await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
+      await dialog
+        .getByRole('checkbox', { name: 'Cancel 1 queued command for Truck Middle and send.' })
+        .check();
       await expect(dialog.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
       await expectLinesApart(page);
       await shot('check', theme, width);
@@ -119,7 +123,7 @@ test('the group lightning checks every unit, sends to the group and names the fa
 test('units leave the send and come back by keyboard, and the group stays as it is', async ({
   page,
 }) => {
-  const { vehicles, group, template, sent, checks } = await stand(page);
+  const { vehicles, group, template, sent, refreshName } = await stand(page);
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto('/');
   const ask = async () => {
@@ -146,8 +150,10 @@ test('units leave the send and come back by keyboard, and the group stays as it 
   await expect(named('Add back Truck Middle')).toBeFocused();
 
   // A new check while the window is open keeps the unit out, and the focus where it is.
-  const before = checks();
-  await expect.poll(() => checks(), { timeout: 12_000 }).toBeGreaterThan(before);
+  refreshName();
+  await expect(dialog.getByText('Van South refreshed', { exact: true })).toBeVisible({
+    timeout: 12_000,
+  });
   await expect(named('Add back Truck Middle')).toBeFocused();
   await expect(dialog.getByText('Will receive (1)', { exact: true })).toBeVisible();
 
@@ -155,6 +161,7 @@ test('units leave the send and come back by keyboard, and the group stays as it 
   await ask();
   await expect(dialog.getByText('Will receive (2)', { exact: true })).toBeVisible();
   await named('Remove Truck Middle').click();
+  await expect(dialog.getByRole('checkbox')).toHaveCount(0);
   await named('Send').click();
   await expect.poll(sent).toMatchObject({
     checkedReceiverIds: [vehicles[0]!.id, vehicles[1]!.id],
@@ -173,6 +180,7 @@ test('a successful send closes at once and never reads the run back or cancels i
     .click();
   await page.getByRole('button', { name: `${template.name} 2 of 3`, exact: true }).click();
   const dialog = page.getByRole('dialog', { name: template.name, exact: true });
+  await dialog.getByRole('checkbox').check();
   await dialog.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(
