@@ -102,12 +102,14 @@ export function DataTable<T extends { id: string }>({
     const row = view?.find((r) => r.id === id);
     if (row) onRowClick?.(row);
   });
-
   if (!loading && !rows?.length) return <>{empty}</>;
-
   return (
     <div
-      className={cn('overflow-x-auto', flat && FLAT_BLEED, height && cn('overflow-y-auto', height))}
+      className={cn(
+        'overflow-x-auto',
+        flat && FLAT_BLEED,
+        height && cn('overflow-y-auto [scrollbar-gutter:stable]', height),
+      )}
     >
       <table
         className={cn(
