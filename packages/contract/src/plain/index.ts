@@ -20,5 +20,6 @@ export * from './sensors.js';
 export * from './timeZone.js';
 export * from './towns.js';
 export * from './trip.js';
+export * from './unitModels.js';
 export * from './units.js';
 export * from './zones.js';

@@ -1,9 +1,10 @@
 // The unit's identity and map appearance. Readable without settings.write; editable fields send
 // only what changed, and a device ID change asks first because the unit's history stays on it.
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { UNIT_COLORS, UNIT_ICONS, type Unit } from '@/api/schema';
 import { ask, Group, ListRow, RowField } from '@/ui';
 import { PROTOCOL_NAMES, UNIT_PROTOCOLS, type UnitProtocol } from '@/units/drafts';
+import { ModelPicker } from '@/units/ModelPicker';
 import {
   type GeneralDraft,
   generalPatch,
@@ -12,10 +13,8 @@ import {
   unitIconLabel,
 } from './generalDraft';
 
-const protocolOf = (unit: Unit): UnitProtocol | null =>
-  UNIT_PROTOCOLS.includes(unit.expectedProtocol as UnitProtocol)
-    ? (unit.expectedProtocol as UnitProtocol)
-    : null;
+const protocolOf = (value: string | null): UnitProtocol | null =>
+  UNIT_PROTOCOLS.find((one) => one === value) ?? null;
 
 export function GeneralSettings({
   unit,
@@ -35,9 +34,17 @@ export function GeneralSettings({
   const editable = canWrite && !busy;
   const writable = useRef(editable);
   writable.current = editable;
+  const [pickingModel, setPickingModel] = useState(false);
   const showFields = canWrite || draftMounted;
   const identChanged = generalPatch(unit, draft).ident !== undefined;
-  const typed = protocolOf(unit) !== null;
+  const configured = protocolOf(unit.expectedProtocol);
+  const typed = configured !== null;
+  // The picker follows the protocol the device reports, as command compatibility reads it, unless
+  // the person has changed the protocol in this draft.
+  const modelProtocol =
+    draft.protocol !== configured
+      ? draft.protocol
+      : protocolOf(unit.protocol ?? unit.expectedProtocol);
 
   const change = (value: Partial<GeneralDraft>) => {
     if (!writable.current) return;
@@ -97,12 +104,11 @@ export function GeneralSettings({
               autoCapitalize="characters"
               disabled={busy}
             />
-            <RowField
-              label="Model"
-              value={draft.model}
-              onChangeText={(model) => change({ model })}
-              autoCapitalize="words"
-              disabled={busy}
+            <ListRow
+              title="Model"
+              value={draft.model.trim() || 'None'}
+              onPress={editable ? () => setPickingModel(true) : undefined}
+              chevron={editable}
             />
             <RowField
               label="Device ID"
@@ -158,6 +164,17 @@ export function GeneralSettings({
           </>
         )}
       </Group>
+      {pickingModel ? (
+        <ModelPicker
+          protocol={modelProtocol}
+          value={draft.model}
+          onSelect={(model) => {
+            change({ model });
+            setPickingModel(false);
+          }}
+          onCancel={() => setPickingModel(false)}
+        />
+      ) : null}
       <Group
         title="Protocol"
         note="What the unit is added as, and what its device ID is checked against."

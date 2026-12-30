@@ -3,6 +3,7 @@
 
 import { DEVICE_KINDS, type UnitProtocol } from '@routly/contract';
 import { idRefusal } from '@/components/domain/DeviceRows';
+import { ModelMenu } from '@/components/domain/ModelPick';
 import { Fingerprint, Tag, VehicleFront as Truck, Video } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
@@ -15,6 +16,8 @@ export type Draft = {
   name: string;
   plate: string;
   ident: string;
+  /// A model from the catalogue or typed by the installer; left out until picked.
+  model?: string;
   /// 0 for no camera; a tracker has none whatever stands here.
   cameraChannels: number;
   /// Unpicked while the first step is up.
@@ -97,6 +100,14 @@ export function NewUnitPanel({
             />
           </RowGroup>
           <RowGroup title={kind.label}>
+            <ModelMenu
+              icon={Truck}
+              label={m.common_term_model()}
+              protocol={draft.protocol ?? null}
+              value={draft.model ?? ''}
+              placeholder={m.settings_text_not_reported()}
+              onChange={(model) => onDraft({ ...draft, model })}
+            />
             <FieldRow
               icon={Fingerprint}
               label={kind.idLabel}

@@ -6667,6 +6667,94 @@
     },
     "status": 200
   },
+  "/v1/unit-models": {
+    "body": {
+      "models": [
+        {
+          "brand": "Teltonika",
+          "id": "teltonika-fmb920",
+          "kind": "model",
+          "model": "FMB920",
+          "note": "Seeded FMB920 template: Ignition, Mileage, Power, Battery and Signal sensors.",
+          "profile": null,
+          "protocol": "teltonika"
+        },
+        {
+          "brand": "Teltonika",
+          "id": "teltonika-fmb130",
+          "kind": "model",
+          "model": "FMB130",
+          "note": "Seeded FMB130 template: as FMB920, with Input 1 and Temperature sensors.",
+          "profile": null,
+          "protocol": "teltonika"
+        },
+        {
+          "brand": "Teltonika",
+          "id": "teltonika-fmc130",
+          "kind": "model",
+          "model": "FMC130",
+          "note": "Seeded FMC130 template: as FMB920, with Input 1 and Temperature sensors.",
+          "profile": null,
+          "protocol": "teltonika"
+        },
+        {
+          "brand": "Teltonika",
+          "id": "teltonika-fmc640",
+          "kind": "model",
+          "model": "FMC640",
+          "note": "GNSS status is read from IO 71: name it under the fmc6xx profile on the gateway, by IMEI.",
+          "profile": "fmc6xx",
+          "protocol": "teltonika"
+        },
+        {
+          "brand": "Teltonika",
+          "id": "teltonika-fmc650",
+          "kind": "model",
+          "model": "FMC650",
+          "note": "GNSS status is read from IO 71: name it under the fmc6xx profile on the gateway, by IMEI.",
+          "profile": "fmc6xx",
+          "protocol": "teltonika"
+        },
+        {
+          "brand": "Teltonika",
+          "id": "teltonika-family",
+          "kind": "family",
+          "model": "Other FMB/FMC tracker",
+          "note": "Any other Teltonika tracker: the protocol takes it, but its IOs and sensors follow the model.",
+          "profile": null,
+          "protocol": "teltonika"
+        },
+        {
+          "brand": "Streamax",
+          "id": "streamax-n9m",
+          "kind": "model",
+          "model": "N9M",
+          "note": "A protocol of its own: no commands are sent to it, and its template has no Mileage.",
+          "profile": null,
+          "protocol": "n9m"
+        },
+        {
+          "brand": "Streamax",
+          "id": "streamax-ad-plus",
+          "kind": "family",
+          "model": "AD Plus",
+          "note": "A family name some Streamax recorders carry; same protocol as the N9M.",
+          "profile": null,
+          "protocol": "n9m"
+        },
+        {
+          "brand": "Streamax",
+          "id": "streamax-bus",
+          "kind": "family",
+          "model": "Bus camera",
+          "note": "Bus firmware on JT/T 808: only the streamax-bus profile reads its additions, named by terminal ID.",
+          "profile": "streamax-bus",
+          "protocol": "jt808"
+        }
+      ]
+    },
+    "status": 200
+  },
   "/v1/unit-views": {
     "body": {
       "deleted": [],

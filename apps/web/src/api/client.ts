@@ -273,7 +273,13 @@ export function useLoad<T>(
     },
     [path, read],
   );
-  useSyncExternalStore(subscribe, () => (path === null ? -1 : (entries.get(path)?.version ?? -1)));
+  useSyncExternalStore(
+    subscribe,
+    () => (path === null ? -1 : (entries.get(path)?.version ?? -1)),
+    // Server rendering reads nothing: no subscription is live, so a static render shows the
+    // unloaded state instead of failing for want of a snapshot.
+    () => -1,
+  );
 
   // A read in flight may have left before whatever asked for the reload, so it is read again.
   const reload = useCallback(() => {

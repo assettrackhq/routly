@@ -10,9 +10,49 @@ import type { DeviceLogPage, Unit, VehicleRow } from '@/api/schema';
 import Settings from '../../app/(app)/(fleet)/unit/[id]/settings';
 
 const MOMENT = '2026-12-25T05:00:00.000Z';
+const MODELS = [
+  {
+    id: 'teltonika-fmb920',
+    brand: 'Teltonika',
+    model: 'FMB920',
+    kind: 'model',
+    protocol: 'teltonika',
+    profile: null,
+    note: 'Basic tracker: Ignition, Mileage, Power, Battery and Signal sensors.',
+  },
+  {
+    id: 'teltonika-fmc640',
+    brand: 'Teltonika',
+    model: 'FMC640',
+    kind: 'model',
+    protocol: 'teltonika',
+    profile: 'fmc6xx',
+    note: 'GNSS status is read from IO 71: name it under the fmc6xx profile on the gateway, by IMEI.',
+  },
+  {
+    id: 'streamax-n9m',
+    brand: 'Streamax',
+    model: 'N9M',
+    kind: 'model',
+    protocol: 'n9m',
+    profile: null,
+    note: 'A protocol of its own: no commands are sent to it, and its template has no Mileage.',
+  },
+  {
+    id: 'streamax-adplus',
+    brand: 'Streamax',
+    model: 'AD Plus',
+    kind: 'family',
+    protocol: 'n9m',
+    profile: null,
+    note: 'The AD family shares the N9M protocol.',
+  },
+] as const;
+
 const probe = vi.hoisted(() => ({
   rows: [] as Array<ComponentProps<typeof import('@/ui')['ListRow']>>,
   fields: [] as Array<ComponentProps<typeof import('@/ui')['RowField']>>,
+  searches: [] as Array<ComponentProps<typeof import('@/ui')['Search']>>,
   buttons: [] as Array<ComponentProps<typeof import('@/ui')['Button']>>,
   refusals: [] as ReactNode[],
   headerRight: undefined as (() => ReactNode) | undefined,
@@ -130,6 +170,10 @@ vi.mock('@/ui', () => ({
         {props.trailing}
       </div>
     );
+  },
+  Search: (props: ComponentProps<typeof import('@/ui')['Search']>) => {
+    probe.searches.push(props);
+    return <input aria-label={props.placeholder} value={props.value} readOnly />;
   },
   Button: (props: ComponentProps<typeof import('@/ui')['Button']>) => {
     probe.buttons.push(props);
@@ -289,6 +333,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   probe.rows.length = 0;
   probe.fields.length = 0;
+  probe.searches.length = 0;
   probe.buttons.length = 0;
   probe.refusals.length = 0;
   probe.headerRight = undefined;
@@ -321,6 +366,12 @@ beforeEach(() => {
       if (scripted) return scripted;
       return Response.json(probe.unit);
     }
+    if (path === '/v1/unit-models') {
+      return Response.json({ models: MODELS });
+    }
+    if (path === '/v1/vehicles') {
+      return Response.json({ vehicles: [] });
+    }
     if (path === `/v1/vehicles/${unit.id}/log`) {
       const scripted = probe.logFor?.(new URL(String(url)), init);
       if (scripted) return scripted;
@@ -350,11 +401,22 @@ describe('exact settings patch', () => {
     await act(async () => {
       field('Name')?.onChangeText?.('New name');
       field('Plate')?.onChangeText?.('NEW-1');
-      field('Model')?.onChangeText?.('Cargo');
       field('VIN')?.onChangeText?.('NEWVIN');
       row('Icon')?.onPress?.();
       row('Colour')?.onPress?.();
       row('Teltonika')?.onPress?.();
+    });
+    await act(async () => {
+      row('Model')?.onPress?.();
+    });
+    await settle();
+    await act(async () => {
+      probe.searches.at(-1)?.onChangeText?.('Cargo');
+    });
+    await act(async () => {
+      row('Use “Cargo”')?.onPress?.();
+    });
+    await act(async () => {
       field('Moving speed (km/h)')?.onChangeText?.('7');
       field('Gap minutes')?.onChangeText?.('');
     });
@@ -1773,6 +1835,80 @@ describe('read-only access and connection', () => {
     });
     await settle();
     expect(row('No device log entries')).toBeDefined();
+    await act(async () => widget.unmount());
+  });
+});
+
+describe('unit model settings on a phone', () => {
+  it('keeps an existing fleet model and offers only the catalogue of the unit’s protocol', async () => {
+    unit = {
+      ...makeUnit(),
+      model: 'Cargo',
+      protocol: 'teltonika',
+      expectedProtocol: 'teltonika',
+    };
+    probe.unit = unit;
+    probe.send.mockResolvedValue(rowOf({ ...unit, model: 'Teltonika FMC640' }));
+    const widget = await mount();
+    expect(row('Model')?.value).toBe('Cargo');
+    await act(async () => {
+      row('Model')?.onPress?.();
+    });
+    await settle();
+    const markup = JSON.stringify(widget.toJSON());
+    expect(markup).toContain('Search or type a model…');
+    expect(markup).toContain('Catalogue');
+    expect(row('Cargo')?.selected).toBe(true);
+    expect(row('Teltonika FMB920')).toBeDefined();
+    expect(row('Teltonika FMC640')?.subtitle).toContain('fmc6xx');
+    expect(row('Streamax AD Plus')).toBeUndefined();
+    expect(row('Streamax N9M')?.subtitle).toBeUndefined();
+    await act(async () => {
+      row('Teltonika FMC640')?.onPress?.();
+    });
+    expect(row('Model')?.value).toBe('Teltonika FMC640');
+    renderHeaderSave();
+    await act(async () => {
+      button('Save')?.onPress?.();
+    });
+    await settle();
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: unit.id },
+      body: { model: 'Teltonika FMC640' },
+    });
+    await act(async () => widget.unmount());
+  });
+
+  it('shows the empty-fleet catalogue and saves a typed unsupported variant as typed', async () => {
+    unit = {
+      ...makeUnit(),
+      model: '',
+      protocol: 'teltonika',
+      expectedProtocol: 'teltonika',
+    };
+    probe.unit = unit;
+    probe.send.mockResolvedValue(rowOf({ ...unit, model: 'FMC640 Pro Max' }));
+    const widget = await mount();
+    await act(async () => {
+      row('Model')?.onPress?.();
+    });
+    await settle();
+    expect(row('Teltonika FMB920')).toBeDefined();
+    await act(async () => {
+      probe.searches.at(-1)?.onChangeText?.('FMC640 Pro Max');
+    });
+    await act(async () => {
+      row('Use “FMC640 Pro Max”')?.onPress?.();
+    });
+    renderHeaderSave();
+    await act(async () => {
+      button('Save')?.onPress?.();
+    });
+    await settle();
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({
+      params: { id: unit.id },
+      body: { model: 'FMC640 Pro Max' },
+    });
     await act(async () => widget.unmount());
   });
 });

@@ -65,6 +65,7 @@ import { timeAlerts as clockAlerts } from './routes/timeAlerts.js';
 import { trash } from './routes/trash.js';
 import { passes, trips } from './routes/trips.js';
 import { unitGroups } from './routes/unitGroups.js';
+import { unitModels } from './routes/unitModels.js';
 import { unitViewsRoute } from './routes/unitViews.js';
 import { users } from './routes/users.js';
 import { cameras, vehicles } from './routes/vehicles.js';
@@ -268,6 +269,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/brand', brandPublic);
   app.route('/v1/unit-views', unitViewsRoute);
   app.route('/v1/unit-groups', unitGroups);
+  app.route('/v1/unit-models', unitModels);
   app.route('/v1/ask-panel', askPanel);
   app.route('/v1/ask-panel/connection', assistantConnection);
   app.route('/v1/zones', zones);

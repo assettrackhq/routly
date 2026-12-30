@@ -4,11 +4,62 @@ import { useEffect } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACCESS_ERROR } from '@/api/access';
+import type { UnitModel } from '@/api/schema';
 import NewUnitScreen from './NewUnitScreen';
+
+const MODELS = [
+  {
+    id: 'teltonika-fmb920',
+    brand: 'Teltonika',
+    model: 'FMB920',
+    kind: 'model',
+    protocol: 'teltonika',
+    profile: null,
+    note: 'Basic tracker: Ignition, Mileage, Power, Battery and Signal sensors.',
+  },
+  {
+    id: 'teltonika-fmc640',
+    brand: 'Teltonika',
+    model: 'FMC640',
+    kind: 'model',
+    protocol: 'teltonika',
+    profile: 'fmc6xx',
+    note: 'GNSS status is read from IO 71: name it under the fmc6xx profile on the gateway, by IMEI.',
+  },
+  {
+    id: 'teltonika-family',
+    brand: 'Teltonika',
+    model: 'Other FMB/FMC tracker',
+    kind: 'family',
+    protocol: 'teltonika',
+    profile: null,
+    note: 'Any other Teltonika tracker: the protocol takes it, but its IOs and sensors follow the model.',
+  },
+  {
+    id: 'streamax-n9m',
+    brand: 'Streamax',
+    model: 'N9M',
+    kind: 'model',
+    protocol: 'n9m',
+    profile: null,
+    note: 'A protocol of its own: no commands are sent to it, and its template has no Mileage.',
+  },
+  {
+    id: 'streamax-bus',
+    brand: 'Streamax',
+    model: 'Bus camera',
+    kind: 'family',
+    protocol: 'jt808',
+    profile: 'streamax-bus',
+    note: 'Bus firmware on JT/T 808: only the streamax-bus profile reads its additions, named by terminal ID.',
+  },
+] satisfies UnitModel[];
 
 const probe = vi.hoisted(() => ({
   fields: [] as Array<ComponentProps<typeof import('@/ui')['RowField']>>,
   rows: [] as Array<ComponentProps<typeof import('@/ui')['ListRow']>>,
+  searches: [] as Array<ComponentProps<typeof import('@/ui')['Search']>>,
+  fleet: [] as Array<{ model: string; protocol: string | null; expectedProtocol: string | null }>,
   buttons: [] as Array<ComponentProps<typeof import('@/ui')['Button']>>,
   refusals: [] as ReactNode[],
   allowed: [] as string[],
@@ -16,6 +67,7 @@ const probe = vi.hoisted(() => ({
   appState: undefined as ((state: string) => void) | undefined,
   asked: vi.fn(),
   platform: 'android' as string,
+  modelsFailure: false,
   error: null as string | null,
   sends: [] as Array<[string, string]>,
   send: vi.fn(),
@@ -94,6 +146,10 @@ vi.mock('@/ui', () => ({
       <input aria-label={props.accessibilityLabel ?? props.label} value={props.value} readOnly />
     );
   },
+  Search: (props: ComponentProps<typeof import('@/ui')['Search']>) => {
+    probe.searches.push(props);
+    return <input aria-label={props.placeholder} value={props.value} readOnly />;
+  },
   Button: (props: ComponentProps<typeof import('@/ui')['Button']>) => {
     probe.buttons.push(props);
     return <button type="button">{props.label}</button>;
@@ -154,22 +210,31 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   probe.fields.length = 0;
   probe.rows.length = 0;
+  probe.searches.length = 0;
+  probe.fleet = [];
   probe.buttons.length = 0;
   probe.refusals.length = 0;
   probe.allowed = ['settings.write'];
   probe.permissionFailure = false;
   probe.appState = undefined;
   vi.stubGlobal('fetch', fetched);
-  fetched.mockImplementation(async () =>
-    probe.permissionFailure
-      ? Response.json({ error: 'Offline' }, { status: 403 })
-      : Response.json({
-          role: 'viewer',
-          actions: probe.allowed,
-          allowed: probe.allowed,
-        }),
-  );
+  fetched.mockImplementation(async (url) => {
+    const path = new URL(String(url)).pathname;
+    if (probe.permissionFailure) return Response.json({ error: 'Offline' }, { status: 403 });
+    if (path === '/v1/unit-models') {
+      return probe.modelsFailure
+        ? Response.json({ error: 'catalogue unavailable' }, { status: 400 })
+        : Response.json({ models: MODELS });
+    }
+    if (path === '/v1/vehicles') return Response.json({ vehicles: probe.fleet });
+    return Response.json({
+      role: 'viewer',
+      actions: probe.allowed,
+      allowed: probe.allowed,
+    });
+  });
   probe.platform = 'android';
+  probe.modelsFailure = false;
   probe.error = null;
   probe.sends.length = 0;
   probe.prevent.length = 0;
@@ -208,7 +273,16 @@ describe('new unit submission', () => {
     await fillRequired();
     await act(async () => {
       field('Plate')?.onChangeText('P-1');
-      field('Model')?.onChangeText('Cargo');
+    });
+    await act(async () => {
+      row('Model')?.onPress?.();
+    });
+    await settle();
+    await act(async () => {
+      probe.searches.at(-1)?.onChangeText('Cargo');
+    });
+    await act(async () => {
+      row('Use “Cargo”')?.onPress?.();
     });
     await act(async () => {
       row('Teltonika')?.onPress?.();
@@ -434,6 +508,182 @@ describe('new unit submission', () => {
     expect(probe.send).toHaveBeenCalledExactlyOnceWith({
       body: { name: 'Van 7', ident: '123456', cameraChannels: null },
     });
+    await act(async () => widget.unmount());
+  });
+});
+
+describe('model catalogue in the add-unit form', () => {
+  async function openModel(protocol: 'Teltonika' | 'Streamax N9M' | 'JT/T 808') {
+    await act(async () => {
+      row(protocol)?.onPress?.();
+    });
+    await act(async () => {
+      row('Model')?.onPress?.();
+    });
+    await settle();
+  }
+
+  it('offers the catalogue of the protocol on an empty fleet and no other protocol’s models', async () => {
+    const widget = await mount();
+    await openModel('Teltonika');
+    const markup = JSON.stringify(widget.toJSON());
+    expect(markup).toContain('Search or type a model…');
+    expect(markup).toContain('Catalogue');
+    expect(markup).toContain('Families');
+    expect(row('Teltonika FMB920')).toBeDefined();
+    expect(row('Teltonika FMC640')).toBeDefined();
+    expect(row('Teltonika Other FMB/FMC tracker')).toBeDefined();
+    expect(row('Streamax Bus camera')).toBeUndefined();
+    expect(probe.rows.some((item) => item.title === 'Streamax N9M' && item.subtitle)).toBe(false);
+    await act(async () => widget.unmount());
+  });
+
+  it('keeps the fleet’s spelling and counts several units of the same model', async () => {
+    probe.fleet = [
+      { model: 'FMB920', protocol: 'teltonika', expectedProtocol: 'teltonika' },
+      { model: 'FMB920', protocol: 'teltonika', expectedProtocol: 'teltonika' },
+      { model: 'Cargo 9000', protocol: 'teltonika', expectedProtocol: 'teltonika' },
+      { model: 'Bus 1', protocol: 'jt808', expectedProtocol: 'jt808' },
+    ];
+    const widget = await mount();
+    await openModel('Teltonika');
+    expect(row('FMB920')?.value).toBe('2');
+    expect(row('Cargo 9000')?.value).toBe('1');
+    expect(row('Bus 1')).toBeUndefined();
+    expect(row('Teltonika FMB920')).toBeUndefined();
+    await act(async () => widget.unmount());
+  });
+
+  it('distinguishes a variant that needs a profile from a generic family', async () => {
+    const widget = await mount();
+    await openModel('Teltonika');
+    expect(row('Teltonika FMC640')?.subtitle).toContain('fmc6xx');
+    expect(row('Teltonika Other FMB/FMC tracker')?.subtitle).toContain(
+      'Any other Teltonika tracker',
+    );
+    await act(async () => {
+      row('Teltonika Other FMB/FMC tracker')?.onPress?.();
+    });
+    expect(row('Model')?.value).toBe('Teltonika Other FMB/FMC tracker');
+    await act(async () => widget.unmount());
+  });
+
+  it('keeps an unsupported variant as typed and sends the exact name', async () => {
+    probe.send.mockResolvedValue({ id: 'unit-custom-model' });
+    const widget = await mount();
+    await fillRequired('Van 7', '123456');
+    await openModel('Teltonika');
+    await act(async () => {
+      probe.searches.at(-1)?.onChangeText('FMC640 Pro Max');
+    });
+    await act(async () => {
+      row('Use “FMC640 Pro Max”')?.onPress?.();
+    });
+    expect(row('Model')?.value).toBe('FMC640 Pro Max');
+    await act(async () => {
+      button('Add unit')?.onPress?.();
+    });
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({
+      body: {
+        name: 'Van 7',
+        ident: '123456',
+        model: 'FMC640 Pro Max',
+        protocol: 'teltonika',
+      },
+    });
+    await act(async () => widget.unmount());
+  });
+
+  it('picks a catalogue model and sends its exact name on a phone layout', async () => {
+    probe.send.mockResolvedValue({ id: 'unit-catalogue-model' });
+    const widget = await mount();
+    await fillRequired('Van 7', '123456');
+    await openModel('Teltonika');
+    await act(async () => {
+      row('Teltonika FMB920')?.onPress?.();
+    });
+    expect(row('Model')?.value).toBe('Teltonika FMB920');
+    await act(async () => {
+      button('Add unit')?.onPress?.();
+    });
+    expect(probe.send).toHaveBeenCalledExactlyOnceWith({
+      body: {
+        name: 'Van 7',
+        ident: '123456',
+        model: 'Teltonika FMB920',
+        protocol: 'teltonika',
+      },
+    });
+    await act(async () => widget.unmount());
+  });
+
+  it('lists a family a fleet unit names once, under the fleet', async () => {
+    probe.fleet = [
+      {
+        model: 'Teltonika Other FMB/FMC tracker',
+        protocol: 'teltonika',
+        expectedProtocol: 'teltonika',
+      },
+    ];
+    const widget = await mount();
+    await openModel('Teltonika');
+    const hits = probe.rows.filter((item) => item.title === 'Teltonika Other FMB/FMC tracker');
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.every((item) => item.value === '1')).toBe(true);
+    await act(async () => widget.unmount());
+  });
+
+  it('shows a failed catalogue read with retry and keeps custom names working', async () => {
+    probe.modelsFailure = true;
+    const widget = await mount();
+    await openModel('Teltonika');
+    expect(probe.refusals.some((item) => item !== null)).toBe(true);
+    expect(button('Try the catalogue again')).toBeDefined();
+    await act(async () => {
+      probe.searches.at(-1)?.onChangeText('Cargo 9');
+    });
+    expect(row('Use “Cargo 9”')).toBeDefined();
+    await act(async () => {
+      probe.searches.at(-1)?.onChangeText('');
+    });
+    probe.modelsFailure = false;
+    await act(async () => {
+      button('Try the catalogue again')?.onPress?.();
+    });
+    await settle();
+    expect(row('Teltonika FMB920')).toBeDefined();
+    await act(async () => widget.unmount());
+  });
+
+  it('clears a chosen model back to None', async () => {
+    const widget = await mount();
+    await openModel('Teltonika');
+    await act(async () => {
+      row('Teltonika FMB920')?.onPress?.();
+    });
+    expect(row('Model')?.value).toBe('Teltonika FMB920');
+    await act(async () => {
+      row('Model')?.onPress?.();
+    });
+    await settle();
+    await act(async () => {
+      row('None')?.onPress?.();
+    });
+    expect(row('Model')?.value).toBe('None');
+    await act(async () => widget.unmount());
+  });
+
+  it('cancels the picker without changing the model', async () => {
+    const widget = await mount();
+    await openModel('Teltonika');
+    expect(row('Teltonika FMB920')).toBeDefined();
+    await act(async () => {
+      row('Cancel')?.onPress?.();
+    });
+    const closed = JSON.stringify(widget.toJSON());
+    expect(closed).not.toContain('Catalogue');
+    expect(closed).not.toContain('Teltonika FMB920');
+    expect(row('Model')?.value).toBe('None');
     await act(async () => widget.unmount());
   });
 });
