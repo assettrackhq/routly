@@ -1,6 +1,7 @@
 // What became of the commands an audit row names, read beside the row and never stored in it.
 import { z } from 'zod';
 import { COMMAND_STATES } from './commands.js';
+import { matchedTemplate } from './commandTemplates.js';
 
 /// `detail.sent` of an audit row about commands and their templates. A state is the command's
 /// current one, and null when no command left or its row is gone.
@@ -14,6 +15,7 @@ export const commandAudit = z.object({
     .describe('Null for a command sent without a template.'),
   targets: z.array(
     z.object({
+      matched: matchedTemplate.optional(),
       unitId: z.string(),
       unitName: z.string().nullable().describe('As it was when the template ran.'),
       state: z.enum(COMMAND_STATES).nullable(),

@@ -1,16 +1,21 @@
 // Commands in the demo: a few saved ones, and an answer to a sent one that goes to no device.
 import {
+  COMMAND_ACTION,
   type CommandTemplate,
   type CommandTemplateCheck,
   type CommandTemplateCheckUnit,
   type CommandTemplateRun,
   type CommandTemplateTarget,
+  can,
   compatibility,
   displacedBy,
   type GroupCommandTemplates,
+  namedMenu,
   refusalSentence,
+  resolveCommands,
+  snapshotOf,
 } from '@routly/contract';
-import { unitGroups, units } from '../fixtures';
+import { me, unitGroups, units } from '../fixtures';
 import {
   openOf,
   questionOf,
@@ -25,16 +30,37 @@ import type { Body } from './index.js';
 import * as removals from './templateRefusals.js';
 
 let RUN_COUNT = 0;
+const allowed = () => TEMPLATES.filter((t) => can(me.role, COMMAND_ACTION[t.command]));
+function planFor(members: typeof units, template: CommandTemplate, body: Body) {
+  if (body.selection === undefined) return null;
+  const rows = allowed();
+  const plan = resolveCommands(members, rows, template.name);
+  if (
+    body.kind !== 'group' ||
+    !rows.includes(template) ||
+    template.revision !== body.revision ||
+    plan.selection !== body.selection
+  )
+    return conflict('this template was changed; read its new revision');
+  return plan;
+}
 
-function checkAnswer(template: CommandTemplate, body: Body): CommandTemplateCheck | undefined {
+function checkAnswer(
+  template: CommandTemplate,
+  body: Body,
+): CommandTemplateCheck | Response | undefined {
   const members = targetsOf(body);
   if (!members) return undefined;
-  const next = questionOf(template);
+  const plan = planFor(members, template, body);
+  if (plan instanceof Response) return plan;
   const receivesNow: CommandTemplateCheckUnit[] = [];
   const queued: CommandTemplateCheckUnit[] = [];
   const refused: CommandTemplateCheckUnit[] = [];
   for (const unit of members) {
-    const refusal = compatibility(unit, template.command, template.protocol, template.profiles);
+    const chosen = plan ? plan.matches.get(unit.id) : template;
+    const refusal = plan
+      ? (plan.reasons.get(unit.id) ?? null)
+      : compatibility(unit, template.command, template.protocol, template.profiles);
     const base: CommandTemplateCheckUnit = {
       unitId: unit.id,
       unitName: unit.name,
@@ -44,10 +70,11 @@ function checkAnswer(template: CommandTemplate, body: Body): CommandTemplateChec
       removed: [],
       replaced: [],
     };
-    if (refusal) {
+    if (!chosen || refusal) {
       refused.push(base);
       continue;
     }
+    const next = questionOf(chosen);
     const open = openOf(unit.id);
     const waiting = open.filter((one) => one.state === 'queued');
     const { dropped } = displacedBy(waiting, next, WAITING_LIMIT);
@@ -105,6 +132,7 @@ function runAnswer(
   const known = RUNS.get(id);
   if (known) {
     if (
+      !!known.byName !== (body.selection !== undefined) ||
       known.templateId !== template.id ||
       known.groupId !== groupId ||
       (groupId === null && (known.unitIds.length !== 1 || known.unitIds[0] !== body.unitId))
@@ -114,44 +142,64 @@ function runAnswer(
   }
   const members = targetsOf(body);
   if (!members) return undefined;
+  const plan = planFor(members, template, body);
+  if (plan instanceof Response) return plan;
+  if (
+    plan &&
+    (!body.id ||
+      !Array.isArray(body.checkedUnitIds) ||
+      !Array.isArray(body.checkedReceiverIds) ||
+      !body.expectedRemovals)
+  )
+    return conflict('check the group again');
   if (body.kind === 'group' && Array.isArray(body.checkedUnitIds)) {
     if (!sameMembers(body.checkedUnitIds, members))
       return conflict('the group changed since the check; check it again before sending');
   }
   if (body.kind === 'group' && Array.isArray(body.checkedReceiverIds)) {
-    const receivers = members.filter(
-      (unit) =>
-        compatibility(unit, template.command, template.protocol, template.profiles) === null,
+    const receivers = members.filter((unit) =>
+      plan
+        ? plan.matches.has(unit.id)
+        : compatibility(unit, template.command, template.protocol, template.profiles) === null,
     );
     if (!sameMembers(body.checkedReceiverIds, receivers))
       return conflict(
         'the units that can take the command changed since the check; check it again before sending',
       );
   }
-  const exclusion = removals.excludedOf(members, template, body);
+  const exclusion = removals.excludedOf(members, template, body, plan?.matches);
   if (exclusion instanceof Response) return exclusion;
   const group = groupId ? unitGroups.find((one) => one.id === groupId) : null;
   const targets: CommandTemplateTarget[] = [];
   for (const unit of members) {
     if (exclusion.has(unit.id)) continue;
-    const reason = compatibility(unit, template.command, template.protocol, template.profiles);
-    if (reason) {
-      targets.push(removals.refusedTarget(unit, refusalSentence(unit.name, reason)));
+    const chosen = plan ? plan.matches.get(unit.id) : template;
+    const reason = plan
+      ? plan.reasons.get(unit.id)
+      : compatibility(unit, template.command, template.protocol, template.profiles);
+    if (!chosen || reason) {
+      targets.push(
+        removals.refusedTarget(
+          unit,
+          refusalSentence(unit.name, reason ?? 'has no matching saved command'),
+        ),
+      );
       continue;
     }
     const expected = removals.expectedRemovalsOf(body, unit.id);
     if (
       expected !== undefined &&
-      removals.queueChanged(openOf(unit.id), questionOf(template), WAITING_LIMIT, expected)
+      removals.queueChanged(openOf(unit.id), questionOf(chosen), WAITING_LIMIT, expected)
     ) {
       targets.push(removals.refusedTarget(unit, removals.CHANGED_QUEUE));
       continue;
     }
-    const command = sent(unit.id, template.command, template.properties ?? {}, {
-      template: { id: template.id, name: template.name },
+    const command = sent(unit.id, chosen.command, chosen.properties ?? {}, {
+      template: { id: chosen.id, name: chosen.name },
       group: group ? { id: group.id, name: group.name } : null,
     });
     targets.push({
+      ...(plan ? { matched: snapshotOf(chosen) } : {}),
       unitId: unit.id,
       unitName: unit.name,
       protocol: unit.protocol ?? unit.expectedProtocol,
@@ -164,6 +212,7 @@ function runAnswer(
     });
   }
   const made: CommandTemplateRun = {
+    ...(plan ? { byName: true } : {}),
     id,
     templateId: template.id,
     templateName: template.name,
@@ -175,7 +224,7 @@ function runAnswer(
     command: template.command,
     protocol: template.protocol,
     profiles: template.profiles,
-    properties: template.properties ?? {},
+    ...(plan ? {} : { properties: template.properties ?? {} }),
     createdAt: new Date().toISOString(),
     targets,
   };
@@ -196,6 +245,8 @@ export function handleCommands(
     const group = unitGroups.find((entry) => entry.id === one);
     if (!group) return undefined;
     const members = units.filter((unit) => group.unitIds.includes(unit.id));
+    if (query.get('byName') === '1')
+      return { templates: namedMenu(members, allowed()), units: members.length };
     const templates = TEMPLATES.map((template) => ({
       ...template,
       canTake: members.filter(
@@ -272,7 +323,13 @@ export function handleCommands(
       };
     }
     const all = [...RUNS.values()]
-      .filter((one) => !templateId || one.templateId === templateId)
+      .filter(
+        (one) =>
+          !templateId ||
+          (one.byName
+            ? one.targets.some((t) => t.matched?.id === templateId)
+            : one.templateId === templateId),
+      )
       .map(freshRun);
     return {
       runs: all.slice((pageNo - 1) * pageSize, pageNo * pageSize),

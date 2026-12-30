@@ -18,7 +18,13 @@ vi.mock('@/components/ui/menu', () => ({
     empty,
     onOpenChange,
   }: {
-    items: { key?: string; label: string; value?: string; onSelect: () => void }[];
+    items: {
+      key?: string;
+      label: string;
+      detail?: string;
+      value?: string;
+      onSelect: () => void;
+    }[];
     label: string;
     trigger: React.ReactNode;
     empty?: React.ReactNode;
@@ -29,7 +35,9 @@ vi.mock('@/components/ui/menu', () => ({
       <button type="button" aria-label="open menu" onClick={() => onOpenChange?.(true)} />
       {items.map((item) => (
         <button key={item.key ?? item.label} type="button" onClick={item.onSelect}>
-          {item.value ? `${item.label} ${item.value}` : item.label}
+          {item.label}
+          {item.detail ? <span>{item.detail}</span> : null}
+          {item.value ? ` ${item.value}` : null}
         </button>
       ))}
       <div data-empty>{empty}</div>
@@ -77,8 +85,8 @@ beforeEach(() => get.mockReset());
 it('loads the templates when the menu opens and lists those that fit some of the group', async () => {
   get.mockResolvedValueOnce({
     templates: [
-      { ...template('one', 'Restart'), canTake: 1 },
-      { ...template('all', 'Read settings'), canTake: 3 },
+      { ...template('one', 'Restart'), selection: 'preview', canTake: 1 },
+      { ...template('all', 'Read settings'), selection: 'preview', canTake: 3 },
     ],
     units: 3,
   } satisfies GroupCommandTemplates);
@@ -89,7 +97,7 @@ it('loads the templates when the menu opens and lists those that fit some of the
     root.root.findByProps({ 'aria-label': 'Send a command to the whole group North depot' }),
   ).toBeTruthy();
   await openMenu(root);
-  expect(get).toHaveBeenCalledWith('/unit-groups/g1/command-templates');
+  expect(get).toHaveBeenCalledWith('/unit-groups/g1/command-templates?byName=1');
   expect(text(root.root)).toContain('Restart 1 of 3');
   expect(text(root.root)).toContain('Read settings');
   expect(text(root.root)).not.toContain('Read settings 3 of 3');
@@ -104,9 +112,28 @@ it('loads the templates when the menu opens and lists those that fit some of the
   act(() => root.unmount());
 });
 
+it('shows a custom command raw text under its friendly name in the menu', async () => {
+  const raw = {
+    ...template('raw', 'Check status'),
+    command: 'custom' as const,
+    properties: { text: 'AT+STATUS' },
+  };
+  get.mockResolvedValueOnce({
+    templates: [{ ...raw, selection: 'preview', canTake: 3 }],
+    units: 3,
+  } satisfies GroupCommandTemplates);
+  const root = render({ role: 'owner' } as Me);
+  await openMenu(root);
+  const row = root.root
+    .findAllByType('button')
+    .find((one) => text(one) === 'Check statusAT+STATUS');
+  expect(row).toBeTruthy();
+  act(() => root.unmount());
+});
+
 it('reads the menu again after a 409', async () => {
   get.mockResolvedValueOnce({
-    templates: [{ ...template('one', 'Restart'), canTake: 1 }],
+    templates: [{ ...template('one', 'Restart'), selection: 'preview', canTake: 1 }],
     units: 3,
   });
   const picked: GroupCommandPick[] = [];
@@ -115,7 +142,7 @@ it('reads the menu again after a 409', async () => {
   const pick = root.root.findAllByType('button').find((one) => text(one) === 'Restart 1 of 3')!;
   act(() => pick.props.onClick());
   get.mockResolvedValueOnce({
-    templates: [{ ...template('two', 'Edited restart'), canTake: 1 }],
+    templates: [{ ...template('two', 'Edited restart'), selection: 'preview', canTake: 1 }],
     units: 3,
   });
   await act(async () => {

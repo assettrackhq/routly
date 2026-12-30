@@ -1,12 +1,12 @@
-// The check before a template goes to a group, and what became of each unit after it did. The
-// lifecycle lives in its hooks; this only chooses the question and its footer.
-import type { CommandTemplate } from '@routly/contract';
-import { useEffect, useRef, useState } from 'react';
+// The check before a template goes to a group, and its one question. A successful send closes at
+// once; a failed or lost one stays here with its feedback so it can be retried.
+import type { GroupCommandTemplate } from '@routly/contract';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { m } from '@/paraglide/messages.js';
 import { GroupCommandPreflight } from './GroupCommandPreflight';
-import { GroupCommandSent } from './GroupCommandSent';
+import { commandTitle } from './GroupCommandText';
 import { useGroupCommandCheck } from './useGroupCommandCheck';
 import { useGroupCommandRun } from './useGroupCommandRun';
 
@@ -17,27 +17,18 @@ export function GroupCommandDialog({
   onStale,
 }: {
   group: { id: string; name: string };
-  template: CommandTemplate;
+  template: Omit<GroupCommandTemplate, 'canTake'>;
   onClose: () => void;
   /** A 409 means the menu's templates or counts may be old; read them again. */
   onStale?: () => void;
 }) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const hadRun = useRef(false);
-  const { run, freshError, busy, removing, error, lost, queued, settled, send, removeQueued } =
-    useGroupCommandRun({ group, template, onStale, closeRef });
-  const { check, checkError } = useGroupCommandCheck({
+  const { busy, error, lost, send } = useGroupCommandRun({
     group,
     template,
-    active: run === null,
     onStale,
+    onClose,
   });
-
-  useEffect(() => {
-    if (!run || hadRun.current) return;
-    hadRun.current = true;
-    closeRef.current?.focus();
-  }, [run]);
+  const { check, checkError } = useGroupCommandCheck({ group, template, active: true, onStale });
 
   // Kept through every new check, and gone with the window: the group itself never changes.
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
@@ -48,63 +39,38 @@ export function GroupCommandDialog({
     <Modal
       open
       onClose={onClose}
-      title={
-        run
-          ? m.commands_title_group_sent({ command: template.name, group: group.name })
-          : template.name
+      title={commandTitle(template)}
+      titleClassName={
+        template.command === 'custom' && !template.mixed
+          ? 'font-mono whitespace-pre-wrap wrap-anywhere'
+          : undefined
       }
-      hint={run ? undefined : group.name}
+      hint={group.name}
       footer={
-        run ? (
-          <>
-            <Button ref={closeRef} variant="ghost" onClick={onClose} data-autofocus>
-              {m.common_button_close()}
-            </Button>
-            {queued.length ? (
-              <Button variant="outline" disabled={removing} onClick={() => void removeQueued()}>
-                {removing
-                  ? m.common_badge_working()
-                  : m.commands_button_remove_queued({ count: queued.length })}
-              </Button>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <Button variant="ghost" onClick={onClose} data-autofocus>
-              {m.common_button_cancel()}
-            </Button>
-            <Button
-              variant="primary"
-              disabled={receivers.length === excluded.length || busy}
-              onClick={() => void send(check, excluded)}
-            >
-              {busy ? m.common_badge_working() : m.commands_button_send()}
-            </Button>
-          </>
-        )
+        <>
+          <Button variant="ghost" onClick={onClose} data-autofocus>
+            {m.common_button_cancel()}
+          </Button>
+          <Button
+            variant="primary"
+            disabled={receivers.length === excluded.length || busy}
+            onClick={() => void send(check, excluded)}
+          >
+            {busy ? m.common_badge_working() : m.commands_button_send()}
+          </Button>
+        </>
       }
     >
       <div className="grid gap-3 text-body">
-        {run ? (
-          <GroupCommandSent
-            template={template}
-            run={run}
-            lost={lost}
-            settled={settled}
-            error={error}
-            freshError={freshError}
-          />
-        ) : (
-          <GroupCommandPreflight
-            check={check}
-            removed={removed}
-            onRemoved={setRemoved}
-            busy={busy}
-            checkError={checkError}
-            lost={lost}
-            error={error}
-          />
-        )}
+        <GroupCommandPreflight
+          check={check}
+          removed={removed}
+          onRemoved={setRemoved}
+          busy={busy}
+          checkError={checkError}
+          lost={lost}
+          error={error}
+        />
       </div>
     </Modal>
   );

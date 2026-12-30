@@ -16,6 +16,7 @@ export function excludedOf(
   members: Unit[],
   template: Pick<CommandTemplate, 'command' | 'protocol' | 'profiles'>,
   body: Record<string, unknown>,
+  matches?: ReadonlyMap<string, CommandTemplate>,
 ): Response | Set<string> {
   const list =
     body.kind === 'group' && Array.isArray(body.excludedUnitIds) ? body.excludedUnitIds : [];
@@ -28,9 +29,10 @@ export function excludedOf(
       { status: 400 },
     );
   if (
-    !kept.some(
-      (unit) =>
-        compatibility(unit, template.command, template.protocol, template.profiles) === null,
+    !kept.some((unit) =>
+      matches
+        ? matches.has(unit.id)
+        : compatibility(unit, template.command, template.protocol, template.profiles) === null,
     )
   )
     return Response.json(

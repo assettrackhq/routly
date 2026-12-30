@@ -1,7 +1,7 @@
 // What became of the commands an audit row names. The row itself is never changed: the current
 // state goes beside it, as `detail.sent`.
 import type { CommandAudit } from '@routly/contract';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import {
   commandTemplate,
@@ -43,7 +43,10 @@ export async function resolveCommandHistory<T extends AuditRow>(rows: T[]): Prom
             id: unitCommand.id,
             state: unitCommand.state,
             error: unitCommand.error,
-            template: { id: commandTemplateRun.templateId, name: commandTemplateRun.templateName },
+            template: {
+              id: sql<string>`coalesce(${commandTemplateTarget.matched}->>'id',${commandTemplateRun.templateId})`,
+              name: commandTemplateRun.templateName,
+            },
           })
           .from(unitCommand)
           .leftJoin(
@@ -62,6 +65,7 @@ export async function resolveCommandHistory<T extends AuditRow>(rows: T[]): Prom
             state: unitCommand.state,
             error: unitCommand.error,
             refusal: commandTemplateTarget.refusal,
+            matched: commandTemplateTarget.matched,
           })
           .from(commandTemplateTarget)
           .leftJoin(unitCommand, eq(unitCommand.templateTargetId, commandTemplateTarget.id))
@@ -94,7 +98,12 @@ export async function resolveCommandHistory<T extends AuditRow>(rows: T[]): Prom
           : null,
         targets:
           row.action === RUN
-            ? targets.filter((one) => one.runId === row.target).map(({ runId: _, ...one }) => one)
+            ? targets
+                .filter((one) => one.runId === row.target)
+                .map(({ runId: _, matched, ...one }) => ({
+                  ...one,
+                  ...(matched ? { matched } : {}),
+                }))
             : row.action !== WRITE && row.target
               ? [
                   {

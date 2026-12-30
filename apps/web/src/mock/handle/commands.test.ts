@@ -304,3 +304,68 @@ it('answers each unit speed in a check', () => {
     expect(one.speed).toBe(unit.position.speed ?? 0);
   }
 });
+
+it('resolves the demo group by name and rejects a new collision without touching the queues', async () => {
+  const { TEMPLATES } = await import('./commandState.js');
+  const base = TEMPLATES[1]!;
+  const name = 'Read both';
+  const save = (id: string, model: string, key: string) => ({
+    ...base,
+    name,
+    id,
+    profiles: [model],
+    properties: { keys: [key] },
+  });
+  const a = save('demo-a', 'JC400P', '0x0029');
+  const b = save('demo-b', 'JC450', '0x0028');
+  TEMPLATES.push(a, b);
+  try {
+    const menu = handleCommands(
+      'unit-groups',
+      'GET',
+      'g1',
+      'command-templates',
+      new URLSearchParams('byName=1'),
+      {},
+      [],
+    ) as import('@routly/contract').GroupCommandTemplates;
+    const entries = menu.templates.filter((t) => t.name === name);
+    expect(entries).toHaveLength(1);
+    const entry = entries[0]!;
+    expect(entry.canTake).toBe(3);
+    const body = {
+      kind: 'group',
+      groupId: 'g1',
+      revision: entry.revision,
+      selection: entry.selection,
+    };
+    const check = template(entry.id, 'check', body) as CommandTemplateCheck;
+    const receivers = [...check.receivesNow, ...check.queued];
+    const ids = receivers.map((t) => t.unitId);
+    const send = {
+      ...body,
+      id: 'named-demo',
+      checkedUnitIds: ids,
+      checkedReceiverIds: ids,
+      expectedRemovals: Object.fromEntries(
+        receivers.map((t) => [t.unitId, t.removed.map((c) => c.id)]),
+      ),
+      excludedUnitIds: ['v4'],
+    };
+    const run = template(entry.id, 'run', send) as CommandTemplateRun;
+    expect(run.targets).toHaveLength(2);
+    expect(list('v1').commands.find((c) => c.template?.id === a.id)?.properties).toEqual(
+      a.properties,
+    );
+    expect(list('v3').commands.find((c) => c.template?.id === b.id)?.properties).toEqual(
+      b.properties,
+    );
+    const before = ids.map((id) => list(id).commands);
+    TEMPLATES.push({ ...a, id: 'collision' });
+    expect((template(entry.id, 'run', { ...send, id: 'stale' }) as Response).status).toBe(409);
+    expect(template(entry.id, 'run', send)).toEqual(run);
+    expect(ids.map((id) => list(id).commands)).toEqual(before);
+  } finally {
+    TEMPLATES.splice(TEMPLATES.indexOf(a));
+  }
+});

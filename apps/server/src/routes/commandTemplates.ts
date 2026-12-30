@@ -161,7 +161,7 @@ commandTemplates.post('/templates/:id/check', may('unit.control'), async (c) => 
   const target =
     parsed.data.kind === 'unit'
       ? parsed.data
-      : { kind: 'group' as const, groupId: parsed.data.groupId };
+      : { kind: 'group' as const, groupId: parsed.data.groupId, selection: parsed.data.selection };
   try {
     const checked = await checkTemplate(
       c.req.param('id'),
@@ -182,7 +182,7 @@ commandTemplates.post('/templates/:id/run', may('unit.control'), async (c) => {
   const target =
     parsed.data.kind === 'unit'
       ? parsed.data
-      : { kind: 'group' as const, groupId: parsed.data.groupId };
+      : { kind: 'group' as const, groupId: parsed.data.groupId, selection: parsed.data.selection };
   try {
     // A unit's own expectedRemovals travel in its target.
     const run = await runTemplate(

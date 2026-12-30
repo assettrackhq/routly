@@ -63,6 +63,7 @@ export async function stand(page: Page) {
     createdByName: null,
     createdAt: AT,
     updatedAt: AT,
+    selection: 'preview',
     canTake: 2,
   };
   const removed = command({ vehicleId: second.id });
@@ -179,7 +180,7 @@ export async function stand(page: Page) {
   });
   await page.route('**/v1/vehicles', (route) => route.fulfill({ json: { vehicles } }));
   await page.route('**/v1/unit-groups', (route) => route.fulfill({ json: { groups: [group] } }));
-  await page.route('**/v1/unit-groups/g1/command-templates', (route) =>
+  await page.route('**/v1/unit-groups/g1/command-templates?byName=1', (route) =>
     route.fulfill({ json: { templates: [template], units: vehicles.length } }),
   );
   await page.route('**/v1/commands/templates/group-restart/check', (route) => {

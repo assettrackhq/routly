@@ -1,13 +1,20 @@
 // The group window's short words for what the server says at length.
-import type { DeviceProtocol } from '@routly/contract';
+import type { CommandTemplate, GroupCommandTemplate } from '@routly/contract';
 import { TEMPLATE_REVISION_CONFLICT } from '@routly/contract/plain';
 import { m } from '@/paraglide/messages.js';
 
-/** A unit of another device type than the command is for; null when that is not what stops it. */
-export function deviceReason(spoken: DeviceProtocol | null, needed: DeviceProtocol): string | null {
-  if (spoken === null) return m.commands_text_reason_unknown();
-  return spoken === needed ? null : m.commands_text_reason_device();
-}
+/** What a custom command carries is its raw text; every other command is known by its name. */
+export const rawCommandText = (
+  template: Pick<CommandTemplate, 'command' | 'properties'>,
+): string =>
+  template.command === 'custom' && typeof template.properties?.text === 'string'
+    ? template.properties.text
+    : '';
+
+/** The title a command is known by in the group window and its menu. */
+export const commandTitle = (
+  template: Pick<GroupCommandTemplate, 'command' | 'name' | 'properties' | 'mixed'>,
+): string => (template.mixed ? template.name : rawCommandText(template) || template.name);
 
 const changedTemplate = 'this template was changed; read its new revision';
 

@@ -1,6 +1,6 @@
 // The check before a template goes to a group: read as the question opens and again while it is
 // open, so Send turns off when the server stops answering and back on when it answers again.
-import type { CommandTemplate, CommandTemplateCheck } from '@routly/contract';
+import type { CommandTemplateCheck, GroupCommandTemplate } from '@routly/contract';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '@/api';
 import { pollWhileVisible } from '@/api/poll';
@@ -14,7 +14,7 @@ export function useGroupCommandCheck({
   onStale,
 }: {
   group: { id: string };
-  template: CommandTemplate;
+  template: Omit<GroupCommandTemplate, 'canTake'>;
   /** True while the question is asked: until a run is known, a lost answer included. */
   active: boolean;
   /** A 409 means the menu's templates or counts may be old; read them again. */
@@ -37,6 +37,7 @@ export function useGroupCommandCheck({
           kind: 'group',
           groupId: group.id,
           revision: template.revision,
+          ...(template.selection ? { selection: template.selection } : {}),
         })
         .then(
           (answer) => {
@@ -62,7 +63,7 @@ export function useGroupCommandCheck({
       live = false;
       stop();
     };
-  }, [active, template.id, template.revision, group.id]);
+  }, [active, template.id, template.revision, template.selection, group.id]);
 
   return { check, checkError };
 }

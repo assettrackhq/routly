@@ -5,9 +5,8 @@ import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { type Column, DataTable } from '@/components/ui/table';
 import { m } from '@/paraglide/messages.js';
-import { deviceReason } from './GroupCommandText';
 
-type Row = { id: string; name: string; reason: string | null; removed: boolean };
+type Row = { id: string; name: string; state: 'included' | 'removed' | 'refused' };
 
 /** By name, not by who is connected: a new check must not move a row from under the pointer. */
 const byName = (a: Row, b: Row) => a.name.localeCompare(b.name, undefined, { numeric: true });
@@ -35,20 +34,18 @@ export function GroupCommandUnits({
   const receivers: Row[] = [...check.receivesNow, ...check.queued].map((one) => ({
     id: one.unitId,
     name: one.unitName,
-    reason: removed.has(one.unitId) ? m.commands_text_reason_removed() : null,
-    removed: removed.has(one.unitId),
+    state: removed.has(one.unitId) ? 'removed' : 'included',
   }));
   const refused: Row[] = check.refused.map((one) => ({
     id: one.unitId,
     name: one.unitName,
-    reason: deviceReason(one.protocol, check.protocol) ?? m.commands_text_reason_model(),
-    removed: false,
+    state: 'refused',
   }));
-  const will = receivers.filter((one) => !one.removed).sort(byName);
-  const wont = [...receivers.filter((one) => one.removed), ...refused].sort(byName);
+  const will = receivers.filter((one) => one.state === 'included').sort(byName);
+  const wont = [...receivers.filter((one) => one.state === 'removed'), ...refused].sort(byName);
 
   const toggle = (row: Row) => {
-    const peers = row.removed ? wont.filter((one) => one.removed) : will;
+    const peers = row.state === 'removed' ? wont.filter((one) => one.state === 'removed') : will;
     const at = peers.indexOf(row);
     focusNext.current = (peers[at + 1] ?? peers[at - 1] ?? row).id;
     const next = new Set(removed);
@@ -64,17 +61,11 @@ export function GroupCommandUnits({
       className: 'whitespace-normal wrap-anywhere',
     },
     {
-      key: 'reason',
-      header: m.commands_table_reason(),
-      cell: (row) => row.reason,
-      className: 'whitespace-normal text-muted-foreground',
-    },
-    {
       key: 'action',
       header: '',
       align: 'right',
       cell: (row) =>
-        row.reason === null || row.removed ? (
+        row.state !== 'refused' ? (
           <Button
             ref={(node) => {
               if (node) buttons.current.set(row.id, node);
@@ -84,13 +75,13 @@ export function GroupCommandUnits({
             size="sm"
             disabled={busy}
             aria-label={
-              row.removed
+              row.state === 'removed'
                 ? m.commands_button_add_back_unit({ unit: row.name })
                 : m.commands_button_remove_unit({ unit: row.name })
             }
             onClick={() => toggle(row)}
           >
-            {row.removed ? m.commands_button_add_back() : m.common_button_remove()}
+            {row.state === 'removed' ? m.commands_button_add_back() : m.common_button_remove()}
           </Button>
         ) : null,
     },
@@ -102,7 +93,7 @@ export function GroupCommandUnits({
         rows={[...will, ...wont]}
         columns={columns}
         groupOf={(row) =>
-          row.reason === null
+          row.state === 'included'
             ? m.commands_text_will_receive({ count: will.length })
             : m.commands_text_wont_receive({ count: wont.length })
         }

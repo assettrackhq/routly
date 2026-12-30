@@ -12,6 +12,7 @@ export function Modal({
   open,
   onClose,
   title,
+  titleClassName,
   hint,
   footer,
   wide = false,
@@ -20,6 +21,7 @@ export function Modal({
   open: boolean;
   onClose: () => void;
   title: string;
+  titleClassName?: string;
   hint?: string;
   footer?: ReactNode;
   wide?: boolean;
@@ -70,7 +72,7 @@ export function Modal({
         )}
       >
         <div className="min-w-0 flex-1">
-          <h2 id={titleId} className="text-field leading-5 font-semibold">
+          <h2 id={titleId} className={cn('text-field leading-5 font-semibold', titleClassName)}>
             {title}
           </h2>
           {hint ? <p className="mt-0.5 text-label text-muted-foreground">{hint}</p> : null}

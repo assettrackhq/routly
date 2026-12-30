@@ -245,6 +245,7 @@ it.each([
     },
   ],
 ])('names who will and will not receive %s, and nothing else about them', async (_, shown) => {
+  const onClose = vi.fn();
   const root = await open(
     {
       ...check,
@@ -255,6 +256,7 @@ it.each([
       receivesNow: [checkUnit('u1', 'Van 1', { speed: 54 })],
     },
     shown,
+    onClose,
   );
   expect(post).toHaveBeenCalledWith(`/commands/templates/${shown.id}/check`, {
     kind: 'group',
@@ -262,10 +264,10 @@ it.each([
     revision: 3,
   });
   // The whole window, word for word: anything about moving, dropped commands or the server's own
-  // sentence fails it. The first three words are the header row, which only a screen reader gets.
+  // sentence fails it. The first word is the header row, which only a screen reader gets.
   expect(body(root)).toBe(
-    `${shown.name}North depotUnitReasonWill receive (2)Van 1RemoveVan 2Remove` +
-      'Won’t receive (1)Van 3Different modelCancelSend',
+    `${shown.name}North depotUnitWill receive (2)Van 1RemoveVan 2Remove` +
+      'Won’t receive (1)Van 3CancelSend',
   );
   expect(root.root.findAllByType('input')).toHaveLength(0);
   expect(button(root, 'Cancel')?.props['data-autofocus']).toBe(true);
@@ -277,7 +279,37 @@ it.each([
     await Promise.resolve();
     await Promise.resolve();
   });
-  expect(button(root, 'Close')?.props['data-autofocus']).toBe(true);
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenCalledWith('Sent to 1 unit, queued for 1. Failed for Van 2.', {
+    failed: true,
+  });
+  expect(body(root)).not.toContain('Remove 1 queued');
+  act(() => root.unmount());
+});
+
+it('uses a custom command raw text as the title', async () => {
+  const custom: CommandTemplate = {
+    ...template,
+    id: 'raw',
+    name: 'Check status',
+    command: 'custom',
+    properties: { text: 'AT+STATUS' },
+  };
+  const root = await open(
+    {
+      ...check,
+      templateId: custom.id,
+      templateName: custom.name,
+      command: custom.command,
+      properties: custom.properties,
+    },
+    custom,
+  );
+  expect(body(root)).toBe(
+    'AT+STATUSNorth depotUnitWill receive (2)Van 1RemoveVan 2Remove' +
+      'Won’t receive (1)Van 3CancelSend',
+  );
+  expect(body(root)).not.toContain('Check status');
   act(() => root.unmount());
 });
 
@@ -291,7 +323,7 @@ it('turns Send off at zero units that can receive it', async () => {
   const root = await open(none);
   expect(button(root, 'Send')?.props.disabled).toBe(true);
   expect(body(root)).not.toContain('Will receive');
-  expect(body(root)).toContain('Won’t receive (1)Van 3Different model');
+  expect(body(root)).toContain('Won’t receive (1)Van 3');
   act(() => root.unmount());
 });
 
@@ -343,10 +375,10 @@ it('reads the check again while the question is open, turns Send off after a fai
   }
 });
 
-it('sends the checked unit ids, confirmed removals and one question id and reads the run back after a lost answer', async () => {
-  const root = await open();
+it('sends the checked unit ids, confirmed removals and one question id and keeps a lost answer in the window', async () => {
+  const onClose = vi.fn();
+  const root = await open(check, template, onClose);
   post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
-  get.mockResolvedValueOnce(run);
   await act(async () => {
     button(root, 'Send')!.props.onClick();
     await Promise.resolve();
@@ -369,92 +401,40 @@ it('sends the checked unit ids, confirmed removals and one question id and reads
   });
   expect(typeof sent.id).toBe('string');
   expect(get).toHaveBeenCalledWith(`/commands/templates/results/${String(sent.id)}`);
+  expect(onClose).not.toHaveBeenCalled();
   expect(body(root)).toContain('The answer was lost. Some units may have received it.');
-  expect(
-    root.root.findByProps({ 'aria-label': 'Restart after service, North depot' }),
-  ).toBeTruthy();
+  expect(root.root.findByProps({ 'aria-label': 'Restart after service' })).toBeTruthy();
   expect(post).toHaveBeenCalledTimes(2);
   act(() => root.unmount());
 });
 
-it('keeps reading a lost run while compatible units have no state or refusal', async () => {
-  const root = await open();
+it('closes with the toast when a lost run appears on the read endpoint', async () => {
+  const onClose = vi.fn();
+  const root = await open(check, template, onClose);
   post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
-  const pending: CommandTemplateRun = {
-    ...run,
-    targets: [
-      target('u1', 'Van 1', { commandId: 'cmd-1', state: 'answered', reply: 'ok' }),
-      target('u2', 'Van 2'),
-      target('u3', 'Van 3'),
-    ],
-  };
-  get.mockResolvedValueOnce(pending);
+  get.mockResolvedValueOnce(run);
   await act(async () => {
     button(root, 'Send')!.props.onClick();
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
   });
-  expect(body(root)).toContain('The answer was lost. Some units may have received it.');
-  expect(load.paths.at(-1)).toBe('/commands/templates/results/r1');
-  expect(load.polls.at(-1)).toBe(POLL_MS.live);
-  const rows = root.root.findAllByType('tr').map((row) => text(row));
-  expect(rows.find((one) => one.includes('Van 2'))).toContain('Outcome pending');
-  expect(rows.find((one) => one.includes('Van 3'))).toContain('Outcome pending');
-
-  load.data = {
-    ...pending,
-    targets: pending.targets.map((one) =>
-      one.unitId === 'u1'
-        ? one
-        : { ...one, commandId: 'cmd-2', state: 'failed', error: 'No answer after 3 tries' },
-    ),
-  };
-  await act(async () => {
-    root.update(<GroupCommandDialog group={group} template={template} onClose={() => {}} />);
-    await Promise.resolve();
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenCalledWith('Sent to 1 unit, queued for 1. Failed for Van 2.', {
+    failed: true,
   });
-  expect(load.polls.at(-1)).toBeUndefined();
+  expect(body(root)).not.toContain('Outcome pending');
+  // The host may not have unmounted the dialog when another key event arrives.
+  await act(async () => button(root, 'Send')!.props.onClick());
+  expect(post.mock.calls.filter(([path]) => String(path).endsWith('/run'))).toHaveLength(1);
   act(() => root.unmount());
-});
-
-it('reads a lost run again every live poll until it appears, without sending again by itself', async () => {
-  vi.useFakeTimers();
-  try {
-    const root = await open();
-    post.mockResolvedValue(check);
-    post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
-    get.mockRejectedValueOnce(new Error('still unreachable'));
-    await act(async () => {
-      button(root, 'Send')!.props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(get).toHaveBeenCalledTimes(1);
-    expect(body(root)).toContain('The answer was lost. Some units may have received it.');
-    const runs = () => post.mock.calls.filter(([path]) => String(path).endsWith('/run'));
-    expect(runs()).toHaveLength(1);
-
-    get.mockResolvedValueOnce(run);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(POLL_MS.live);
-    });
-    expect(get).toHaveBeenCalledTimes(2);
-    expect(body(root)).toContain('The answer was lost. Some units may have received it.');
-    expect(body(root)).toContain('Van 1');
-    expect(button(root, 'Send')).toBeUndefined();
-    expect(runs()).toHaveLength(1);
-    act(() => root.unmount());
-  } finally {
-    vi.useRealTimers();
-  }
 });
 
 it('sends again under the same id and the newest check when a failed send left no run', async () => {
   vi.useFakeTimers();
   try {
-    const root = await open();
+    const onClose = vi.fn();
+    const root = await open(check, template, onClose);
     const answers: (Error | CommandTemplateRun)[] = [new ApiError(500, 'it was rolled back'), run];
     // Van 1 can no longer take it by the time the person sends again.
     const newest = { ...check, receivesNow: [], refused: [...check.refused, ...check.receivesNow] };
@@ -464,7 +444,6 @@ it('sends again under the same id and the newest check when a failed send left n
       if (answer instanceof Error) throw answer;
       return answer;
     });
-    get.mockRejectedValue(new ApiError(404, 'no such submission'));
     await act(async () => {
       button(root, 'Send')!.props.onClick();
       await vi.advanceTimersByTimeAsync(0);
@@ -486,8 +465,11 @@ it('sends again under the same id and the newest check when a failed send left n
     expect(second!.id).toBe(first!.id);
     expect(first!.checkedReceiverIds).toEqual(['u1', 'u2']);
     expect(second!.checkedReceiverIds).toEqual(['u2']);
-    expect(root.root.findAllByType('tr').length).toBeGreaterThan(0);
-    expect(body(root)).not.toContain('The answer was lost.');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(say).toHaveBeenCalledWith('Sent to 1 unit, queued for 1. Failed for Van 2.', {
+      failed: true,
+    });
+    expect(get).toHaveBeenCalledWith(`/commands/templates/results/${String(first!.id)}`);
     act(() => root.unmount());
   } finally {
     vi.useRealTimers();
@@ -526,9 +508,9 @@ it('tells a closed window the receipt for all, some and no units receiving the c
     ],
   };
   const cases: [CommandTemplateRun, string, boolean][] = [
-    [all, 'Sent to the group.', false],
-    [mixed, 'Queued for 1, not received by 2.', false],
-    [none, 'No unit received it: 3 units refused or failed.', true],
+    [all, 'Sent to 2 units.', false],
+    [mixed, 'Queued for 1 unit. Failed for Van 2.', true],
+    [none, 'Failed for Van 1, Van 2.', true],
   ];
   for (const [answer, text, failed] of cases) {
     let settle!: (value: unknown) => void;
@@ -573,17 +555,10 @@ it('tells a closed window when the send itself was refused', async () => {
   });
 });
 
-it('shows statuses failed first after sending and removes only the queued commands', async () => {
-  const cancelled = command({
-    id: 'cmd-1',
-    vehicleId: 'u1',
-    state: 'cancelled',
-    error: null,
-    template: { id: template.id, name: template.name },
-    group,
-  });
-  const root = await open();
-  post.mockResolvedValueOnce(run).mockResolvedValueOnce(cancelled);
+it('closes at once after a send with no post-send screen or bulk remove', async () => {
+  const onClose = vi.fn();
+  const root = await open(check, template, onClose);
+  post.mockResolvedValueOnce(run);
   await act(async () => {
     button(root, 'Send')!.props.onClick();
     await Promise.resolve();
@@ -598,68 +573,18 @@ it('shows statuses failed first after sending and removes only the queued comman
     checkedReceiverIds: ['u1', 'u2'],
     id: expect.any(String),
   });
-  expect(
-    root.root.findByProps({ 'aria-label': 'Restart after service, North depot' }),
-  ).toBeTruthy();
-  const rows = root.root.findAllByType('tr').map((row) => text(row));
-  expect(rows[1]).toContain('Van 2');
-  expect(rows[1]).toContain('Failed');
-  expect(rows[2]).toContain('Van 3');
-  expect(rows[2]).toContain('Refused');
-  expect(rows[3]).toContain('Van 1');
-  expect(rows[3]).toContain('Queued');
-  expect(rows[4]).toContain('Van 4');
-  expect(rows[4]).toContain('Delivered');
-
-  await act(async () => {
-    button(root, 'Remove 1 queued')!.props.onClick();
-    await Promise.resolve();
-    await Promise.resolve();
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenCalledWith('Sent to 1 unit, queued for 1. Failed for Van 2.', {
+    failed: true,
   });
-  expect(post).toHaveBeenLastCalledWith('/vehicles/u1/commands/cmd-1/cancel');
-  expect(post).toHaveBeenCalledTimes(3);
-  expect(body(root)).toContain('Removed');
+  expect(get).not.toHaveBeenCalled();
+  expect(load.paths).toEqual([]);
+  // The host may not have unmounted the dialog when another key event arrives.
+  await act(async () => button(root, 'Send')!.props.onClick());
+  expect(post.mock.calls.filter(([path]) => String(path).endsWith('/run'))).toHaveLength(1);
   expect(button(root, 'Remove 1 queued')).toBeUndefined();
-  act(() => root.unmount());
-});
-
-it('reads one run while a command is open, follows fresh statuses and stops polling when settled', async () => {
-  const twoQueued: CommandTemplateRun = {
-    ...run,
-    targets: run.targets.map((one) =>
-      one.unitId === 'u4' ? { ...one, state: 'queued', reply: null } : one,
-    ),
-  };
-  const root = await open();
-  post.mockResolvedValueOnce(twoQueued);
-  await act(async () => {
-    button(root, 'Send')!.props.onClick();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-  expect(load.paths.at(-1)).toBe('/commands/templates/results/r1');
-  expect(load.polls.at(-1)).toBe(POLL_MS.live);
-  expect(button(root, 'Remove 2 queued')).toBeTruthy();
-
-  load.data = {
-    ...twoQueued,
-    targets: twoQueued.targets.map((one) => {
-      if (one.unitId === 'u1') return { ...one, state: 'answered', reply: 'ok' };
-      if (one.unitId === 'u4') return { ...one, state: 'failed', error: 'No answer after 3 tries' };
-      return one;
-    }),
-  };
-  await act(async () => {
-    root.update(<GroupCommandDialog group={group} template={template} onClose={() => {}} />);
-    await Promise.resolve();
-  });
-  const rows = root.root.findAllByType('tr').map((row) => text(row));
-  const row = (unit: string) => rows.find((one) => one.includes(unit)) ?? '';
-  expect(row('Van 2')).toContain('Failed');
-  expect(row('Van 4')).toContain('Failed');
-  expect(row('Van 1')).toContain('Delivered');
   expect(button(root, 'Remove 2 queued')).toBeUndefined();
-  expect(load.polls.at(-1)).toBeUndefined();
+  expect(root.root.findAllByType('table')).toHaveLength(1);
   act(() => root.unmount());
 });
 
@@ -766,27 +691,10 @@ it('shows an older server’s uncoded refusal in its own words when it is not th
   act(() => root.unmount());
 });
 
-it('shows what to do when reading the run fails with a changed template', async () => {
-  const root = await open();
-  post.mockResolvedValueOnce(run);
-  await act(async () => {
-    button(root, 'Send')!.props.onClick();
-    await Promise.resolve();
-    await Promise.resolve();
-  });
-  load.error = 'this template was changed; read its new revision';
-  await act(async () => {
-    root.update(<GroupCommandDialog group={group} template={template} onClose={() => {}} />);
-    await Promise.resolve();
-  });
-  expect(body(root)).toContain('This template was changed. Close and choose it again.');
-  expect(body(root)).not.toContain('this template was changed; read its new revision');
-  act(() => root.unmount());
-});
-
 it('sends once when Send is clicked twice before the answer comes back', async () => {
+  const onClose = vi.fn();
   let settle!: (value: unknown) => void;
-  const root = await open();
+  const root = await open(check, template, onClose);
   post.mockImplementationOnce(() => new Promise((resolve) => (settle = resolve)));
   await act(async () => {
     const send = button(root, 'Send')!;
@@ -802,11 +710,14 @@ it('sends once when Send is clicked twice before the answer comes back', async (
     await Promise.resolve();
     await Promise.resolve();
   });
-  expect(body(root)).toContain('Van 1');
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(say).toHaveBeenCalledWith('Sent to 1 unit, queued for 1. Failed for Van 2.', {
+    failed: true,
+  });
   act(() => root.unmount());
 });
 
-it('stops polling the check and a lost run once the window is closed', async () => {
+it('stops polling the check once the window is closed', async () => {
   vi.useFakeTimers();
   try {
     const root = await open();
@@ -816,22 +727,7 @@ it('stops polling the check and a lost run once the window is closed', async () 
       await vi.advanceTimersByTimeAsync(POLL_MS.live * 3);
     });
     expect(post).toHaveBeenCalledTimes(1);
-
-    const second = await open();
-    post.mockRejectedValueOnce(new Error('The console cannot reach the server.'));
-    get.mockRejectedValueOnce(new Error('still unreachable'));
-    await act(async () => {
-      button(second, 'Send')!.props.onClick();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(get).toHaveBeenCalledTimes(1);
-    act(() => second.unmount());
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(POLL_MS.live * 3);
-    });
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(get).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }

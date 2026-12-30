@@ -1044,3 +1044,71 @@ it('refuses a run id longer than 64 characters', async () => {
   });
   expect(check.status).toBe(400);
 });
+
+it('checks exact names across protocols, roles and revisions and rejects changed bindings before sending', async () => {
+  const name = 'Synthetic status';
+  const create = async (q: ReturnType<typeof question>) => {
+    const response = await call('POST', '/v1/commands/templates', cookies.owner, {
+      name,
+      question: q,
+    });
+    expect(response.status).toBe(201);
+    return response.json();
+  };
+  const raw = await create(question('custom', { text: 'test' }, 'teltonika', ['Other model']));
+  const jt = await create(question('position.request', undefined, 'jt808', ['JT board']));
+  const menu = async (cookie: string) => {
+    const response = await call('GET', '/v1/unit-groups/mixed/command-templates?byName=1', cookie);
+    const entries = groupCommandTemplates
+      .parse(await response.json())
+      .templates.filter((t) => t.name === name);
+    expect(entries).toHaveLength(1);
+    return entries[0]!;
+  };
+  const entry = await menu(cookies.owner);
+  expect(entry).toMatchObject({ mixed: true, canTake: 2 });
+  const operator = await menu(cookies.operator);
+  expect(operator).toMatchObject({ id: jt.id, canTake: 1 });
+  const path = `/v1/commands/templates/${entry.id}`;
+  const body = {
+    kind: 'group',
+    groupId: 'mixed',
+    revision: entry.revision,
+    selection: entry.selection,
+  };
+  const preview = commandTemplateCheck.parse(
+    await (await call('POST', `${path}/check`, cookies.owner, body)).json(),
+  );
+  const receiving = [...preview.receivesNow, ...preview.queued].map((t) => t.unitId);
+  expect(receiving.sort()).toEqual(['j-one', 't-other']);
+  const send = {
+    ...body,
+    id: 'named-http',
+    checkedUnitIds: [...receiving, 't-now', 't-off'],
+    checkedReceiverIds: receiving,
+    expectedRemovals: {},
+  };
+  const before = await counts();
+  expect((await call('POST', `${path}/run`, cookies.owner, body)).status).toBe(409);
+  expect([403, 409]).toContain((await call('POST', `${path}/run`, cookies.operator, send)).status);
+  const other = entry.id === raw.id ? jt : raw;
+  await db.update(commandTemplate).set({ revision: 2 }).where(eq(commandTemplate.id, other.id));
+  expect((await call('POST', `${path}/run`, cookies.owner, send)).status).toBe(409);
+  expect((await call('POST', `${path}/check`, cookies.owner, body)).status).toBe(409);
+  expect(await counts()).toEqual(before);
+  const refreshed = await menu(cookies.owner);
+  const confirmed = { ...send, selection: refreshed.selection, revision: refreshed.revision };
+  const reply = await call('POST', `${path}/run`, cookies.owner, confirmed);
+  expect(reply.status).toBe(201);
+  const submitted = commandTemplateRun.parse(await reply.json());
+  expect(
+    submitted.targets
+      .filter((t) => t.compatible)
+      .map((t) => t.matched?.id)
+      .sort(),
+  ).toEqual([raw.id, jt.id].sort());
+  expect(await (await call('POST', `${path}/run`, cookies.owner, confirmed)).json()).toEqual(
+    submitted,
+  );
+  expect(await db.select().from(unitCommand)).toHaveLength(2);
+});

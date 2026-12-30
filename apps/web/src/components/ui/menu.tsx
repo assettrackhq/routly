@@ -28,6 +28,8 @@ export function MenuCheck(props: ComponentProps<typeof Check>) {
 
 export type MenuItem = {
   label: string;
+  /** A second, smaller line under the label, such as a custom command's raw text. */
+  detail?: string;
   /** Tells the row apart where another may have the same label, such as a name people type. */
   key?: string;
   /** Whether the choice the row stands for is the one made; left out for an action. */
@@ -105,7 +107,9 @@ export function MoreMenu({
             POPUP,
             POPUP_HEIGHT,
             'overflow-y-auto p-1',
-            items.some((item) => item.value !== undefined) ? 'w-60' : 'w-48',
+            items.some((item) => item.value !== undefined || item.detail !== undefined)
+              ? 'w-60'
+              : 'w-48',
           )}
         >
           {items.length ? (
@@ -116,6 +120,27 @@ export function MoreMenu({
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+export function MenuLabel({ label, detail }: { label: string; detail: string | undefined }) {
+  return (
+    <span className="grid min-w-0 flex-1 grid-cols-1 gap-0.5 text-body">
+      <span
+        className={cn('truncate', detail && 'whitespace-pre', detail === label && 'font-mono')}
+        title={label}
+      >
+        {label}
+      </span>
+      {detail && detail !== label ? (
+        <span
+          className="truncate whitespace-pre font-mono text-caption text-muted-foreground"
+          title={detail}
+        >
+          {detail}
+        </span>
+      ) : null}
+    </span>
   );
 }
 
@@ -143,15 +168,13 @@ function MenuRows({ items, onPicked }: { items: MenuItem[]; onPicked: () => void
         )}
       >
         {item.icon}
-        {item.value === undefined ? (
+        {item.detail === undefined && item.value === undefined ? (
           <span className="min-w-0 flex-1 wrap-anywhere">{item.label}</span>
         ) : (
-          <>
-            <span className="min-w-0 flex-1 truncate" title={item.label}>
-              {item.label}
-            </span>
-            <span className="text-label text-muted-foreground">{item.value}</span>
-          </>
+          <MenuLabel label={item.label} detail={item.detail} />
+        )}
+        {item.value === undefined ? null : (
+          <span className="shrink-0 text-label text-muted-foreground">{item.value}</span>
         )}
         {item.on === undefined ? null : <SwitchTrack checked={item.on} />}
       </button>

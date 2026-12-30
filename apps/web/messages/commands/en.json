@@ -51,9 +51,7 @@
   "commands_button_queue": "Queue",
   "commands_button_order_label": "{command} — {verb}",
   "commands_button_remove_label": "Remove — {command}, {at}",
-  "commands_button_remove_queued": "Remove {count} queued",
   "commands_dialog_confirm": "{command} on {name}?",
-  "commands_title_group_sent": "{command}, {group}",
   "commands_table_by": "Sent by",
   "commands_table_command": "Command",
   "commands_table_unit": "Unit",
@@ -83,28 +81,11 @@
   "commands_dialog_replaced": "“{command}” from {at}, sent by {name}, waits for the same output and will be replaced.",
   "commands_text_will_receive": "Will receive ({count})",
   "commands_text_wont_receive": "Won’t receive ({count})",
-  "commands_text_reason_device": "Different device type",
-  "commands_text_reason_unknown": "Unknown device type",
-  "commands_text_reason_model": "Different model",
-  "commands_text_reason_removed": "Removed by you",
-  "commands_table_reason": "Reason",
   "commands_button_remove_unit": "Remove {unit}",
   "commands_button_add_back": "Add back",
   "commands_button_add_back_unit": "Add back {unit}",
   "commands_empty_group": "No unit can receive this command.",
   "commands_empty_unit_text": "No template fits its model.",
-  "commands_badge_refused": "Refused",
-  "commands_receipt_group_sent": "Sent to the group.",
-  "commands_receipt_group_sent_part": [
-    {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
-      "match": {
-        "countPlural=one": "Sent to 1 unit.",
-        "countPlural=*": "Sent to {count} units."
-      }
-    }
-  ],
   "commands_receipt_group_queued": [
     {
       "declarations": ["input count", "local countPlural = count: plural"],
@@ -112,6 +93,21 @@
       "match": {
         "countPlural=one": "Queued for 1 unit.",
         "countPlural=*": "Queued for {count} units."
+      }
+    }
+  ],
+  "commands_receipt_group_sent": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Sent to 1 unit.",
+        "countPlural=*": "Sent to {count} units."
       }
     }
   ],
@@ -123,7 +119,10 @@
         "local sentPlural = sent: plural",
         "local queuedPlural = queued: plural"
       ],
-      "selectors": ["sentPlural", "queuedPlural"],
+      "selectors": [
+        "sentPlural",
+        "queuedPlural"
+      ],
       "match": {
         "sentPlural=one, queuedPlural=one": "Sent to 1 unit, queued for 1.",
         "sentPlural=one, queuedPlural=*": "Sent to 1 unit, queued for {queued}.",
@@ -132,50 +131,25 @@
       }
     }
   ],
-  "commands_receipt_group_sent_missed": [
+  "commands_receipt_group_none": "No units received the command.",
+  "commands_receipt_group_failed": "Failed for {names}.",
+  "commands_receipt_group_partial": "{receipt} Failed for {names}.",
+  "commands_receipt_group_more": [
     {
       "declarations": [
-        "input sent",
-        "input missed",
-        "local sentPlural = sent: plural",
-        "local missedPlural = missed: plural"
+        "input names",
+        "input count",
+        "local countPlural = count: plural"
       ],
-      "selectors": ["sentPlural", "missedPlural"],
-      "match": {
-        "sentPlural=one, missedPlural=one": "Sent to 1 unit, not received by 1.",
-        "sentPlural=one, missedPlural=*": "Sent to 1 unit, not received by {missed}.",
-        "sentPlural=*, missedPlural=one": "Sent to {sent} units, not received by 1.",
-        "sentPlural=*, missedPlural=*": "Sent to {sent} units, not received by {missed}."
-      }
-    }
-  ],
-  "commands_receipt_group_queued_missed": "Queued for {queued}, not received by {missed}.",
-  "commands_receipt_group_sent_queued_missed": [
-    {
-      "declarations": [
-        "input sent",
-        "input queued",
-        "input missed",
-        "local sentPlural = sent: plural"
+      "selectors": [
+        "countPlural"
       ],
-      "selectors": ["sentPlural"],
       "match": {
-        "sentPlural=one": "Sent to 1 unit, queued for {queued}, not received by {missed}.",
-        "sentPlural=*": "Sent to {sent} units, queued for {queued}, not received by {missed}."
-      }
-    }
-  ],
-  "commands_receipt_group_failed": [
-    {
-      "declarations": ["input count", "local countPlural = count: plural"],
-      "selectors": ["countPlural"],
-      "match": {
-        "countPlural=one": "No unit received it: 1 unit refused or failed.",
-        "countPlural=*": "No unit received it: {count} units refused or failed."
+        "countPlural=one": "{names} and 1 more",
+        "countPlural=*": "{names} and {count} more"
       }
     }
   ],
   "commands_error_lost": "The answer was lost. Some units may have received it.",
-  "commands_error_template_changed": "This template was changed. Close and choose it again.",
-  "commands_text_queue_changed": "Its queue changed, so nothing was sent to it. Send it from the unit itself."
+  "commands_error_template_changed": "This template was changed. Close and choose it again."
 }
