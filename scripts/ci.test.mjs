@@ -100,6 +100,7 @@ const LANE = {
   web: 'tests',
   server: 'tests',
   playwright: 'console',
+  'report-schedule': 'console',
   gateway: 'gateway',
   'mobile-scope': 'mobile',
 };
@@ -116,7 +117,8 @@ const UNGATED = [
 ];
 // Each evidence upload also holds its own console gate and file hash; without files none is empty.
 const isEvidence = (step) =>
-  ['command-template-evidence', 'report-schedule-evidence'].includes(step.with?.name);
+  step.with?.name === 'report-schedule-evidence' ||
+  step.with?.name?.startsWith('command-template-evidence');
 const isUngated = (step, lane) =>
   UNGATED.includes(step.run) ||
   step.run === 'pnpm --filter @routly/web e2e:report-schedule' ||
@@ -198,8 +200,11 @@ test('the workflow runs for pull requests, pushes to main and the merge queue', 
 
 test('the names the ruleset requires, and the mobile ones, are reported', () => {
   const names = Object.entries(jobs).flatMap(([id, job]) => {
-    const shards = job.strategy?.matrix.shard;
-    return shards ? shards.map((shard) => `${id} (${shard})`) : [job.name ?? id];
+    const matrix = job.strategy?.matrix;
+    if (matrix?.include) {
+      return matrix.include.map((leg) => `${id} (${Object.values(leg).join(', ')})`);
+    }
+    return matrix?.shard ? matrix.shard.map((shard) => `${id} (${shard})`) : [job.name ?? id];
   });
   const servers = [1, 2, 3, 4].map((shard) => `server (${shard})`);
   const required = ['check', 'web', ...servers, 'commits', 'gateway', 'e2e'];
@@ -236,27 +241,25 @@ test('a scoped job skips step by step and never as a whole', () => {
 });
 
 /** Scheduled-mail evidence covers actual persisted SMTP results at both responsive widths. */
-test('a console run uploads the preserved report-schedule screenshots on success or failure', () => {
-  const step = jobs.playwright.steps.find((one) => one.with?.name === 'report-schedule-evidence');
-  assert.ok(step);
-  const ordinary = jobs.playwright.steps.findIndex((one) =>
-    one.run?.startsWith('pnpm --filter @routly/web e2e --project='),
-  );
-  const evidence = jobs.playwright.steps.findIndex(
+test('the report-schedule job uploads preserved screenshots on success or failure', () => {
+  const job = jobs['report-schedule'];
+  assert.ok(job);
+  assert.equal(job.env.E2E_SUITE, 'report-schedule');
+  const evidence = job.steps.findIndex(
     (one) => one.run === 'pnpm --filter @routly/web e2e:report-schedule',
   );
-  assert.ok(evidence >= 0 && evidence < jobs.playwright.steps.indexOf(step));
-  for (const suite of ['console', 'screens']) {
-    for (const enabled of ['true', 'false']) {
-      const context = { matrix: { suite }, steps: { scope: { outputs: { console: enabled } } } };
-      assert.equal(
-        evaluate(jobs.playwright.steps[evidence].if, context),
-        suite === 'console' && enabled === 'true',
-      );
-    }
+  assert.ok(evidence >= 0);
+  assert.equal(job.steps[evidence].name, 'Scheduled report visual evidence');
+  assert.equal(job.steps[evidence].if, "steps.scope.outputs.console == 'true'");
+  for (const enabled of ['true', 'false']) {
+    assert.equal(
+      evaluate(job.steps[evidence].if, { steps: { scope: { outputs: { console: enabled } } } }),
+      enabled === 'true',
+    );
   }
-  // The ordinary Playwright pass recursively clears its parent output root.
-  assert.ok(jobs.playwright.steps.indexOf(step) < ordinary);
+  const step = job.steps.find((one) => one.with?.name === 'report-schedule-evidence');
+  assert.ok(step);
+  assert.ok(evidence < job.steps.indexOf(step));
   const hash = "hashFiles('apps/web/test-results/report-schedule-evidence/**/*.png') != ''";
   assert.equal(step.if, `always() && steps.scope.outputs.console == 'true' && ${hash}`);
   assert.equal(step.with.path, 'apps/web/test-results/report-schedule-evidence/');
@@ -270,12 +273,28 @@ test('a console run uploads the preserved report-schedule screenshots on success
   assert.equal(evaluate(step.if, outputs), false);
   outputs.steps.scope.outputs.console = 'false';
   assert.equal(evaluate(step.if, outputs, matching), false);
+  const traces = job.steps.find((one) => one.with?.name === 'e2e-traces-report-schedule');
+  assert.ok(traces);
+  assert.equal(traces.if, 'failure()');
+  assert.equal(traces.with.path, 'apps/web/test-results/');
+  assert.equal(step.uses, traces.uses);
+  assert.equal(
+    jobs.playwright.steps.some((one) => one.run?.includes('e2e:report-schedule')),
+    false,
+  );
+  assert.equal(
+    jobs.playwright.steps.some((one) => one.with?.name === 'report-schedule-evidence'),
+    false,
+  );
 });
 /** Evidence is captured in Playwright's output directories. A broken condition must not silently
  * turn this into an empty upload.
  */
 test('a completed console run uploads the command-template screenshots', () => {
-  const step = jobs.playwright.steps.find((one) => one.with?.name === 'command-template-evidence');
+  const step = jobs.playwright.steps.find(
+    (one) =>
+      one.with?.name === `command-template-evidence-\${{ matrix.suite }}-\${{ matrix.shard }}`,
+  );
   assert.ok(step);
   assert.equal(
     step.if,
@@ -295,8 +314,9 @@ test('a completed console run uploads the command-template screenshots', () => {
   );
   assert.equal(evaluate(step.if, { steps: { scope: { outputs: { console: 'false' } } } }), false);
   const traces = jobs.playwright.steps.find(
-    (one) => one.with?.name === `e2e-traces-\${{ matrix.suite }}`,
+    (one) => one.with?.name === `e2e-traces-\${{ matrix.suite }}-\${{ matrix.shard }}`,
   );
+  assert.ok(traces);
   assert.equal(traces.if, 'failure()');
   assert.equal(traces.with.path, 'apps/web/test-results/');
   assert.equal(step.uses, traces.uses);
@@ -411,15 +431,38 @@ test('the mobile verdict passes only a selected run or an intended skip', () => 
   }
 });
 
-test('both Playwright projects gate the required e2e check', () => {
-  assert.deepEqual(jobs.playwright.strategy.matrix.suite, ['console', 'screens']);
+test('the console project runs in two shards beside the screens leg', () => {
+  assert.deepEqual(jobs.playwright.strategy.matrix.include, [
+    { suite: 'console', shard: 1 },
+    { suite: 'console', shard: 2 },
+    { suite: 'screens', shard: 1 },
+  ]);
   assert.equal(jobs.playwright.env.E2E_SUITE, `\${{ matrix.suite }}`);
-  assert.ok(
-    jobs.playwright.steps.some((step) => step.run?.endsWith(`e2e --project=\${{ matrix.suite }}`)),
+  const run = jobs.playwright.steps.find((step) =>
+    step.run?.startsWith('pnpm --filter @routly/web e2e --project='),
   );
-  assert.equal(jobs.e2e.needs, 'playwright');
+  assert.ok(run);
+  assert.equal(
+    run.run,
+    `pnpm --filter @routly/web e2e --project=\${{ matrix.suite }} --shard=\${{ matrix.shard }}/\${{ matrix.suite == 'console' && 2 || 1 }}`,
+  );
+  assert.equal(run.if, "steps.scope.outputs.console == 'true'");
+});
+
+test('the e2e aggregate needs the Playwright legs and the report-schedule job', () => {
+  assert.deepEqual(jobs.e2e.needs, ['playwright', 'report-schedule']);
   assert.match(jobs.e2e.if, /^always\(\) && /);
-  assert.equal(jobs.e2e.steps[0].run, `test "\${{ needs.playwright.result }}" = success`);
+  const { steps } = jobs.e2e;
+  assert.equal(steps.length, 1);
+  assert.equal(steps[0].env.PLAYWRIGHT, `\${{ needs.playwright.result }}`);
+  assert.equal(steps[0].env.REPORT_SCHEDULE, `\${{ needs.report-schedule.result }}`);
+  const verdict = (playwright, reportSchedule) =>
+    run(steps[0].run, { PLAYWRIGHT: playwright, REPORT_SCHEDULE: reportSchedule }).status === 0;
+  assert.equal(verdict('success', 'success'), true);
+  for (const bad of ['failure', 'cancelled', 'skipped', '']) {
+    assert.equal(verdict(bad, 'success'), false, `playwright: ${bad}`);
+    assert.equal(verdict('success', bad), false, `report-schedule: ${bad}`);
+  }
 });
 
 test('the duplicate scan refuses new copies and fails the required check', () => {

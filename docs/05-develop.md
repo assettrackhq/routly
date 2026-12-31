@@ -49,13 +49,13 @@ taken locally is never committed.
 
 When a screen is meant to look different, or is new:
 
-1. Push. The `playwright (screens)` job fails and uploads the `e2e-traces-screens` artifact.
+1. Push. The `playwright (screens, 1)` job fails and uploads the `e2e-traces-screens-1` artifact.
 2. Download it, look at each `-expected`, `-actual` and `-diff` picture, and copy the actual ones
    over the baselines:
 
    ```sh
    shots=$(mktemp -d)
-   gh run download <run-id> -n e2e-traces-screens -D "$shots"
+   gh run download <run-id> -n e2e-traces-screens-1 -D "$shots"
    for f in "$shots"/screens*/*-actual.png; do
      cp "$f" "apps/web/e2e/baselines/$(basename "$f" -actual.png).png"
    done
