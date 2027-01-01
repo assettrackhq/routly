@@ -2,10 +2,10 @@
 // in the batch must not change what an earlier one sees, and a repeat inside the batch is a repeat.
 
 import type { IngestBatch, IngestPosition } from '@routly/contract';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
-const { db } = await import('../../db/client.js');
+const { db, rowsOf } = await import('../../db/client.js');
 const { dataUsage, event, media, paramKeys, sensorChange, telemetry, vehicle } = await import(
   '../../db/schema.js'
 );
@@ -407,4 +407,24 @@ it('counts a named key as not carried when its value is one its column cannot ho
     ['ain.0', 'jt808.status', 'position.valid'],
     ['gsm.signal.level', 'jt808.status', 'position.valid', 'vehicle.mileage'],
   ]);
+});
+
+it('restores a string that reads like a number as a string after a late message', async () => {
+  await db.insert(vehicle).values({ id: 'b-digits', ident: 'b-digits', name: 'Digits' });
+  const code = (minute: number, value: string) =>
+    fix('b-digits', minute, { params: { code: value } });
+  /// The stored jsonb as text: a drizzle read would turn the string into a number itself.
+  const stored = async () =>
+    (
+      await rowsOf<{ value: string }>(
+        sql`select value::text as value from sensor_change
+          where ident = 'b-digits' and key = 'code' order by at`,
+      )
+    ).map((row) => row.value);
+
+  /// The message between two reports leaves the key out, so a late change ahead of it has to give
+  /// it the old value back, read from beside a change already stored after it.
+  await send({ positions: [code(10, '123'), fix('b-digits', 17), code(20, '123')] });
+  await send({ positions: [code(15, '456')] });
+  expect(await stored()).toEqual(['"123"', '"456"', '"123"', '"123"']);
 });

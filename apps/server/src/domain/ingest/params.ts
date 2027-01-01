@@ -1,7 +1,7 @@
 // The device's own parameters, written at intake as changes only; paramsRead.ts reads them back.
 import { and, asc, desc, eq, gt, inArray, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import type { db } from '../../db/client.js';
+import { rowsOf } from '../../db/client.js';
 import { sensorChange, telemetry } from '../../db/schema.js';
 import { NAMED } from '../core/index.js';
 import type { Tx } from '../fleet/index.js';
@@ -33,27 +33,27 @@ interface Change {
   reported: boolean;
 }
 
-/// The newest change of each key of each ident, up to a moment if one is given.
-async function latestPerKey(
-  q: Tx | typeof db,
-  idents: string[],
-  upTo?: Date,
-): Promise<Map<string, Map<string, Change>>> {
+/// A change as the database answers it. Read as rows, not through the column mapping, which parses
+/// jsonb a second time and turns the string "123" into a number.
+interface Stored {
+  key: string;
+  value: Value | null;
+  at: string | Date;
+  reported: boolean;
+}
+
+const changeOf = (r: Stored): Change => ({
+  at: new Date(r.at).getTime(),
+  value: r.value,
+  reported: r.reported,
+});
+
+/// The newest change of each key of each ident.
+async function latestPerKey(idents: string[]): Promise<Map<string, Map<string, Change>>> {
   const out = new Map<string, Map<string, Change>>(idents.map((ident) => [ident, new Map()]));
   if (idents.length === 0) return out;
-  const { rows } = (await q.execute(newestPerKey(idents, upTo))) as unknown as {
-    rows: {
-      ident: string;
-      key: string;
-      value: Value | null;
-      at: string | Date;
-      reported: boolean;
-    }[];
-  };
-  for (const r of rows)
-    out
-      .get(r.ident)
-      ?.set(r.key, { at: new Date(r.at).getTime(), value: r.value, reported: r.reported });
+  const rows = await rowsOf<Stored & { ident: string }>(newestPerKey(idents));
+  for (const r of rows) out.get(r.ident)?.set(r.key, changeOf(r));
   return out;
 }
 
@@ -132,22 +132,25 @@ export function paramWriter(tx: Tx) {
     const side = async (cmp: typeof lte, order: typeof asc, keys: string[]) =>
       keys.length === 0
         ? []
-        : tx
-            .selectDistinctOn([sensorChange.key], {
-              key: sensorChange.key,
-              at: sensorChange.at,
-              value: sensorChange.value,
-              reported: sensorChange.reported,
-            })
-            .from(sensorChange)
-            .where(
-              and(
-                eq(sensorChange.ident, ident),
-                inArray(sensorChange.key, keys),
-                cmp(sensorChange.at, new Date(at)),
-              ),
-            )
-            .orderBy(sensorChange.key, order(sensorChange.at));
+        : rowsOf<Stored>(
+            tx
+              .selectDistinctOn([sensorChange.key], {
+                key: sensorChange.key,
+                at: sensorChange.at,
+                value: sensorChange.value,
+                reported: sensorChange.reported,
+              })
+              .from(sensorChange)
+              .where(
+                and(
+                  eq(sensorChange.ident, ident),
+                  inArray(sensorChange.key, keys),
+                  cmp(sensorChange.at, new Date(at)),
+                ),
+              )
+              .orderBy(sensorChange.key, order(sensorChange.at))
+              .getSQL(),
+          );
     const out: Neighbours = new Map(keys.map((key) => [key, {}]));
     for (const key of keys) {
       const near = out.get(key) as { before?: Change; after?: Change };
@@ -159,17 +162,9 @@ export function paramWriter(tx: Tx) {
     const beforeKeys = keys.filter((key) => out.get(key)?.before === undefined);
     const afterKeys = keys.filter((key) => out.get(key)?.after === undefined);
     for (const r of await side(lte, desc, beforeKeys))
-      (out.get(r.key) as { before?: Change }).before = {
-        at: r.at.getTime(),
-        value: r.value ?? null,
-        reported: r.reported,
-      };
+      (out.get(r.key) as { before?: Change }).before = changeOf(r);
     for (const r of await side(gt, asc, afterKeys))
-      (out.get(r.key) as { after?: Change }).after = {
-        at: r.at.getTime(),
-        value: r.value ?? null,
-        reported: r.reported,
-      };
+      (out.get(r.key) as { after?: Change }).after = changeOf(r);
     return out;
   }
 
@@ -212,7 +207,7 @@ export function paramWriter(tx: Tx) {
   async function keep(ident: string, when: Date, params: Params | undefined): Promise<void> {
     release(ident, when.getTime());
     if (!params) return;
-    const last = latest.get(ident) ?? (await latestPerKey(tx, [ident])).get(ident) ?? new Map();
+    const last = latest.get(ident) ?? (await latestPerKey([ident])).get(ident) ?? new Map();
     latest.set(ident, last);
     const at = when.getTime();
     const entries = Object.entries(params).filter(([key]) => !NOT_KEPT.has(key));
@@ -260,7 +255,7 @@ export function paramWriter(tx: Tx) {
   /// and the row that follows each of them, each in one query.
   keep.load = async (messages: { ident: string; at: Date }[]): Promise<void> => {
     const idents = [...new Set(messages.map((m) => m.ident))].filter((ident) => !latest.has(ident));
-    for (const [ident, changes] of await latestPerKey(tx, idents)) latest.set(ident, changes);
+    for (const [ident, changes] of await latestPerKey(idents)) latest.set(ident, changes);
     if (messages.length === 0) return;
     const asJson = (rows: { ident: string; at: Date }[]) =>
       JSON.stringify(rows.map((r) => ({ ident: r.ident, at: r.at.toISOString() })));

@@ -34,16 +34,12 @@ const newestChange = (ident: SQL, key: SQL, upTo?: SQL) => sql`
   where c.ident = ${ident} and c.key = ${key}${upTo ? sql` and c.at <= ${upTo}` : sql``}
   order by c.at desc limit 1`;
 
-/** Every key of every one of `idents` with its newest change, up to a moment if one is given. */
-export const newestPerKey = (idents: string[], upTo?: Date) => sql`
+/** Every key of every one of `idents` with its newest change. */
+export const newestPerKey = (idents: string[]) => sql`
   select i.ident, l.key, l.value, l.at, l.reported
   from jsonb_array_elements_text(${JSON.stringify(idents)}::jsonb) as i(ident)
   cross join lateral (${keysSeen(sql`i.ident`)}) k
-  cross join lateral (${newestChange(
-    sql`i.ident`,
-    sql`k.key`,
-    upTo ? sql`${upTo.toISOString()}::timestamptz` : undefined,
-  )}) l`;
+  cross join lateral (${newestChange(sql`i.ident`, sql`k.key`)}) l`;
 
 /**
  * The parameters in force at each time of each window, whose times run oldest first, narrowed to
