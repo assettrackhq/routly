@@ -111,8 +111,10 @@ export async function searchMedia(input: MediaSearch, zone: string, of?: string)
       ? sql`${storyKey('media')} = (select ${storyKey('m3')} from media m3 where m3.id = ${of})`
       : undefined,
     // A story is one item: its first file stands for it and carries every file as parts.
-    sql`${media.id} = (select m2.id from media m2 where ${storyKey('m2')} = ${storyKey('media')}
-      order by m2.started_at, m2.id limit 1)`,
+    // Spelled as NOT EXISTS: the planner guesses a few hundred rows for `id = (select ...)` whatever
+    // the table holds, and joins the whole library by nested loops.
+    sql`not exists (select 1 from media m2 where ${storyKey('m2')} = ${storyKey('media')}
+      and (m2.started_at, m2.id) < (${media.startedAt}, ${media.id}))`,
   ].filter((part) => part !== undefined);
   const where = narrow.length > 0 ? and(...narrow) : undefined;
 
@@ -129,7 +131,7 @@ export async function searchMedia(input: MediaSearch, zone: string, of?: string)
     .leftJoin(vehicle, eq(vehicle.id, media.vehicleId))
     .leftJoin(event, eq(event.id, media.eventId))
     .where(where)
-    .orderBy(desc(media.startedAt))
+    .orderBy(desc(media.startedAt), desc(media.id))
     .limit(pageSize)
     .offset((page - 1) * pageSize);
 

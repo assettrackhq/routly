@@ -6,6 +6,7 @@ import { sensorChange, telemetry } from '../../db/schema.js';
 import { NAMED } from '../core/index.js';
 import type { Tx } from '../fleet/index.js';
 import type { Params } from '../sensors/index.js';
+import { newestPerKey } from './paramsRead.js';
 
 type Value = Params[string];
 
@@ -40,21 +41,19 @@ async function latestPerKey(
 ): Promise<Map<string, Map<string, Change>>> {
   const out = new Map<string, Map<string, Change>>(idents.map((ident) => [ident, new Map()]));
   if (idents.length === 0) return out;
-  const rows = await q
-    .selectDistinctOn([sensorChange.ident, sensorChange.key], {
-      ident: sensorChange.ident,
-      key: sensorChange.key,
-      value: sensorChange.value,
-      at: sensorChange.at,
-      reported: sensorChange.reported,
-    })
-    .from(sensorChange)
-    .where(and(inArray(sensorChange.ident, idents), upTo ? lte(sensorChange.at, upTo) : undefined))
-    .orderBy(sensorChange.ident, sensorChange.key, desc(sensorChange.at));
+  const { rows } = (await q.execute(newestPerKey(idents, upTo))) as unknown as {
+    rows: {
+      ident: string;
+      key: string;
+      value: Value | null;
+      at: string | Date;
+      reported: boolean;
+    }[];
+  };
   for (const r of rows)
     out
       .get(r.ident)
-      ?.set(r.key, { at: r.at.getTime(), value: r.value ?? null, reported: r.reported });
+      ?.set(r.key, { at: new Date(r.at).getTime(), value: r.value, reported: r.reported });
   return out;
 }
 
