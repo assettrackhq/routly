@@ -1,5 +1,5 @@
 // The device's parameters read back as the values in force at each message, for one unit or many.
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import { rowsOf } from '../../db/client.js';
 import { paramKeys, sensorChange, telemetry } from '../../db/schema.js';
 import type { Params } from '../sensors/index.js';
@@ -11,6 +11,35 @@ interface Row {
   value: Value | null;
   at?: string | Date;
 }
+
+/// The keys `ident` has changes for, found by skipping down the (ident, key, at) index: one probe a
+/// key. DISTINCT ON reads the unit's whole history to answer the same, on every batch it sends.
+const keysSeen = (ident: SQL) => sql`
+  with recursive seen(key) as (
+    (select c.key from ${sensorChange} c where c.ident = ${ident} order by c.key limit 1)
+    union all
+    select (
+      select c.key from ${sensorChange} c
+      where c.ident = ${ident} and c.key > seen.key order by c.key limit 1
+    ) from seen where seen.key is not null
+  )
+  select key from seen where key is not null`;
+
+const keysAsked = (keys: string[]) =>
+  sql`select distinct jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb) as key`;
+
+/// The newest change of `ident` and `key` that holds `upTo`, or the newest of all.
+const newestChange = (ident: SQL, key: SQL, upTo?: SQL) => sql`
+  select c.key, c.value, c.at, c.reported from ${sensorChange} c
+  where c.ident = ${ident} and c.key = ${key}${upTo ? sql` and c.at <= ${upTo}` : sql``}
+  order by c.at desc limit 1`;
+
+/** Every key of every one of `idents` with its newest change. */
+export const newestPerKey = (idents: string[]) => sql`
+  select i.ident, l.key, l.value, l.at, l.reported
+  from jsonb_array_elements_text(${JSON.stringify(idents)}::jsonb) as i(ident)
+  cross join lateral (${keysSeen(sql`i.ident`)}) k
+  cross join lateral (${newestChange(sql`i.ident`, sql`k.key`)}) l`;
 
 /**
  * The parameters in force at each time of each window, whose times run oldest first, narrowed to
@@ -31,26 +60,25 @@ export async function paramsAlongMany(
   });
   if (asked.length === 0) return windows.map(() => []);
   const json = JSON.stringify(asked);
-  const narrow = keys
-    ? sql`and c.key in (select jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb))`
-    : sql``;
+  const wanted = keys ? keysAsked(keys) : keysSeen(sql`w.ident`);
 
   const before = await rowsOf<Row>(sql`
     select w.i, l.key, l.value
     from jsonb_to_recordset(${json}::jsonb) as w(i int, ident text, first timestamptz)
-    cross join lateral (
-      select distinct on (c.key) c.key, c.value
-      from ${sensorChange} c
-      where c.ident = w.ident and c.at <= w.first ${narrow}
-      order by c.key, c.at desc
-    ) l`);
+    cross join lateral (${wanted}) k
+    cross join lateral (${newestChange(sql`w.ident`, sql`k.key`, sql`w.first`)}) l`);
   // A window of one time, or of several at one moment, has no changes inside it.
   const within = asked.some((w) => w.first !== w.last)
     ? await rowsOf<Row>(sql`
-        select w.i, c.key, c.value, c.at
+        select w.i, n.key, n.value, n.at
         from jsonb_to_recordset(${json}::jsonb) as w(i int, ident text, first timestamptz, last timestamptz)
-        join ${sensorChange} c on c.ident = w.ident and c.at > w.first and c.at <= w.last ${narrow}
-        order by w.i, c.at`)
+        cross join lateral (${wanted}) k
+        cross join lateral (
+          select c.key, c.value, c.at from ${sensorChange} c
+          where c.ident = w.ident and c.key = k.key and c.at > w.first and c.at <= w.last
+          offset 0
+        ) n
+        order by w.i, n.at`)
     : [];
 
   const state = windows.map(() => new Map<string, Value | null>());

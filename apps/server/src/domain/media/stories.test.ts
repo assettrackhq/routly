@@ -319,3 +319,14 @@ it('puts a card where the unit was when the footage started, not where it is now
   });
   await db.delete(telemetry);
 });
+
+it('pages stories filmed at one moment without repeating or dropping one', async () => {
+  // Inserted out of id order, so the order the table hands them back in is not the answer.
+  for (const id of ['b', 'd', 'a', 'c']) await file(id, 0);
+
+  const seen: string[] = [];
+  for (const page of ['1', '2', '3', '4'])
+    seen.push(...(await searchMedia({ pageSize: '1', page }, 'UTC')).media.map((m) => m.id));
+
+  expect(seen).toEqual(['d', 'c', 'b', 'a']);
+});
