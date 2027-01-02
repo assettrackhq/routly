@@ -1,0 +1,14 @@
+appId: app.routly.mobile
+---
+- runFlow: _start.yaml
+- openLink: routly://unit/fixture-1/trip?begin=2026-12-24T08:00:00.000Z&day=2026-12-24
+- extendedWaitUntil:
+    visible: "Trip sensors"
+    timeout: 60000
+- tapOn: "Fuel level"
+- scrollUntilVisible:
+    element:
+      id: trip-sensor-chart-fuel
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: 07-largest-text
