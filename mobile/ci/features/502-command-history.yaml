@@ -1,0 +1,124 @@
+appId: app.routly.mobile
+---
+- runFlow: _start.yaml
+- openLink: routly://unit/fixture-command-queued/commands
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: ".*This is history, not the device's current condition.*"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "Request position"
+    timeout: 30000
+- assertVisible: "Queued"
+- assertVisible: "System"
+- assertVisible: "Expires"
+- takeScreenshot: 01-queued
+- openLink: routly://unit/fixture-command-sent/commands
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Driver display text"
+    timeout: 60000
+- assertVisible: "Sent"
+- assertVisible: ".*Return to depot.*"
+- assertVisible: "Dispatcher One"
+- assertVisible: "Expires"
+- takeScreenshot: 02-sent
+- openLink: routly://unit/fixture-command-answered/commands
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Switch output"
+    timeout: 60000
+- assertVisible: "Answered"
+- assertVisible: "Owner One"
+- assertVisible: "1450 ms"
+- assertVisible: "Expires"
+- takeScreenshot: 03-answered
+- openLink: routly://unit/fixture-command-failed/commands
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Read settings"
+    timeout: 60000
+- assertVisible: "Failed"
+- assertVisible: "3 tries"
+- assertVisible: "device refused the request"
+- assertVisible: "Expires"
+- takeScreenshot: 04-failed
+- openLink: routly://unit/fixture-command-expired/commands
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Reboot"
+    timeout: 60000
+- assertVisible: "Expired"
+- assertVisible: "expired before the device answered"
+- assertVisible: "Expires"
+- takeScreenshot: 05-expired
+- openLink: routly://unit/fixture-command-cancelled/commands
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Raw command"
+    timeout: 60000
+- assertVisible: "Cancelled"
+- assertVisible: ".*vendorMode=raw.*"
+- assertVisible: "Expires"
+- takeScreenshot: 06-cancelled
+- openLink: routly://unit/fixture-2/commands
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "No commands have been sent to this unit yet."
+    timeout: 60000
+- takeScreenshot: 07-empty
+- openLink: routly://unit/fixture-1/messages?day=2026-01-07
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Raw messages"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      text: "Export CSV"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Export CSV"
+- extendedWaitUntil:
+    visible: ".*incomplete before sharing.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "Share incomplete CSV"
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*incomplete before sharing.*"
+    timeout: 30000
+- takeScreenshot: 08-share-step
