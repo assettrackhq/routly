@@ -2,9 +2,24 @@ appId: app.routly.mobile
 ---
 - runFlow: _start.yaml
 - openLink: routly://unit/fixture-1/trip?begin=2026-12-24T08:00:00.000Z&day=2026-12-24
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
 - extendedWaitUntil:
-    visible: "Trip sensors"
+    visible: "Begins"
     timeout: 60000
+# The replay map takes swipes in the middle of the screen; scroll the page from its bottom edge.
+- repeat:
+    while:
+      notVisible: "Trip sensors"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
 - tapOn: "Fuel level"
 - scrollUntilVisible:
     element:
@@ -31,9 +46,24 @@ appId: app.routly.mobile
     timeout: 30000
 - takeScreenshot: 03-gap
 - openLink: routly://unit/fixture-2/trip?begin=2026-12-24T09:00:00.000Z&day=2026-12-24
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
 - extendedWaitUntil:
-    visible: "Trip sensors"
+    visible: "Begins"
     timeout: 60000
+# The replay map takes swipes in the middle of the screen; scroll the page from its bottom edge.
+- repeat:
+    while:
+      notVisible: "Trip sensors"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
 - scrollUntilVisible:
     element:
       text: "Fuel level"
@@ -47,21 +77,39 @@ appId: app.routly.mobile
     timeout: 30000
 - takeScreenshot: 04-no-readings
 - openLink: routly://unit/fixture-3/trip?begin=2026-12-24T10:00:00.000Z&day=2026-12-24
-- scrollUntilVisible:
-    element:
-      text: "This unit has no sensors."
-    direction: DOWN
-    timeout: 60000
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- repeat:
+    while:
+      notVisible: "This unit has no sensors."
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
 - extendedWaitUntil:
     visible: "This unit has no sensors."
     timeout: 30000
 - takeScreenshot: 05-no-sensors
 - openLink: routly://unit/fixture-3/trip?begin=2026-12-24T11:00:00.000Z&day=2026-12-24
-- scrollUntilVisible:
-    element:
-      text: "Try again"
-    direction: DOWN
-    timeout: 60000
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- repeat:
+    while:
+      notVisible: "Try again"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
 - extendedWaitUntil:
     visible: "Try again"
     timeout: 30000

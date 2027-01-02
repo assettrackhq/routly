@@ -2,9 +2,24 @@ appId: app.routly.mobile
 ---
 - runFlow: _start.yaml
 - openLink: routly://unit/fixture-1/trip?begin=2026-12-24T08:00:00.000Z&day=2026-12-24
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
 - extendedWaitUntil:
-    visible: "Trip sensors"
+    visible: "Begins"
     timeout: 60000
+# The replay map takes swipes in the middle of the screen; scroll the page from its bottom edge.
+- repeat:
+    while:
+      notVisible: "Trip sensors"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
 - tapOn: "Fuel level"
 - scrollUntilVisible:
     element:
