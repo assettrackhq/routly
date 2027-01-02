@@ -2,5 +2,6 @@
 // only the exact paths and methods its screen uses (writes included) and returns null otherwise.
 import type { FixtureReply } from '../fixtures';
 import { tripSensorsReply } from './tripSensors';
+import { unitViewsReply } from './unitViews';
 
-export const FEATURE_REPLIES: readonly FixtureReply[] = [tripSensorsReply];
+export const FEATURE_REPLIES: readonly FixtureReply[] = [tripSensorsReply, unitViewsReply];
