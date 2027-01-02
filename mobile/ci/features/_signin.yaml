@@ -1,0 +1,19 @@
+# Shared by the local feature flows: signs in to the fixture install when the app starts signed out.
+appId: app.routly.mobile
+---
+- tapOn:
+    id: Email
+- inputText: evidence@fixture.invalid
+- tapOn:
+    id: Password
+- inputText: fixture-password
+- pressKey: Enter
+- runFlow:
+    when:
+      visible: Not Now
+    commands:
+      - tapOn: Not Now
+- extendedWaitUntil:
+    visible:
+      id: Fleet
+    timeout: 90000

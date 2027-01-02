@@ -7,7 +7,8 @@ import { TIME_ZONE_HEADER } from './schema';
 // initialized. Install after that synchronous initialization, before any screen effects run.
 if (
   process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation' ||
-  process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'unit-management'
+  process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'unit-management' ||
+  process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'features'
 ) {
   queueMicrotask(() => require('./fixture-entry').installFixtureClient());
 }

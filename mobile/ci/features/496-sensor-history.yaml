@@ -1,0 +1,155 @@
+appId: app.routly.mobile
+---
+- runFlow: _start.yaml
+- openLink: routly://unit/fixture-1/sensors
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Battery voltage · V"
+    timeout: 60000
+- assertVisible: "Battery voltage chart with 12 values in V and 3 missing gaps"
+- assertVisible: "Missing values"
+- takeScreenshot: 01-chart-gap
+- scrollUntilVisible:
+    element:
+      text: "Values"
+    direction: DOWN
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "Missing"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "Missing"
+- takeScreenshot: 02-values-table
+- scrollUntilVisible:
+    element:
+      text: "Edit calibration of Battery voltage"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Edit calibration of Battery voltage"
+- scrollUntilVisible:
+    element:
+      text: "Current calibration"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "New calibration"
+- assertVisible: "(0, 12), (100, 14.5)"
+- takeScreenshot: 03-calibration-before
+- scrollUntilVisible:
+    element:
+      text: "Add calibration point"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Add calibration point"
+- scrollUntilVisible:
+    element:
+      id: "Point 3 x"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "Point 3 x"
+- inputText: "200"
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: "Point 3 y"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "Point 3 y"
+- inputText: "13"
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      text: "Save calibration"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Save calibration"
+- extendedWaitUntil:
+    notVisible: "Save calibration"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "Edit calibration of Battery voltage"
+    direction: UP
+    timeout: 30000
+- assertVisible: "(0, 12), (100, 14.5), (200, 13)"
+- takeScreenshot: 04-calibration-after
+- scrollUntilVisible:
+    element:
+      text: "Edit calibration of Fuel level"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Edit calibration of Fuel level"
+- scrollUntilVisible:
+    element:
+      text: "Add calibration point"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Add calibration point"
+- scrollUntilVisible:
+    element:
+      id: "Point 3 x"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "Point 3 x"
+- inputText: "5000"
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: "Point 3 y"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "Point 3 y"
+- inputText: "250"
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      text: "Save calibration"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Save calibration"
+- extendedWaitUntil:
+    visible: "Calibration is refused by the install policy"
+    timeout: 30000
+- assertVisible: ".*New points: .*5000, 250.*"
+- takeScreenshot: 05-refusal
+- scrollUntilVisible:
+    element:
+      text: "Cancel"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Cancel"
+- scrollUntilVisible:
+    element:
+      text: "System sensors are fixed and cannot be edited here."
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "Ignition"
+- assertVisible: "Calibration editing"
+- takeScreenshot: 06-system-read-only
+- scrollUntilVisible:
+    element:
+      text: "Template sensor from Cold chain; templates are changed in the Routly console."
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "Cargo temperature"
+- assertVisible: "Template Cold chain"
+- takeScreenshot: 07-template-read-only
+- openLink: routly://unit/fixture-2/sensors
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "This unit has no sensors. Sensors and templates are added in the Routly console."
+    timeout: 60000
+- assertVisible: "This unit has no sensor history to chart for the period."
+- takeScreenshot: 08-no-sensors

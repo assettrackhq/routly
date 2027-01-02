@@ -1,0 +1,98 @@
+appId: app.routly.mobile
+---
+- runFlow: _start.yaml
+- openLink: routly://unit/fixture-2/messages?day=2026-12-24
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Raw messages"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: ".*Thu, Dec 24: 7 messages, 2 trips, 1 events, 3 media.*"
+    timeout: 30000
+- takeScreenshot: 01-day-strip
+- scrollUntilVisible:
+    element:
+      text: ".*First half.*"
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*holds more messages than one page.*"
+    timeout: 10000
+- assertVisible: ".*Second half.*"
+- takeScreenshot: 02-more-period
+- scrollUntilVisible:
+    element:
+      text: ".*Message at 2026-12-24T10:05:30.900Z.*"
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*Device 2026-12-24T10:05:30.900Z · Server 2026-12-24T10:05:31.000Z.*"
+    timeout: 10000
+- takeScreenshot: 03-messages
+- tapOn: ".*Message at 2026-12-24T10:05:30.900Z.*"
+- extendedWaitUntil:
+    visible: ".*10:05:30, 36.72100, -4.42100, 49 km/h.*"
+    timeout: 60000
+- takeScreenshot: 04-replay-handoff
+- openLink: routly://unit/fixture-2/messages?day=2026-12-24
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Raw messages"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      text: ".*Message at 2026-12-24T09:30:00.000Z.*"
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*Position: Position not valid.*"
+    timeout: 10000
+- takeScreenshot: 05-invalid-position
+- scrollUntilVisible:
+    element:
+      text: ".*Message at 2026-12-24T08:45:00.000Z.*"
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: '.*Parameters: custom.flag="kept" · jt808.status=0.*'
+    timeout: 10000
+- assertVisible: ".*Device reported no fix.*"
+- takeScreenshot: 06-no-fix-and-neither-parameter
+- scrollUntilVisible:
+    element:
+      text: "Raw messages"
+    direction: UP
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "Export CSV"
+- extendedWaitUntil:
+    visible: ".*CSV file is incomplete before sharing.*"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "Share incomplete CSV"
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*incomplete before sharing.*"
+    timeout: 10000
+- takeScreenshot: 07-incomplete-export
+- scrollUntilVisible:
+    element:
+      text: ".*Dec 25: 0 messages.*"
+    direction: UP
+    timeout: 30000
+- tapOn: ".*Dec 25: 0 messages.*"
+- extendedWaitUntil:
+    visible: "No messages on this day."
+    timeout: 30000
+- takeScreenshot: 08-empty-day

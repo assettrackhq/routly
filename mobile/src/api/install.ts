@@ -37,12 +37,14 @@ export const addressOf = (typed: string): string => {
     __DEV__ &&
     url.protocol === 'http:' &&
     process.env.EXPO_PUBLIC_MOBILE_FIXTURE !== 'navigation' &&
-    process.env.EXPO_PUBLIC_MOBILE_FIXTURE !== 'unit-management'
+    process.env.EXPO_PUBLIC_MOBILE_FIXTURE !== 'unit-management' &&
+    process.env.EXPO_PUBLIC_MOBILE_FIXTURE !== 'features'
   )
     return trimmed;
   if (
     process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'navigation' ||
-    process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'unit-management'
+    process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'unit-management' ||
+    process.env.EXPO_PUBLIC_MOBILE_FIXTURE === 'features'
   ) {
     // Keep this require inside the exact opt-in: ordinary production must not reference even the
     // reserved origin, let alone the fixture payload or transport.

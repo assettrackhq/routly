@@ -1,0 +1,26 @@
+appId: app.routly.mobile
+---
+- runFlow: _start.yaml
+- openLink: routly://find
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Place entry"
+    timeout: 60000
+- tapOn: "Place entry, Coordinates"
+- repeat:
+    while:
+      notVisible: "Find passages"
+    times: 20
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
+- extendedWaitUntil:
+    visible: "Find passages"
+    timeout: 30000
+- takeScreenshot: 08-largest-text

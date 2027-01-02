@@ -1,0 +1,92 @@
+appId: app.routly.mobile
+---
+- runFlow: _start.yaml
+- openLink: routly://unit/fixture-1?view-id=standard
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Seven-day trips"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "Gate note"
+    timeout: 30000
+- takeScreenshot: 01-standard-page
+# The unit page carries a map, so scroll from its bottom edge rather than the middle.
+- repeat:
+    while:
+      notVisible: "Current information"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
+- extendedWaitUntil:
+    visible: "This camera is offline. Its Standard view shows the latest status."
+    timeout: 30000
+- takeScreenshot: 02-map-live-list
+- openLink: routly://unit/fixture-1?view-id=unit-one
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Control-room stream"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "This card is currently available in the console.*"
+    timeout: 30000
+- takeScreenshot: 03-unsupported-card
+- openLink: routly://unit/fixture-1?view-id=group-vans
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Old saved report"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "This saved report was deleted.*"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "The other card still runs."
+    timeout: 30000
+- takeScreenshot: 04-failed-card
+- openLink: routly://unit/fixture-1?view-id=gone
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: ".*This view was deleted.*"
+    timeout: 60000
+- takeScreenshot: 05-deleted-view
+- openLink: routly://unit/fixture-1?view-id=group-gone
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "This saved view is not available.*"
+    timeout: 60000
+- takeScreenshot: 06-unavailable-view
+- openLink: routly://unit/fixture-2?view-id=empty-page
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Empty page"
+    timeout: 60000
+- extendedWaitUntil:
+    visible: "No cards have been saved for this unit.*"
+    timeout: 30000
+- takeScreenshot: 07-empty-page

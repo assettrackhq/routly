@@ -1,0 +1,174 @@
+appId: app.routly.mobile
+---
+- runFlow: _start.yaml
+- openLink: routly://more/dashboards
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Fleet overview, Ash Morgan · Install"
+    timeout: 60000
+- assertVisible: "Weekly private check, Evidence Reader · Private"
+- takeScreenshot: 01-dashboards
+- tapOn: "Fleet overview, Ash Morgan · Install"
+- extendedWaitUntil:
+    visible: "Group time by"
+    timeout: 60000
+- tapOn: "Dashboard period, Custom dates"
+- extendedWaitUntil:
+    visible:
+      id: "From day"
+    timeout: 30000
+- tapOn:
+    id: "From day"
+- eraseText: 20
+- inputText: "2026-12-20"
+- tapOn:
+    id: "To day"
+- eraseText: 20
+- inputText: "2026-12-31"
+- pressKey: Enter
+- tapOn: "Dashboard time grouping, Month"
+- tapOn: "Dashboard comparison, Custom comparison"
+- scrollUntilVisible:
+    element:
+      id: "Comparison from"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "Comparison from"
+- inputText: "2026-12-06"
+- tapOn:
+    id: "Comparison to"
+- inputText: "2026-12-19"
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: "From day"
+    direction: UP
+    timeout: 30000
+- assertVisible:
+    id: "To day"
+- takeScreenshot: 02-parameters
+- scrollUntilVisible:
+    element:
+      text: "Vans, 1 units"
+    direction: DOWN
+    timeout: 30000
+- swipe:
+    start: 50%, 75%
+    end: 50%, 45%
+    duration: 400
+- tapOn: "Vans, 1 units"
+- scrollUntilVisible:
+    element:
+      text: "Evidence vehicle 1 · CI-1"
+    direction: DOWN
+    timeout: 30000
+- swipe:
+    start: 50%, 75%
+    end: 50%, 45%
+    duration: 400
+- tapOn: "Evidence vehicle 1 · CI-1"
+- scrollUntilVisible:
+    element:
+      text: "Run dashboard"
+    direction: DOWN
+    timeout: 30000
+- swipe:
+    start: 50%, 75%
+    end: 50%, 45%
+    duration: 400
+- tapOn: "Run dashboard"
+- scrollUntilVisible:
+    element:
+      text: "Results for Fleet overview"
+    direction: DOWN
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "Previous period"
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "Distance by day"
+    timeout: 30000
+- takeScreenshot: 03-results-comparison
+- scrollUntilVisible:
+    element:
+      text: "Showing 2 of 12 rows; the install shortened this card."
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "This card is outside your units."
+    timeout: 30000
+- takeScreenshot: 04-partial-failure
+- scrollUntilVisible:
+    element:
+      text: "The console shows this video live card."
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "The console shows this units map card."
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "The console shows this units list card."
+    timeout: 30000
+- takeScreenshot: 05-console-cards
+- scrollUntilVisible:
+    element:
+      text: "From day"
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: "From day"
+- eraseText: 20
+- inputText: "2020-01-01"
+- tapOn:
+    id: "To day"
+- eraseText: 20
+- inputText: "2020-01-02"
+- pressKey: Enter
+- scrollUntilVisible:
+    element:
+      text: "Run dashboard"
+    direction: DOWN
+    timeout: 30000
+- swipe:
+    start: 50%, 75%
+    end: 50%, 45%
+    duration: 400
+- tapOn: "Run dashboard"
+- scrollUntilVisible:
+    element:
+      text: "Results for Fleet overview"
+    direction: DOWN
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "No rows in this period."
+    timeout: 30000
+- takeScreenshot: 06-empty-period
+- openLink: routly://more/dashboard/deleted-board
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "This dashboard is no longer available."
+    timeout: 60000
+- assertVisible: "Back"
+- takeScreenshot: 07-deleted
+- openLink: routly://more/dashboard/refused-board
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Your role does not allow this record."
+    timeout: 60000
+- assertVisible: "Try again"
+- takeScreenshot: 08-refused

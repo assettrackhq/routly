@@ -29,6 +29,7 @@ test('only the named fixture production bundle carries its payload', { timeout: 
     ['non-named', 'false', false],
     ['named', 'navigation', true],
     ['management', 'unit-management', true],
+    ['features', 'features', true],
   ]) {
     const output = mkdtempSync(join(tmpdir(), 'routly-export-evidence-'));
     try {
@@ -62,6 +63,12 @@ test('only the named fixture production bundle carries its payload', { timeout: 
       for (const marker of fixturePayload) {
         assert.equal(bundle.includes(marker), named, `${label}: ${marker}`);
       }
+      // A feature reply's own data proves the features entry, not only the navigation fixture, shipped.
+      assert.equal(
+        bundle.includes('fixture-report-distance'),
+        fixture === 'features',
+        `${label}: feature replies`,
+      );
     } finally {
       rmSync(output, { force: true, recursive: true });
     }

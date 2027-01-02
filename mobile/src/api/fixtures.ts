@@ -142,7 +142,7 @@ export function installFixtureTransport(
   create: (report?: FixtureReport) => FixtureTransport,
 ): FixtureTransport {
   const mode = process.env.EXPO_PUBLIC_MOBILE_FIXTURE;
-  if (!(mode === 'navigation' || mode === 'unit-management')) {
+  if (!(mode === 'navigation' || mode === 'unit-management' || mode === 'features')) {
     throw new Error('Fixture evidence requires a named fixture mode and its exact local origin.');
   }
   if (process.env.EXPO_PUBLIC_ROUTLY_URL !== FIXTURE_ORIGIN) {
