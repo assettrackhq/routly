@@ -60,6 +60,15 @@ async function organizationDeleted(): Promise<boolean> {
 
 export type MailDeliveryOutcome = { sent: boolean; detail: string | undefined; attempted: boolean };
 
+/// Nodemailer checks the sender and the recipients itself and refuses a malformed one before it
+/// opens the relay. It marks that refusal `API`; the relay's own refusals carry the SMTP command.
+const refusedHere = (err: unknown): boolean =>
+  err instanceof Error &&
+  'code' in err &&
+  err.code === 'EENVELOPE' &&
+  'command' in err &&
+  err.command === 'API';
+
 /** Provider outcome for the clock delivery log; the older boolean API below is unchanged. */
 export async function sendMailDetailed(letter: Letter): Promise<MailDeliveryOutcome> {
   if (!mailConfigured())
@@ -98,6 +107,7 @@ export async function sendMailDetailed(letter: Letter): Promise<MailDeliveryOutc
     return { sent: true, attempted: true, detail: undefined };
   } catch (err) {
     failed('mail failed', err, { subject: letter.subject });
+    if (refusedHere(err)) attempted = false;
     return {
       sent: false,
       attempted,

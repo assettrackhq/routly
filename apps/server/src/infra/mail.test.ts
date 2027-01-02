@@ -115,6 +115,20 @@ it('gives up on a relay that never greets, inside its deadline', async () => {
   expect(Date.now() - started).toBeLessThan(1000);
 });
 
+it('does not count an address it refused itself as a relay attempt', async () => {
+  const url = `smtp://127.0.0.1:${await relay.port}`;
+  const letters = relay.letters.length;
+  const badSender = await load(url, 'Fleet <fleet@example.test> alerts');
+  await expect(
+    badSender.sendMailDetailed({ to: 'a@example.test', subject: 'x', text: 'y' }),
+  ).resolves.toMatchObject({ sent: false, attempted: false });
+  const { sendMailDetailed } = await load(url);
+  await expect(
+    sendMailDetailed({ to: 'a@exa mple.test', subject: 'x', text: 'y' }),
+  ).resolves.toMatchObject({ sent: false, attempted: false });
+  expect(relay.letters.length).toBe(letters);
+});
+
 it('refuses a letter with nobody to send it to', async () => {
   const { sendMail } = await load(`smtp://127.0.0.1:${await relay.port}`);
   await expect(sendMail({ to: [], subject: 'x', text: 'y' })).resolves.toBe(false);
