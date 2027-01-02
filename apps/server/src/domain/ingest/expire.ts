@@ -26,21 +26,23 @@ export async function dropPositionsBefore(cut: Date): Promise<number> {
         limit ${bite}
       ))`,
   );
-  // Every genuine report is retained: a bounded historical read may need any of its timestamps.
-  // Unreported restorations expire behind the last change before the cut, which carries the value
-  // forward for ordinary replay but never proves that an omitted parameter was reported.
+  // Replay needs the last row before the cut, even a restoration to null. Only a later genuine
+  // report can replace a genuine report: lastCarried and captured alarms need its value and time.
+  // OFFSET 0 keeps the successor check an (ident, key, at) probe, not a join over the history.
   await deleteInBites(
     (bite) => sql`
-      with old as (
-        select c.org_id, c.ident, c.key, c.at, c.reported,
-          row_number() over (partition by c.org_id, c.ident, c.key order by c.at desc) as boundary
-        from ${sensorChange} c where c.at < ${cut}
-      )
       delete from ${sensorChange}
-      where (${sensorChange.orgId}, ${sensorChange.ident}, ${sensorChange.key}, ${sensorChange.at}) in (
-        select c.org_id, c.ident, c.key, c.at from old c
-        where c.boundary > 1 and not c.reported limit ${bite}
-      )`,
+      where ctid = any(array(
+        select c.ctid from ${sensorChange} c
+        where c.at < ${cut} and exists (
+          select from ${sensorChange} newer
+          where newer.ident = c.ident and newer.key = c.key and newer.org_id = c.org_id
+            and newer.at > c.at and newer.at < ${cut}
+            and (not c.reported or newer.reported)
+          offset 0
+        )
+        limit ${bite}
+      ))`,
   );
   return positions;
 }

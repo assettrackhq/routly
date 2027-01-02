@@ -1,4 +1,4 @@
-// The device's own parameters, written at intake as changes only; paramsRead.ts reads them back.
+// The device's parameter reports and restorations at intake; paramsRead.ts reads them back.
 import { and, asc, desc, eq, gt, inArray, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { rowsOf } from '../../db/client.js';

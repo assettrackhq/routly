@@ -11,7 +11,6 @@ const { diskMedia } = await import('../ports/disk.js');
 ports.install({ ...ports.deps(), media: diskMedia(root) });
 
 const { db } = await import('../db/client.js');
-const { dropPositionsBefore } = await import('../domain/ingest/index.js');
 const { apiRequest, audit, sensorChange, telemetry, toolCall } = await import('../db/schema.js');
 const { limits } = await import('../config/limits.js');
 const { DAY_MS, HOUR_MS } = await import('../config/time.js');
@@ -38,7 +37,7 @@ it('drops audit rows and receipts past their age and keeps the rest', async () =
   expect((await db.select().from(toolCall)).map((r) => r.id)).toEqual(['r-kept']);
 });
 
-it('drops old positions and unreported restorations but retains each genuine report', async () => {
+it('bounds old positions and sensor reports per unit and key across bites', async () => {
   const cut = new Date('2026-03-01T00:00:00Z');
   const t = (minutes: number) => new Date(cut.getTime() + minutes * 60_000);
   const count = limits.retention.batch * 2 + 7;
@@ -47,27 +46,44 @@ it('drops old positions and unreported restorations but retains each genuine rep
     .values(Array.from({ length: count }, (_, i) => ({ ident: 'ret-1', at: t(-1 - i) })));
   await db.insert(telemetry).values([{ ident: 'ret-1', at: t(5) }]);
   await db.insert(sensorChange).values([
-    { ident: 'ret-1', key: 'fuel', at: t(-300), value: 1 },
-    { ident: 'ret-1', key: 'fuel', at: t(-200), value: 2 },
-    { ident: 'ret-1', key: 'fuel', at: t(-100), value: 3 },
+    ...Array.from({ length: count }, (_, i) => ({
+      ident: 'ret-1',
+      key: 'fuel',
+      at: t(-1 - i),
+      value: 3,
+    })),
     { ident: 'ret-1', key: 'fuel', at: t(10), value: 4 },
     { ident: 'ret-1', key: 'door', at: t(-50), value: true },
+    { ident: 'ret-1', key: 'door', at: cut, value: false },
+    { ident: 'ret-2', key: 'fuel', at: t(-100), value: 1 },
+    { ident: 'ret-2', key: 'fuel', at: t(-75), value: null, reported: false },
+    { ident: 'ret-2', key: 'fuel', at: t(-50), value: 2 },
   ]);
 
-  expect(await dropPositionsBefore(cut)).toBe(count - 1);
+  const { readSettings } = await import('../domain/settings/index.js');
+  const now = new Date(cut.getTime() + (await readSettings()).retentionDays * DAY_MS);
+  expect((await sweep(now)).positions).toBe(count - 1);
   expect((await db.select().from(telemetry)).map((r) => r.at.getTime())).toEqual([
     t(-1).getTime(),
     t(5).getTime(),
   ]);
-  const left = (await db.select().from(sensorChange))
-    .map((r) => [r.key, r.value])
-    .sort((a, b) => String(a[0]).localeCompare(String(b[0])) || Number(a[1]) - Number(b[1]));
-  expect(left).toEqual([
-    ['door', true],
-    ['fuel', 1],
-    ['fuel', 2],
-    ['fuel', 3],
-    ['fuel', 4],
+  const left = await db
+    .select()
+    .from(sensorChange)
+    .orderBy(sensorChange.ident, sensorChange.key, sensorChange.at);
+  expect(left).toHaveLength(5);
+  expect(left.map((r) => [r.ident, r.key, r.at, r.value])).toEqual([
+    ['ret-1', 'door', t(-50), true],
+    ['ret-1', 'door', cut, false],
+    ['ret-1', 'fuel', t(-1), 3],
+    ['ret-1', 'fuel', t(10), 4],
+    ['ret-2', 'fuel', t(-50), 2],
+  ]);
+  const { paramsAlong } = await import('../domain/ingest/paramsRead.js');
+  expect(await paramsAlong('ret-1', [cut, t(5), t(10)])).toEqual([
+    { door: false, fuel: 3 },
+    { door: false, fuel: 3 },
+    { door: false, fuel: 4 },
   ]);
 });
 
