@@ -107,7 +107,13 @@ export async function sendMailDetailed(letter: Letter): Promise<MailDeliveryOutc
     return { sent: true, attempted: true, detail: undefined };
   } catch (err) {
     failed('mail failed', err, { subject: letter.subject });
-    if (refusedHere(err)) attempted = false;
+    if (refusedHere(err))
+      return {
+        sent: false,
+        attempted: false,
+        detail:
+          'The sender or recipient address is not valid. Correct FS_MAIL_FROM or the address, then retry.',
+      };
     return {
       sent: false,
       attempted,
