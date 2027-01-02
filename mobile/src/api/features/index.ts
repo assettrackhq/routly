@@ -3,6 +3,7 @@
 import type { FixtureReply } from '../fixtures';
 import { commandHistoryReply } from './commandHistory';
 import { dashboardsReply } from './dashboards';
+import { rawTelemetryReply } from './rawTelemetry';
 import { sensorHistoryReply } from './sensorHistory';
 import { tripSensorsReply } from './tripSensors';
 import { unitViewsReply } from './unitViews';
@@ -10,6 +11,7 @@ import { unitViewsReply } from './unitViews';
 export const FEATURE_REPLIES: readonly FixtureReply[] = [
   commandHistoryReply,
   dashboardsReply,
+  rawTelemetryReply,
   sensorHistoryReply,
   tripSensorsReply,
   unitViewsReply,
