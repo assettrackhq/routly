@@ -10,6 +10,7 @@ import { go } from '@/flows/go';
 import { dateTime, shortDistance, speed } from '@/lib/format';
 import { PULL_LANDS, usePullClip } from '@/media';
 import { to } from '@/navigation/routes';
+import { SPACE } from '@/theme';
 import { Busy, Button, Empty, Group, Inset, ListRow, Refusal, Txt, unitTitle } from '@/ui';
 import type { usePassage } from './passageState';
 
@@ -22,7 +23,7 @@ export function PassageResults({ find }: { find: ReturnType<typeof usePassage> }
   if (find.read.error) {
     const invalid = find.read.cause instanceof ApiError && find.read.cause.status === 400;
     return (
-      <Inset gap={12}>
+      <Inset gap={SPACE.md}>
         <Refusal>
           {invalid
             ? `The install refused this place or search window. ${find.read.error}`
@@ -85,7 +86,7 @@ export function PassRow({
         onPress={unit ? go(to('unit', { id: unit.id })) : undefined}
         chevron={Boolean(unit)}
       />
-      <Inset gap={8}>
+      <Inset gap={SPACE.sm}>
         {canPull && channels.length > 0 ? (
           <Button
             label={clip.asked ? 'Clip asked' : 'Get clip'}

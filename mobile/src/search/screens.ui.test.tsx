@@ -24,6 +24,7 @@ import { type SearchHits, searchIdle } from './reader';
 vi.hoisted(() => Object.assign(globalThis, { __DEV__: false, IS_REACT_ACT_ENVIRONMENT: true }));
 vi.mock('@/theme', () => ({
   GUTTER: 16,
+  RADIUS: { sm: 8, md: 12, lg: 16, pill: 999 },
   SPACE: { xs: 4, sm: 6, md: 8, lg: 16, xl: 24, xxl: 40 },
   useTheme: () => ({ c: { card: 'white' } }),
 }));

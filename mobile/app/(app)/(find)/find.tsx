@@ -9,13 +9,13 @@ import { to } from '@/navigation/routes';
 import { PassageResults } from '@/search/PassageResults';
 import { parseCoordinates, RADIUS_INPUTS, RADIUS_MINUTES } from '@/search/passage';
 import { usePassage } from '@/search/passageState';
-import { GUTTER, SPACE } from '@/theme';
+import { GUTTER, RADIUS, SPACE } from '@/theme';
 import { Busy, Button, Field, Group, Inset, ListRow, Refusal, Row, Segments, Txt } from '@/ui';
 
 /** A choice group's visible name: VoiceOver reads the same words as each segment's context. */
 function ChoiceField({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <View style={{ gap: SPACE.xs + 2 }}>
+    <View style={{ gap: SPACE.xs }}>
       <Txt face="footnote" tone="muted">
         {label}
       </Txt>
@@ -45,6 +45,9 @@ export default function Find() {
       ref={list}
       contentContainerStyle={{ paddingVertical: GUTTER, gap: SPACE.xl }}
       keyboardDismissMode="interactive"
+      keyboardShouldPersistTaps="handled"
+      contentInsetAdjustmentBehavior="automatic"
+      automaticallyAdjustKeyboardInsets
       contentOffset={{ x: 0, y: find.scroll }}
       onScroll={find.onScroll}
       onScrollEndDrag={find.rememberScroll}
@@ -60,117 +63,129 @@ export default function Find() {
         title="Place"
         note="Coordinates are latitude, longitude. A town is located only on tap. No device position is read automatically. The map is optional."
       >
-        <ChoiceField label="Place entry">
-          <Segments
-            label="Place entry"
-            chosen={find.place.isTown ? 'town' : 'coordinates'}
-            onChoose={(value) => find.choosePlace(value === 'town')}
-            choices={[
-              { value: 'town', label: 'Town' },
-              { value: 'coordinates', label: 'Coordinates' },
-            ]}
-          />
-        </ChoiceField>
-        {find.place.isTown ? (
-          <>
+        <Inset gap={SPACE.md}>
+          <ChoiceField label="Place entry">
+            <Segments
+              label="Place entry"
+              chosen={find.place.isTown ? 'town' : 'coordinates'}
+              onChoose={(value) => find.choosePlace(value === 'town')}
+              choices={[
+                { value: 'town', label: 'Town' },
+                { value: 'coordinates', label: 'Coordinates' },
+              ]}
+            />
+          </ChoiceField>
+          {find.place.isTown ? (
+            <>
+              <Field
+                label="Town"
+                value={find.draft.place}
+                onChangeText={(value) => find.edit('place', value)}
+                placeholder="Málaga, Spain"
+              />
+              <Button
+                label="Find town"
+                kind="tinted"
+                busy={find.townBusy}
+                onPress={find.locateTown}
+              />
+              {find.place.lat !== null ? (
+                <Txt face="footnote" tone="success">
+                  Town located. You can now find passages.
+                </Txt>
+              ) : null}
+            </>
+          ) : (
             <Field
-              label="Town"
-              value={find.draft.place}
-              onChangeText={(value) => find.edit('place', value)}
-              placeholder="Málaga, Spain"
+              label="Latitude, longitude"
+              value={find.draft.coordinates}
+              onChangeText={(value) => find.edit('coordinates', value)}
+              placeholder="36.72016, -4.42034"
             />
-            <Button
-              label="Find town"
-              kind="tinted"
-              busy={find.townBusy}
-              onPress={find.locateTown}
+          )}
+          {find.townError ? <Refusal>{find.townError}</Refusal> : null}
+          <View
+            style={{
+              height: 210,
+              borderRadius: RADIUS.md,
+              borderCurve: 'continuous',
+              overflow: 'hidden',
+            }}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <PlaceMap
+              place={point}
+              radiusM={Number(find.draft.radius)}
+              seats={seats}
+              onPlace={([lon, lat]) => find.setPlace({ isTown: false, lat, lon })}
             />
-            {find.place.lat !== null ? (
-              <Txt face="footnote" tone="success">
-                Town located. You can now find passages.
-              </Txt>
-            ) : null}
-          </>
-        ) : (
-          <Field
-            label="Latitude, longitude"
-            value={find.draft.coordinates}
-            onChangeText={(value) => find.edit('coordinates', value)}
-            placeholder="36.72016, -4.42034"
-          />
-        )}
-        {find.townError ? <Refusal>{find.townError}</Refusal> : null}
-        <View
-          style={{ height: 210 }}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        >
-          <PlaceMap
-            place={point}
-            radiusM={Number(find.draft.radius)}
-            seats={seats}
-            onPlace={([lon, lat]) => find.setPlace({ isTown: false, lat, lon })}
-          />
-        </View>
-        <Txt
-          face="footnote"
-          tone="muted"
-          align="center"
-          onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}
-        >
-          Place search © OpenStreetMap contributors
-        </Txt>
+          </View>
+          <Txt
+            face="footnote"
+            tone="muted"
+            align="center"
+            onPress={() => void Linking.openURL('https://www.openstreetmap.org/copyright')}
+          >
+            Place search © OpenStreetMap contributors
+          </Txt>
+        </Inset>
       </Group>
       <Group title="Local time and distance">
-        <ChoiceField label="Radius in metres">
-          <Segments
-            label="Radius in metres"
-            chosen={find.draft.radius}
-            onChoose={(value) => find.edit('radius', value)}
-            choices={RADIUS_INPUTS.map((value) => ({ value: String(value), label: String(value) }))}
+        <Inset gap={SPACE.md}>
+          <ChoiceField label="Radius in metres">
+            <Segments
+              label="Radius in metres"
+              chosen={find.draft.radius}
+              onChoose={(value) => find.edit('radius', value)}
+              choices={RADIUS_INPUTS.map((value) => ({
+                value: String(value),
+                label: String(value),
+              }))}
+            />
+          </ChoiceField>
+          <Field
+            label="Day (YYYY-MM-DD); blank means today"
+            value={find.draft.day}
+            onChangeText={(value) => find.edit('day', value)}
+            placeholder="2026-12-25"
           />
-        </ChoiceField>
-        <Field
-          label="Day (YYYY-MM-DD); blank means today"
-          value={find.draft.day}
-          onChangeText={(value) => find.edit('day', value)}
-          placeholder="2026-12-25"
-        />
-        <Field
-          label="Local hour (0 to 23)"
-          value={find.draft.hour}
-          onChangeText={(value) => find.edit('hour', value)}
-          placeholder="07"
-        />
-        <Row top>
-          <View style={{ flex: 1 }}>
-            <ChoiceField label="Minutes before">
-              <Segments
-                label="Minutes before"
-                chosen={String(find.draft.before)}
-                onChoose={(value) => find.edit('before', Number(value))}
-                choices={spreadBefore}
-              />
-            </ChoiceField>
-          </View>
-          <View style={{ flex: 1 }}>
-            <ChoiceField label="Minutes after">
-              <Segments
-                label="Minutes after"
-                chosen={String(find.draft.after)}
-                onChoose={(value) => find.edit('after', Number(value))}
-                choices={RADIUS_MINUTES.map((value) => ({
-                  value: String(value),
-                  label: `${value}m`,
-                }))}
-              />
-            </ChoiceField>
-          </View>
-        </Row>
-        <Txt face="footnote" tone="muted">
-          The hour uses the reader time zone, including midnight and clock-change days. Server
-          speeds and distances use your display units.
-        </Txt>
+          <Field
+            label="Local hour (0 to 23)"
+            value={find.draft.hour}
+            onChangeText={(value) => find.edit('hour', value)}
+            placeholder="07"
+          />
+          <Row top>
+            <View style={{ flex: 1 }}>
+              <ChoiceField label="Minutes before">
+                <Segments
+                  label="Minutes before"
+                  chosen={String(find.draft.before)}
+                  onChoose={(value) => find.edit('before', Number(value))}
+                  choices={spreadBefore}
+                />
+              </ChoiceField>
+            </View>
+            <View style={{ flex: 1 }}>
+              <ChoiceField label="Minutes after">
+                <Segments
+                  label="Minutes after"
+                  chosen={String(find.draft.after)}
+                  onChoose={(value) => find.edit('after', Number(value))}
+                  choices={RADIUS_MINUTES.map((value) => ({
+                    value: String(value),
+                    label: `${value}m`,
+                  }))}
+                />
+              </ChoiceField>
+            </View>
+          </Row>
+          <Txt face="footnote" tone="muted">
+            The hour uses the reader time zone, including midnight and clock-change days. Server
+            speeds and distances use your display units.
+          </Txt>
+        </Inset>
       </Group>
       <Group
         title="Selected units"
@@ -182,25 +197,31 @@ export default function Find() {
       >
         {find.units.loading ? <Busy label="Loading units…" /> : null}
         {find.units.error ? (
-          <Refusal>{readFailure(find.units.error, find.units.cause)}</Refusal>
+          <Inset>
+            <Refusal>{readFailure(find.units.error, find.units.cause)}</Refusal>
+          </Inset>
         ) : null}
         {find.units.data?.vehicles.map((unit) => (
-          <View key={unit.id} style={{ gap: SPACE.xs }}>
+          <View key={unit.id}>
             <ListRow
               title={unit.name}
               subtitle={unit.plate ?? unit.ident}
               onPress={go(to('unit', { id: unit.id }))}
             />
-            <Button
-              label={`${find.selected.includes(unit.id) ? 'Deselect' : 'Select'} ${unit.name}`}
-              kind={find.selected.includes(unit.id) ? 'tinted' : 'plain'}
-              onPress={() => find.toggle(unit.id)}
-              disabled={Boolean(find.only || find.units.error)}
-            />
+            <Inset>
+              <Button
+                label={`${find.selected.includes(unit.id) ? 'Deselect' : 'Select'} ${unit.name}`}
+                kind={find.selected.includes(unit.id) ? 'tinted' : 'plain'}
+                onPress={() => find.toggle(unit.id)}
+                disabled={Boolean(find.only || find.units.error)}
+              />
+            </Inset>
           </View>
         ))}
         {find.units.data?.vehicles.length === 0 ? (
-          <Txt tone="muted">No units to select.</Txt>
+          <Inset>
+            <Txt tone="muted">No units to select.</Txt>
+          </Inset>
         ) : null}
       </Group>
       <Inset>

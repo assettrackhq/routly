@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { ActionSheetIOS, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { feel } from '@/lib/feel';
-import { GUTTER, RADIUS, SPACE, useTheme } from '@/theme';
+import { FIXED, GUTTER, RADIUS, SPACE, useTheme } from '@/theme';
 import { Button } from './controls';
 import { Group, ListRow } from './rows';
 
@@ -97,7 +97,7 @@ export function SheetHost() {
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={() => answer(null)}>
-      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: '#00000055' }}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: FIXED.scrim }}>
         <Pressable
           accessibilityLabel="Cancel"
           accessibilityRole="button"

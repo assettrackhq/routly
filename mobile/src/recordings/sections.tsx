@@ -1,6 +1,7 @@
 import { View } from 'react-native';
 import type { SdClips } from '@/api/schema';
 import { bytes, dateTime } from '@/lib/format';
+import { SPACE } from '@/theme';
 import { Button, Empty, Group, ListRow, Refusal, Txt } from '@/ui';
 import { byChannel, type ReadFailure, returnedBytes, wallClock } from './state';
 
@@ -57,7 +58,7 @@ export function RecordingRefusal({
   onRetry: () => void;
 }) {
   return (
-    <View role="alert" accessibilityLabel={failure.title} style={{ gap: 8 }}>
+    <View role="alert" accessibilityLabel={failure.title} style={{ gap: SPACE.sm }}>
       <Refusal>
         {failure.title} {failure.reason}
       </Refusal>

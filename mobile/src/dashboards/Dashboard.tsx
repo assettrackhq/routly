@@ -11,6 +11,7 @@ import { useSession } from '@/api/session';
 import { feel } from '@/lib/feel';
 import { dayStamp } from '@/lib/readerTime';
 import { RecordMissing } from '@/navigation/RecordMissing';
+import { GUTTER } from '@/theme';
 import { Busy, Button, Empty, Inset, Page, Refusal, Txt } from '@/ui';
 import { DashboardCards } from './Cards';
 import { dashboardsHref } from './nav';
@@ -98,7 +99,7 @@ export function DashboardDetail({ id }: { id: string }) {
       <Refusal inset>{run.error}</Refusal>
       {result ? (
         <>
-          <Txt face="footnote" tone="muted" style={{ paddingHorizontal: 16 }}>
+          <Txt face="footnote" tone="muted" style={{ paddingHorizontal: GUTTER }}>
             {`Results for ${result.name ?? board.data.name}`}
           </Txt>
           {cards.length === 0 && result.widgets.length === 0 ? (

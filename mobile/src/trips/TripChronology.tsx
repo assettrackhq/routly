@@ -3,7 +3,7 @@ import type { Comment, TripThread } from '@/api/schema';
 import { eventIcon, eventLabel } from '@/domain/meta';
 import { time } from '@/lib/format';
 import { to } from '@/navigation/routes';
-import { GUTTER } from '@/theme';
+import { SPACE } from '@/theme';
 import { Button, Empty, Field, Group, Inset, ListRow, Refusal } from '@/ui';
 import { chronologyOf } from './chronology';
 import { PURPOSE_CHOICES } from './TripFacts';
@@ -66,7 +66,7 @@ export function TripChronology({
         )}
       </Group>
       {canWrite ? (
-        <Inset gap={GUTTER}>
+        <Inset gap={SPACE.md}>
           <Field
             label="Trip comment"
             value={draft}

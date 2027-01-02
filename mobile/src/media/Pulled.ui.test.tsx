@@ -85,6 +85,7 @@ vi.mock('@/lib/format', () => ({
 vi.mock('@/lib/feel', () => ({ feel: { refused: vi.fn(), done: vi.fn() } }));
 vi.mock('@/ui', () => ({
   Group: ({ children }: { children?: ReactNode }) => createElement('section', null, children),
+  Inset: ({ children }: { children?: ReactNode }) => createElement('div', null, children),
   ListRow: (props: { title?: string; onPress?: () => void }) => {
     probe.rows.push(props);
     return createElement('row', null, props.title);

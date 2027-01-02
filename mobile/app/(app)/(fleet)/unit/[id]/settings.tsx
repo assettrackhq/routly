@@ -27,7 +27,7 @@ import {
   unitPatchBody,
 } from '@/settings/generalDraft';
 import { TripSettings } from '@/settings/TripSettings';
-import { ask, Busy, Button, Group, Missing, Page, Refusal } from '@/ui';
+import { ask, Busy, Button, Group, Inset, Missing, Page, Refusal } from '@/ui';
 
 const DELETE_CAVEAT =
   'Its events, clips and positions stay on the install, and it can be restored until its retention ends.';
@@ -196,7 +196,11 @@ function UnitSettingsForm({
       <Refusal inset>
         {localError ?? save.error ?? remove.error ?? accessError ?? readOnlyNote}
       </Refusal>
-      {accessError ? <Button label="Try again" kind="plain" onPress={retryAccess} /> : null}
+      {accessError ? (
+        <Inset>
+          <Button label="Try again" kind="plain" onPress={retryAccess} />
+        </Inset>
+      ) : null}
       <CameraSettings unit={base} canWrite={canWrite} draftMounted={draftMounted} />
       <ConnectionSettings unit={base} />
       {canWrite ? (
@@ -253,8 +257,10 @@ export default function Settings() {
     if (decision.state === 'unavailable') {
       return (
         <Page>
-          <Missing>{decision.message}</Missing>
-          <Button label="Try again" kind="plain" onPress={access.reload} />
+          <Refusal inset>{decision.message}</Refusal>
+          <Inset>
+            <Button label="Try again" kind="plain" onPress={access.reload} />
+          </Inset>
         </Page>
       );
     }

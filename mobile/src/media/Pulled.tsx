@@ -20,7 +20,7 @@ import {
   pullRequestQuery,
 } from '@/media/pulls';
 import { to } from '@/navigation/routes';
-import { ask, Busy, Button, Empty, Group, ListRow, Refusal } from '@/ui';
+import { ask, Busy, Button, Empty, Group, Inset, ListRow, Refusal } from '@/ui';
 
 export function Pulled() {
   const { base, phase, lost, readerTimezone } = useSession();
@@ -170,15 +170,17 @@ export function Pulled() {
   const refusal = load.error ?? notice;
   const shown = requests.filter((request) => !removed.has(request.id));
   return (
-    <Group note="A camera that is offline is asked again as soon as it dials in. Status comes from the install; this phone does not keep a pull going in the background.">
+    <>
       {mayAct ? (
-        <ListRow
-          title="Request a pull"
-          subtitle="Choose a unit, channels, a period, mode and quality."
-          icon="sdcard.fill"
-          iconTone="info"
-          onPress={go(to('pull'))}
-        />
+        <Group>
+          <ListRow
+            title="Request a pull"
+            subtitle="Choose a unit, channels, a period, mode and quality."
+            icon="sdcard.fill"
+            iconTone="info"
+            onPress={go(to('pull'))}
+          />
+        </Group>
       ) : null}
       <PullFilterFields
         filters={filters}
@@ -186,31 +188,37 @@ export function Pulled() {
         units={units.data}
         groups={groups.data}
       />
-      <Refusal>{refusal}</Refusal>
-      <Refusal>{units.error}</Refusal>
-      <Refusal>{groups.error}</Refusal>
-      {refusal || shown.length > 0 ? null : (
-        <Empty icon="sdcard">No pulls match these filters.</Empty>
-      )}
-      {shown.map((request) => {
-        const state = PULL_STATUS[request.status];
-        const progress = pullProgress(request.progress);
-        return (
-          <ListRow
-            key={request.id}
-            title={request.vehicleName}
-            subtitle={`${dateTime(request.from, readerTimezone ?? undefined)}–${time(request.to, readerTimezone ?? undefined)} · ch ${request.channels.join(', ')} · ${pullStateDetail(request)}`}
-            subtitleTone={request.status === 'failed' ? 'danger' : undefined}
-            lines={2}
-            icon={state.icon}
-            iconTone={state.tone}
-            value={request.status === 'running' ? `${Math.round(progress * 100)}%` : state.label}
-            progress={request.status === 'running' ? progress : undefined}
-            onPress={() => choose(request)}
-          />
-        );
-      })}
-      {more ? <Button label="Load more" kind="plain" onPress={next} /> : null}
-    </Group>
+      <Refusal inset>{refusal}</Refusal>
+      <Refusal inset>{units.error}</Refusal>
+      <Refusal inset>{groups.error}</Refusal>
+      <Group note="A camera that is offline is asked again as soon as it dials in. Status comes from the install; this phone does not keep a pull going in the background.">
+        {refusal || shown.length > 0 ? null : (
+          <Empty icon="sdcard">No pulls match these filters.</Empty>
+        )}
+        {shown.map((request) => {
+          const state = PULL_STATUS[request.status];
+          const progress = pullProgress(request.progress);
+          return (
+            <ListRow
+              key={request.id}
+              title={request.vehicleName}
+              subtitle={`${dateTime(request.from, readerTimezone ?? undefined)}–${time(request.to, readerTimezone ?? undefined)} · ch ${request.channels.join(', ')} · ${pullStateDetail(request)}`}
+              subtitleTone={request.status === 'failed' ? 'danger' : undefined}
+              lines={2}
+              icon={state.icon}
+              iconTone={state.tone}
+              value={request.status === 'running' ? `${Math.round(progress * 100)}%` : state.label}
+              progress={request.status === 'running' ? progress : undefined}
+              onPress={() => choose(request)}
+            />
+          );
+        })}
+        {more ? (
+          <Inset>
+            <Button label="Load more" kind="plain" onPress={next} />
+          </Inset>
+        ) : null}
+      </Group>
+    </>
   );
 }

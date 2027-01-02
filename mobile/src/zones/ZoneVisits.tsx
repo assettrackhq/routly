@@ -9,7 +9,7 @@ import { VISITS_OVERLAP_NOTE, visitDurationMs, visitIsOpen } from '@/domain/zone
 import { useDebounced } from '@/lib/debounced';
 import { dateTime, dayChoices, dayOf, duration, time } from '@/lib/format';
 import { GUTTER, SPACE } from '@/theme';
-import { Busy, Button, Chips, Empty, Group, ListRow, Refusal, Row, Search } from '@/ui';
+import { Busy, Button, Chips, Empty, Group, Inset, ListRow, Refusal, Row, Search } from '@/ui';
 import { visitQuery } from './visits';
 
 export function ZoneVisits({ zoneId }: { zoneId: string }) {
@@ -50,11 +50,17 @@ export function ZoneVisits({ zoneId }: { zoneId: string }) {
 
   return (
     <Group title="Visits" note={VISITS_OVERLAP_NOTE}>
-      <View style={{ paddingHorizontal: GUTTER, paddingVertical: SPACE.sm, gap: SPACE.sm }}>
+      <View style={{ paddingHorizontal: GUTTER, paddingTop: SPACE.sm }}>
         <Search value={text} onChangeText={setText} placeholder="Search units" />
+      </View>
+      <View style={{ paddingVertical: SPACE.sm }}>
         <Chips label="Day" choices={days} chosen={day} onChoose={setDay} />
       </View>
-      {failure ? <Refusal>{failure}</Refusal> : null}
+      {failure ? (
+        <Inset>
+          <Refusal>{failure}</Refusal>
+        </Inset>
+      ) : null}
       {reading.loading || reading.pending ? <Busy label="Asking the install for visits…" /> : null}
       {data && data.visits.length === 0 ? (
         <Empty>
@@ -83,27 +89,29 @@ export function ZoneVisits({ zoneId }: { zoneId: string }) {
         );
       })}
       {data && data.total > 0 ? (
-        <View style={{ paddingHorizontal: GUTTER, paddingVertical: SPACE.sm, gap: SPACE.sm }}>
-          <Row between>
-            <Button
-              label="Previous page"
-              kind="tinted"
-              disabled={page <= 1}
-              onPress={() => setPage(Math.max(1, page - 1))}
-            />
-            <Button
-              label="Next page"
-              kind="tinted"
-              disabled={page >= pages}
-              onPress={() => setPage(page + 1)}
-            />
-          </Row>
+        <>
+          <View style={{ paddingHorizontal: GUTTER, paddingVertical: SPACE.sm }}>
+            <Row between>
+              <Button
+                label="Previous page"
+                kind="tinted"
+                disabled={page <= 1}
+                onPress={() => setPage(Math.max(1, page - 1))}
+              />
+              <Button
+                label="Next page"
+                kind="tinted"
+                disabled={page >= pages}
+                onPress={() => setPage(page + 1)}
+              />
+            </Row>
+          </View>
           <ListRow
             title="Page"
             value={`${data.page} of ${pages} · ${data.total} ${data.total === 1 ? 'visit' : 'visits'}`}
             chevron={false}
           />
-        </View>
+        </>
       ) : null}
     </Group>
   );

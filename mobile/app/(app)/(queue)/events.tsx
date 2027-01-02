@@ -153,11 +153,10 @@ export default function Events() {
           }
           renderSectionHeader={({ section }) => (
             <Txt
-              face="footnote"
+              face="section"
               tone="muted"
-              weight="600"
               heading
-              style={{ paddingHorizontal: GUTTER, paddingTop: SPACE.lg, paddingBottom: SPACE.xs }}
+              style={{ paddingHorizontal: GUTTER, paddingTop: SPACE.lg, paddingBottom: SPACE.sm }}
             >
               {section.title}
             </Txt>

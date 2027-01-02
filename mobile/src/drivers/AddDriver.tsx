@@ -5,6 +5,7 @@ import { useSend } from '@/api/hooks';
 import type { Driver } from '@/api/schema';
 import { feel } from '@/lib/feel';
 import { useUnsavedChanges } from '@/navigation/unsaved';
+import { SPACE } from '@/theme';
 import { Button, Group, Inset, Page, Refusal, RowField } from '@/ui';
 import { blankDriver, driverBody, driverDirty, driverError } from './drafts';
 
@@ -57,7 +58,7 @@ export function AddDriver({
         />
       </Group>
       <Refusal inset>{localError ?? save.error}</Refusal>
-      <Inset gap={8}>
+      <Inset gap={SPACE.sm}>
         <Button
           label="Save driver"
           busy={save.busy}

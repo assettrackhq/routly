@@ -140,6 +140,7 @@ vi.mock('@/ui', () => ({
     return <button type="button">{props.label}</button>;
   },
   Empty: ({ children }: Children) => <div>{children}</div>,
+  Inset: ({ children }: Children) => <div>{children}</div>,
   ask: (title: string, picks: Menu['picks'], choose: Menu['choose'], message?: string) => {
     probe.menus.push({ title, picks, choose, message });
   },

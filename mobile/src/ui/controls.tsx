@@ -48,7 +48,7 @@ export function Button({
           backgroundColor: fill,
           borderRadius: RADIUS.md,
           borderCurve: 'continuous',
-          minHeight: kind === 'plain' || kind === 'danger' ? TOUCH - 10 : TOUCH + 6,
+          minHeight: kind === 'plain' || kind === 'danger' ? TOUCH : TOUCH + 6,
           justifyContent: 'center',
           alignItems: 'center',
           paddingHorizontal: GUTTER,
@@ -92,8 +92,8 @@ export function Tap({
       accessibilityLabel={label}
       testID={label}
       onPress={onPress}
-      hitSlop={SPACE.sm}
       style={({ pressed }) => [
+        { minWidth: TOUCH, minHeight: TOUCH, alignItems: 'center', justifyContent: 'center' },
         highlight
           ? { backgroundColor: pressed ? c.subtle : 'transparent' }
           : { opacity: pressed ? 0.4 : 1 },

@@ -95,6 +95,7 @@ vi.mock('@/ui', () => ({
     return <div>{children}</div>;
   },
   Icon: () => null,
+  Inset: ({ children }: { children?: ReactNode }) => <div>{children}</div>,
   ListRow: (props: Row) => {
     native.rows.push(props);
     return <div>{props.subtitle}</div>;

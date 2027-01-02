@@ -7,6 +7,7 @@ import { useSession } from '@/api/session';
 import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { useUnsavedChanges } from '@/navigation/unsaved';
+import { SPACE } from '@/theme';
 import { Button, Group, Inset, ListRow, Refusal, RowField } from '@/ui';
 import { driverDirty, driverDraft, driverError, driverPatch, driverPersonReducer } from './drafts';
 import { STATUS_LABELS } from './labels';
@@ -115,7 +116,7 @@ export function DriverPerson({
       </Group>
       <Refusal inset>{localError ?? save.error}</Refusal>
       {writable ? (
-        <Inset gap={8}>
+        <Inset gap={SPACE.sm}>
           <Button
             label="Save"
             busy={save.busy}

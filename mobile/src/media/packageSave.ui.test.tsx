@@ -39,6 +39,7 @@ vi.mock('@/ui', () => ({
     subtitle?: string;
     onPress?: () => void;
   }) => createElement('button', { type: 'button', onPress }, title, subtitle),
+  Inset: ({ children }: { children: ReactNode }) => createElement('div', null, children),
   Refusal: ({ children }: { children: ReactNode }) => createElement('refusal', null, children),
   Txt: ({ children }: { children: ReactNode }) => createElement('outcome', null, children),
 }));

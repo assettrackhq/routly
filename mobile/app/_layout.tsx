@@ -70,19 +70,22 @@ export default function Root() {
 }
 
 // Replaces the whole tree below the root, providers included, so it brings its own theme.
-export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+export function ErrorBoundary({ retry, error }: ErrorBoundaryProps) {
   return (
     <ThemeProvider>
-      <Fallback retry={retry} />
+      <Fallback retry={retry} error={error} />
     </ThemeProvider>
   );
 }
 
-function Fallback({ retry }: { retry: () => Promise<void> }) {
+function Fallback({ retry, error }: { retry: () => Promise<void>; error?: Error }) {
   const { c } = useTheme();
+  const cause = error?.message?.trim();
   return (
     <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.background }}>
-      <Empty icon="exclamationmark.triangle">Something went wrong on this screen.</Empty>
+      <Empty icon="exclamationmark.triangle">
+        {cause ? `This screen failed to draw. ${cause}` : 'This screen failed to draw.'}
+      </Empty>
       <View style={{ alignItems: 'center' }}>
         <Button label="Try again" kind="tinted" onPress={() => void retry()} />
       </View>

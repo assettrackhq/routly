@@ -16,21 +16,8 @@ import {
   secondAt,
   wallClock,
 } from '@/recordings/state';
-import { SPACE } from '@/theme';
-import {
-  Busy,
-  Button,
-  Chips,
-  Empty,
-  Field,
-  Frame,
-  Group,
-  Inset,
-  ListRow,
-  Page,
-  Refusal,
-  Txt,
-} from '@/ui';
+import { RADIUS, SPACE } from '@/theme';
+import { Busy, Button, Chips, Empty, Field, Group, Inset, ListRow, Page, Refusal, Txt } from '@/ui';
 import { FrameImage } from './parts';
 
 type Request = { channel: number; at: string; attempt: number; owner: string };
@@ -266,7 +253,14 @@ export default function Recordings() {
                   {current.name} · {nameOf(current, requested.channel)} ·{' '}
                   {dateTime(requested.at, zone)}:{wallClock(requested.at, zone).slice(-2)}
                 </Txt>
-                <Frame height={240}>
+                <View
+                  style={{
+                    height: 240,
+                    borderRadius: RADIUS.md,
+                    borderCurve: 'continuous',
+                    overflow: 'hidden',
+                  }}
+                >
                   <FrameImage
                     uri={still.uri}
                     label={`${current.name}, ${nameOf(current, requested.channel)}, ${wallClock(requested.at, zone)}, ${readerTimezone ?? 'phone time zone'}`}
@@ -277,7 +271,7 @@ export default function Recordings() {
                       );
                     }}
                   />
-                </Frame>
+                </View>
                 <Txt face="footnote" tone="muted" tabular>
                   {bytes(still.byteCount)} returned by this read.
                 </Txt>

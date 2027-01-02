@@ -13,8 +13,9 @@ export interface Face {
 
 /**
  * Sizes, line heights and tracking are the system text styles at the default Dynamic Type step.
- * The tracking matters more than it looks: San Francisco tightens as it grows and loosens as it
- * shrinks, so body set at zero tracking reads as a web page in a phone, not as a phone.
+ * The tracking matters more than it looks: SF Pro's tracking is U-shaped, negative through the
+ * text sizes and positive on display sizes, so body set at zero tracking reads as a web page in a
+ * phone, not as a phone.
  * Roles that lay a screen out are capped tighter than roles that only carry prose, so a large
  * accessibility step grows the words without breaking the grid they sit in.
  */
@@ -27,8 +28,8 @@ export const TYPE = {
     maxScale: 1.8,
     letterSpacing: -0.08,
   },
-  subhead: { fontSize: 15, lineHeight: 20, fontWeight: '400', maxScale: 1.8, letterSpacing: -0.24 },
-  callout: { fontSize: 16, lineHeight: 21, fontWeight: '400', maxScale: 1.8, letterSpacing: -0.32 },
+  subhead: { fontSize: 15, lineHeight: 20, fontWeight: '400', maxScale: 1.8, letterSpacing: -0.23 },
+  callout: { fontSize: 16, lineHeight: 21, fontWeight: '400', maxScale: 1.8, letterSpacing: -0.31 },
   body: { fontSize: 17, lineHeight: 22, fontWeight: '400', maxScale: 2, letterSpacing: -0.43 },
   headline: {
     fontSize: 17,
@@ -37,8 +38,8 @@ export const TYPE = {
     maxScale: 1.6,
     letterSpacing: -0.43,
   },
-  title2: { fontSize: 22, lineHeight: 28, fontWeight: '700', maxScale: 1.4, letterSpacing: -0.5 },
-  large: { fontSize: 34, lineHeight: 41, fontWeight: '700', maxScale: 1.2, letterSpacing: -0.7 },
+  title2: { fontSize: 22, lineHeight: 28, fontWeight: '700', maxScale: 1.4, letterSpacing: -0.26 },
+  large: { fontSize: 34, lineHeight: 41, fontWeight: '700', maxScale: 1.2, letterSpacing: 0.4 },
   /** A section heading over a group of rows: the quiet line Settings puts above every card. */
   section: {
     fontSize: 13,

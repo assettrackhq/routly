@@ -9,6 +9,7 @@ import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { usePaged, usePaging } from '@/lib/pages';
 import { useUnsavedChanges } from '@/navigation/unsaved';
+import { SPACE } from '@/theme';
 import { ask, Button, Chips, Group, Inset, ListRow, Refusal, RowField } from '@/ui';
 import { assignmentBody, assignmentDirty, assignmentDraft, assignmentPatch } from './drafts';
 import { assignmentRange, SOURCE_LABELS } from './labels';
@@ -175,19 +176,17 @@ export function DriverAssignments({ driverId, canWrite }: { driverId: string; ca
                   chevron={false}
                 />
                 {vehicles.length > 0 ? (
-                  <Inset gap={8}>
-                    <Chips
-                      choices={vehicles.map((vehicle) => ({
-                        value: vehicle.id,
-                        label: vehicle.name,
-                      }))}
-                      chosen={draft.vehicleId || null}
-                      onChoose={(vehicleId) =>
-                        setDraft((held) => ({ ...held, vehicleId: vehicleId ?? '' }))
-                      }
-                      label="Vehicle"
-                    />
-                  </Inset>
+                  <Chips
+                    choices={vehicles.map((vehicle) => ({
+                      value: vehicle.id,
+                      label: vehicle.name,
+                    }))}
+                    chosen={draft.vehicleId || null}
+                    onChoose={(vehicleId) =>
+                      setDraft((held) => ({ ...held, vehicleId: vehicleId ?? '' }))
+                    }
+                    label="Vehicle"
+                  />
                 ) : null}
               </>
             )}
@@ -207,7 +206,7 @@ export function DriverAssignments({ driverId, canWrite }: { driverId: string; ca
           <Refusal inset>
             {localError ?? post.error ?? patch.error ?? remove.error ?? units.error}
           </Refusal>
-          <Inset gap={8}>
+          <Inset gap={SPACE.sm}>
             <Button
               label={form.mode === 'add' ? 'Add assignment' : 'Save assignment'}
               busy={post.busy || patch.busy}

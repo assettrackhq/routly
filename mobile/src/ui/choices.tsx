@@ -60,6 +60,7 @@ export function Segments<T extends string>({
             accessibilityRole="button"
             accessibilityLabel={label ? `${label}, ${choice.label}` : undefined}
             accessibilityState={{ selected: on }}
+            hitSlop={{ top: SPACE.sm, bottom: SPACE.sm }}
             onPress={() => {
               if (!on) feel.select();
               onChoose(choice.value);
@@ -141,7 +142,7 @@ function CapsuleRow<T extends string>({
               borderRadius: RADIUS.pill,
               height: 32,
               justifyContent: 'center',
-              paddingHorizontal: SPACE.md + 2,
+              paddingHorizontal: SPACE.md,
               opacity: pressed ? 0.6 : 1,
             })}
           >

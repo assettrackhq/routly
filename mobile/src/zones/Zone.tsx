@@ -11,6 +11,7 @@ import { shortDistance } from '@/lib/format';
 import { ZoneMap } from '@/map';
 import { RecordMissing } from '@/navigation/RecordMissing';
 import { to } from '@/navigation/routes';
+import { SPACE } from '@/theme';
 import { Busy, Button, Group, Inset, ListRow, Page, Refusal, Txt } from '@/ui';
 import { DeleteZone } from './DeleteZone';
 import { useZoneReceipt } from './receipt';
@@ -135,7 +136,7 @@ function ZoneDetail({ id, createdAt }: { id: string; createdAt?: string }) {
       <ZoneMap
         zone={held}
         fallback={
-          <Txt face="subhead" tone="muted" align="center" style={{ padding: 16 }}>
+          <Txt face="subhead" tone="muted" align="center" style={{ padding: SPACE.lg }}>
             The map is unavailable. The shape is still described below.
           </Txt>
         }

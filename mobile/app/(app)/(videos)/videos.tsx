@@ -25,6 +25,7 @@ import {
   Empty,
   Group,
   Icon,
+  Inset,
   ListRow,
   Pill,
   Refusal,
@@ -84,23 +85,27 @@ function Saved({ header }: { header: React.ReactElement }) {
               onChoose={setVisibility}
               label="Retention filter"
             />
-            {totals.data ? (
-              <ListRow
-                title="Held files on this install"
-                value={`${totals.data.held} · ${bytes(totals.data.sizeBytes)}`}
-                chevron={false}
-              />
-            ) : null}
-            {visibility === 'held' ? (
-              <ListRow
-                title="Showing held stories on loaded pages"
-                subtitle="Load more to include earlier stories; the totals above cover the whole install."
-                chevron={false}
-              />
-            ) : null}
           </View>
-          <Refusal>{load.error}</Refusal>
-          <Refusal>{totals.error}</Refusal>
+          {totals.data || visibility === 'held' ? (
+            <Group>
+              {totals.data ? (
+                <ListRow
+                  title="Held files on this install"
+                  value={`${totals.data.held} · ${bytes(totals.data.sizeBytes)}`}
+                  chevron={false}
+                />
+              ) : null}
+              {visibility === 'held' ? (
+                <ListRow
+                  title="Showing held stories on loaded pages"
+                  subtitle="Load more to include earlier stories; the totals above cover the whole install."
+                  chevron={false}
+                />
+              ) : null}
+            </Group>
+          ) : null}
+          <Refusal inset>{load.error}</Refusal>
+          <Refusal inset>{totals.error}</Refusal>
         </View>
       }
       ItemSeparatorComponent={RowDivider}
@@ -114,7 +119,11 @@ function Saved({ header }: { header: React.ReactElement }) {
         )
       }
       ListFooterComponent={
-        more ? <Button label="Load more" kind="plain" onPress={next} /> : undefined
+        more ? (
+          <Inset>
+            <Button label="Load more" kind="plain" onPress={next} />
+          </Inset>
+        ) : undefined
       }
       onEndReachedThreshold={0.5}
       onEndReached={next}
@@ -175,7 +184,7 @@ export function Shared() {
   const now = Date.now();
   return (
     <Group note="A link's password is shown once when it is made. If it is lost, it cannot be recovered. Revoked and expired links stay in this history.">
-      <Refusal>{refusal}</Refusal>
+      <Refusal inset>{refusal}</Refusal>
       {load.data ? (
         <ListRow
           title={`${load.data.active} active of ${load.data.total} ${load.data.total === 1 ? 'link' : 'links'} ever made`}
@@ -204,7 +213,11 @@ export function Shared() {
           />
         );
       })}
-      {more ? <Button label="Load more" kind="plain" onPress={next} /> : null}
+      {more ? (
+        <Inset>
+          <Button label="Load more" kind="plain" onPress={next} />
+        </Inset>
+      ) : null}
     </Group>
   );
 }
