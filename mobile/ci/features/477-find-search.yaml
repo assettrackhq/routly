@@ -1,0 +1,206 @@
+appId: app.routly.mobile
+---
+- runFlow: _start.yaml
+- openLink: routly://find
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Place entry"
+    timeout: 60000
+- tapOn: "Place entry, Coordinates"
+- tapOn:
+    id: "Latitude, longitude"
+- inputText: "36.72, -4.42"
+- pressKey: Enter
+- takeScreenshot: 01-form-coordinates
+- repeat:
+    while:
+      notVisible: "Radius in metres, 250"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
+- tapOn: "Radius in metres, 250"
+- swipe:
+    start: 50%, 90%
+    end: 50%, 35%
+    duration: 500
+- tapOn:
+    id: "Day .*blank means today"
+- inputText: "2026-12-24"
+- pressKey: Enter
+- repeat:
+    while:
+      notVisible: "Select Evidence vehicle 2"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
+- tapOn: "Select Evidence vehicle 2"
+- repeat:
+    while:
+      notVisible: "Find passages"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
+- tapOn: "Find passages"
+- repeat:
+    while:
+      notVisible: "1 passage"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
+- assertVisible: ".*Evidence vehicle 2 · CI-2.*180 m.*42 km/h.*"
+- scrollUntilVisible:
+    element:
+      text: "Get clip"
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: 02-results
+- tapOn: "Get clip"
+- extendedWaitUntil:
+    visible: "Asked the SD card. The clip lands under Videos › Pulled."
+    timeout: 30000
+- assertVisible: "Open clip"
+- assertVisible: "Open pulled clips"
+- takeScreenshot: 03-clip-asked
+- tapOn: "Open clip"
+- extendedWaitUntil:
+    visible: "SD pull around the pass"
+    timeout: 60000
+- openLink: routly://find
+- runFlow:
+    when:
+      visible: "Open in “Routly”?"
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "Asked the SD card. The clip lands under Videos › Pulled."
+    timeout: 30000
+- assertVisible: "Deselect Evidence vehicle 2"
+- takeScreenshot: 04-state-survives
+- scrollUntilVisible:
+    element:
+      text: "Within 250 m of the chosen place."
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "Within 250 m of the chosen place."
+- repeat:
+    while:
+      notVisible: "36.72, -4.42"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 85%
+          duration: 500
+- assertVisible: "36.72, -4.42"
+- tapOn:
+    id: "Latitude, longitude"
+- eraseText: 20
+- inputText: "36.73, -4.43"
+- pressKey: Enter
+- repeat:
+    while:
+      notVisible: "Find passages"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
+- tapOn: "Find passages"
+- repeat:
+    while:
+      notVisible: "Nobody came inside the ring in that window."
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
+- assertVisible: "0 passages"
+- takeScreenshot: 05-empty
+- repeat:
+    while:
+      notVisible: "36.73, -4.43"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 85%
+          duration: 500
+- tapOn:
+    id: "Latitude, longitude"
+- eraseText: 20
+- inputText: "36.74, -4.44"
+- pressKey: Enter
+- repeat:
+    while:
+      notVisible: "Find passages"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
+- tapOn: "Find passages"
+- repeat:
+    while:
+      notVisible: "Try this search again"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
+- assertVisible: "The install refused this place or search window. The place is outside the searchable area."
+- takeScreenshot: 06-invalid-place
+- repeat:
+    while:
+      notVisible: "36.74, -4.44"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 30%
+          end: 50%, 85%
+          duration: 500
+- tapOn:
+    id: "Latitude, longitude"
+- eraseText: 20
+- inputText: "36.75, -4.45"
+- pressKey: Enter
+- repeat:
+    while:
+      notVisible: "Find passages"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
+- tapOn: "Find passages"
+- repeat:
+    while:
+      notVisible: "Try this search again"
+    times: 15
+    commands:
+      - swipe:
+          start: 50%, 90%
+          end: 50%, 35%
+          duration: 500
+- assertVisible: "The install could not be reached. Try again."
+- takeScreenshot: 07-failed
