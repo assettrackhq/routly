@@ -3,12 +3,14 @@
 import type { FixtureReply } from '../fixtures';
 import { commandHistoryReply } from './commandHistory';
 import { dashboardsReply } from './dashboards';
+import { sensorHistoryReply } from './sensorHistory';
 import { tripSensorsReply } from './tripSensors';
 import { unitViewsReply } from './unitViews';
 
 export const FEATURE_REPLIES: readonly FixtureReply[] = [
   commandHistoryReply,
   dashboardsReply,
+  sensorHistoryReply,
   tripSensorsReply,
   unitViewsReply,
 ];
