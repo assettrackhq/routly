@@ -24,9 +24,10 @@ against a known physical reference stays with #562.
 | Template sensor read-only    | Pass    | Cargo temperature reads "Template Cold chain" and "Calibration editing: Read only" with "Template sensor from Cold chain; templates are changed in the Routly console." and no edit control                                                                 | [07](496-sensor-history/07-template-read-only.jpg) |
 | No sensors and no permission | Pass    | On unit 2 the screen says "This screen needs sensors.write, which your viewer role does not allow." above "This unit has no sensor history to chart for the period." and "This unit has no sensors. Sensors and templates are added in the Routly console." | [08](496-sensor-history/08-no-sensors.jpg)         |
 
-Could not photograph the offline-save and read-error screens (they need a transport failure rather
-than a fixture answer) or known-reference physical calibration, which needs a real device and stays
-with #562.
+Not photographed: the read-error screens, which the fixture already produces on unit 3
+(`routly://unit/fixture-3/sensors` answers 500 for definitions and history) but this run did not
+open; the offline-save screen, which needs a transport failure rather than a fixture answer; and
+known-reference physical calibration, which needs a real device and stays with #562.
 
 ## Reproduce
 
