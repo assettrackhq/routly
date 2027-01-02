@@ -549,13 +549,17 @@ it.each([
   }
   expect(await seen(alertId)).toEqual(one.firing);
 
-  await dropPositionsBefore(at(35));
+  // Expire the telemetry at 20 while its report still supplies the state up to 30.
+  await send({ positions: [position(ident, 22)] }, 22);
+  await dropPositionsBefore(at(25));
   expect({
-    stored: await db.select().from(sensorChange).where(eq(sensorChange.ident, ident)),
+    positions: (
+      await db.select().from(telemetry).where(eq(telemetry.ident, ident)).orderBy(asc(telemetry.at))
+    ).map((row) => row.at),
     named: Object.fromEntries(await lastNamedCarried(ident, [one.parameter], at(20), true)),
     captured: Object.fromEntries(await lastCaptured(ident, [one.parameter], at(20), true)),
   }).toEqual({
-    stored: expect.any(Array),
+    positions: [at(22), at(30)],
     named: { [one.parameter]: one.current },
     captured: {},
   });
@@ -738,9 +742,20 @@ it('keeps a genuine report behind the newest restoration at retention', async ()
       .where(eq(sensorChange.ident, ident))
       .orderBy(asc(sensorChange.at)),
   ).toEqual([
-    { at: at(5), value: false, reported: true },
     { at: at(20), value: true, reported: true },
     { at: at(30), value: false, reported: false },
+  ]);
+  const { lastCarried, paramsAlong } = await import('./paramsRead.js');
+  expect(await paramsAlong(ident, [at(35)])).toEqual([{ 'din.1': false }]);
+  expect(await lastCarried(ident, ['din.1'], at(35), false)).toEqual(new Map([['din.1', true]]));
+  expect(await stateAt(ident, at(40), refs, false)).toEqual({ 'sensor:Digital one': 1 });
+
+  // A late report after the restoration must give the omitted message at 40 its value back.
+  await delayed(ident, 32, 45, { 'din.1': true });
+  await dropPositionsBefore(at(35));
+  expect(await paramsAlong(ident, [at(35), at(40)])).toEqual([
+    { 'din.1': true },
+    { 'din.1': false },
   ]);
   expect(await stateAt(ident, at(40), refs, false)).toEqual({ 'sensor:Digital one': 1 });
 });
@@ -791,7 +806,7 @@ it.each([
   },
 );
 
-it('keeps a change and its unchanged report made in one batch after retention', async () => {
+it('keeps the last unchanged report made in one batch after retention', async () => {
   const ident = 'n9m-state-unchanged-in-first-batch';
   await n9m(ident);
   const params = { 'din.1': true, 'engine.ignition.status': true };
@@ -899,11 +914,7 @@ it('does not reactivate earlier din.1 or Ignition captures after unchanged repor
         .select({ at: sensorChange.at, value: sensorChange.value, reported: sensorChange.reported })
         .from(sensorChange)
         .where(eq(sensorChange.ident, one.ident)),
-    ).toEqual([
-      { at: at(5), value: true, reported: true },
-      { at: at(10), value: true, reported: true },
-      { at: at(20), value: true, reported: true },
-    ]);
+    ).toEqual([{ at: at(20), value: true, reported: true }]);
     const { lastCarried } = await import('./paramsRead.js');
     expect(Object.fromEntries(await lastCarried(one.ident, [one.key], at(21), true))).toEqual({
       [one.key]: undefined,

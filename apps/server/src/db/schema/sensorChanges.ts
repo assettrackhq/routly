@@ -2,9 +2,9 @@ import { boolean, jsonb, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { byOrg, orgId, stamp } from './shared.js';
 
 /**
- * The device's own parameters, under the names docs/devices.md lists, kept only when one changes: a value
- * holds from its `at` until the next row for the same key. Most of them sit still for hours, and
- * a copy on every message was most of what telemetry weighed.
+ * Each report of a stored parameter, even when unchanged, and the restorations late intake adds.
+ * A value holds from `at` until the next row for the same key. Before the retention cut only the
+ * last row and the last genuine report survive; they coincide unless the last row is a restoration.
  */
 export const sensorChange = pgTable(
   'sensor_change',
