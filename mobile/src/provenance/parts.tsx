@@ -23,7 +23,7 @@ export const SENSOR_TEMPLATES_NOTE =
 /** A label above its wrapped value, inside a Group's card. */
 export function Fact({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <View style={{ paddingHorizontal: GUTTER, paddingVertical: SPACE.sm, gap: 2 }}>
+    <View style={{ paddingHorizontal: GUTTER, paddingVertical: SPACE.sm, gap: SPACE.xs }}>
       <Txt face="footnote" tone="muted">
         {title}
       </Txt>

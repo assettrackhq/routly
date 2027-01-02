@@ -1,7 +1,6 @@
 import type { MediaRow } from '@/api/schema';
 import { bytes } from '@/lib/format';
-import { GUTTER, SPACE } from '@/theme';
-import { Group, ListRow, Refusal, Txt } from '@/ui';
+import { Group, Inset, ListRow, Refusal, Txt } from '@/ui';
 import { packageFailure, preparePackage } from './package';
 import { useDownload } from './save';
 
@@ -45,11 +44,17 @@ export function PackageSave({ file }: { file: MediaRow }) {
           state.sheetOpen ? undefined : () => (state.busy ? state.cancel() : void state.start(file))
         }
       />
-      <Refusal>{state.error}</Refusal>
+      {state.error ? (
+        <Inset>
+          <Refusal>{state.error}</Refusal>
+        </Inset>
+      ) : null}
       {state.done === null ? null : (
-        <Txt face="footnote" tone="muted" style={{ padding: GUTTER, paddingTop: SPACE.sm }}>
-          {`The whole ${bytes(state.done)} archive reached the system save/share sheet. The sheet does not tell Routly whether a copy was saved or shared.`}
-        </Txt>
+        <Inset>
+          <Txt face="footnote" tone="muted">
+            {`The whole ${bytes(state.done)} archive reached the system save/share sheet. The sheet does not tell Routly whether a copy was saved or shared.`}
+          </Txt>
+        </Inset>
       )}
     </Group>
   );

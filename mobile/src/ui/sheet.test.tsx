@@ -32,6 +32,7 @@ vi.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: safeArea.bottom, left: 0 }),
 }));
 vi.mock('@/theme', () => ({
+  FIXED: { scrim: 'scrim' },
   GUTTER: 16,
   RADIUS: { lg: 16 },
   SPACE: { md: 12 },

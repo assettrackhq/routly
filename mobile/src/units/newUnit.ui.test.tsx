@@ -119,6 +119,7 @@ vi.mock('react-native', () => ({
       return probe.platform;
     },
   },
+  StyleSheet: { hairlineWidth: 0.5 },
 }));
 vi.mock('@/ui', () => ({
   ask: probe.asked,

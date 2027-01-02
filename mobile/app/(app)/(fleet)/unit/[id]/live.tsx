@@ -94,7 +94,6 @@ function Watching({ unit }: { unit: Unit }) {
         <Row gap={SPACE.sm}>
           <Button
             label={hd ? 'HD' : 'SD'}
-            icon="sparkles.tv"
             kind="tinted"
             onPress={() => setHd((on) => !on)}
             style={{ flex: 1 }}

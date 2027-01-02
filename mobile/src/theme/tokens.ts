@@ -105,6 +105,7 @@ export const FIXED = {
   inkDim: 'rgba(255, 255, 255, 0.7)',
   ground: '#000000',
   still: '#1c1c1e',
+  scrim: '#00000055',
 } as const;
 
 /** The two keyless basemaps, which is the whole reason there is no map account to hold. */

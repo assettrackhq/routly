@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Modal, ScrollView, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { People, UnitGroups, Units } from '@/api/schema';
 import { CARD_ORDER, CARD_STATUS, LEVEL, LEVEL_ORDER } from '@/domain/meta';
-import { GUTTER, SPACE, useTheme } from '@/theme';
-import { ask, Button, Group, ListRow, RowField, Txt } from '@/ui';
+import { GUTTER, RADIUS, SPACE, useTheme } from '@/theme';
+import { ask, Button, Group, Inset, ListRow, RowField, Txt } from '@/ui';
 import {
   type EventFilterName,
   type EventFilters,
@@ -50,9 +50,11 @@ function Many({
         />
       ))}
       {choices.length === 0 ? (
-        <Txt face="footnote" tone="muted">
-          The choices have not loaded yet; any identifiers entered above are preserved.
-        </Txt>
+        <Inset>
+          <Txt face="footnote" tone="muted">
+            The choices have not loaded yet; any identifiers entered above are preserved.
+          </Txt>
+        </Inset>
       ) : null}
     </Group>
   );
@@ -82,36 +84,47 @@ export function EventFilterFields({
   ];
   return (
     <>
-      <RowField
-        label="Search"
-        value={filters.q ?? ''}
-        onChangeText={set('q')}
-        placeholder="Type, unit, plate or address"
-      />
-      <RowField
-        label="Event type"
-        value={filters.type ?? ''}
-        onChangeText={set('type')}
-        placeholder="One exact type; the server lowercases it"
-      />
-      <RowField
-        label="From"
-        value={filters.from ?? ''}
-        onChangeText={set('from')}
-        placeholder="YYYY-MM-DD or ISO time"
-      />
-      <RowField
-        label="To"
-        value={filters.to ?? ''}
-        onChangeText={set('to')}
-        placeholder="YYYY-MM-DD or ISO time"
-      />
-      <RowField
-        label="Unit IDs"
-        value={filterValues(filters.units ?? filters.unit).join(',')}
-        onChangeText={(units) => change({ ...filters, units, unit: undefined })}
-        placeholder="Or select known units below"
-      />
+      <Group
+        title="Filter events"
+        note="Only the install's filters are sent. Counts omit state and assignee by contract."
+      >
+        <RowField
+          label="Search"
+          value={filters.q ?? ''}
+          onChangeText={set('q')}
+          placeholder="Type, unit, plate or address"
+        />
+        <RowField
+          label="Event type"
+          value={filters.type ?? ''}
+          onChangeText={set('type')}
+          placeholder="One exact type; the server lowercases it"
+        />
+        <RowField
+          label="From"
+          value={filters.from ?? ''}
+          onChangeText={set('from')}
+          placeholder="YYYY-MM-DD or ISO time"
+        />
+        <RowField
+          label="To"
+          value={filters.to ?? ''}
+          onChangeText={set('to')}
+          placeholder="YYYY-MM-DD or ISO time"
+        />
+        <RowField
+          label="Unit IDs"
+          value={filterValues(filters.units ?? filters.unit).join(',')}
+          onChangeText={(units) => change({ ...filters, units, unit: undefined })}
+          placeholder="Or select known units below"
+        />
+        <RowField
+          label="Group IDs"
+          value={filters.groups ?? ''}
+          onChangeText={set('groups')}
+          placeholder="Or select known groups below"
+        />
+      </Group>
       <Many
         title="Units"
         choices={
@@ -120,73 +133,69 @@ export function EventFilterFields({
         selected={filterValues(filters.units ?? filters.unit)}
         change={join('units')}
       />
-      <RowField
-        label="Group IDs"
-        value={filters.groups ?? ''}
-        onChangeText={set('groups')}
-        placeholder="Or select known groups below"
-      />
       <Many
         title="Unit groups"
         choices={groups?.groups.map((group) => ({ id: group.id, title: group.name })) ?? []}
         selected={filterValues(filters.groups)}
         change={join('groups')}
       />
-      <Button
-        label={`Severity: ${filters.severity ?? 'Any'}`}
-        kind="tinted"
-        onPress={() =>
-          ask(
-            'Minimum severity',
-            [...LEVEL_ORDER.map((level) => ({ label: LEVEL[level].label })), { label: 'Any' }],
-            (at) => {
-              if (at !== null)
-                set('severity')(
-                  at === LEVEL_ORDER.length ? '' : String(LEVEL[LEVEL_ORDER[at] ?? 'low'].floor),
+      <Inset gap={SPACE.sm}>
+        <Button
+          label={`Severity: ${filters.severity ?? 'Any'}`}
+          kind="tinted"
+          onPress={() =>
+            ask(
+              'Minimum severity',
+              [...LEVEL_ORDER.map((level) => ({ label: LEVEL[level].label })), { label: 'Any' }],
+              (at) => {
+                if (at !== null)
+                  set('severity')(
+                    at === LEVEL_ORDER.length ? '' : String(LEVEL[LEVEL_ORDER[at] ?? 'low'].floor),
+                  );
+              },
+            )
+          }
+        />
+        <Button
+          label={`Assignee: ${filters.assignee === 'none' ? 'Unassigned' : filters.assignee === 'self' ? 'My work' : (peopleChoices.find((user) => user.id === filters.assignee)?.title ?? filters.assignee ?? 'Any')}`}
+          kind="tinted"
+          disabled={!people && !self}
+          onPress={() =>
+            ask(
+              'Assignee',
+              [
+                ...peopleChoices.map(({ title: label }) => ({ label })),
+                ...(self ? [{ label: 'My work (open cards)' }] : []),
+                { label: 'Any' },
+              ],
+              (at) => {
+                if (at === null) return;
+                const myself = self ? peopleChoices.length : -1;
+                set('assignee')(
+                  at === myself
+                    ? 'self'
+                    : at === peopleChoices.length + (self ? 1 : 0)
+                      ? ''
+                      : (peopleChoices[at]?.id ?? ''),
                 );
-            },
-          )
-        }
-      />
-      <Button
-        label={`Assignee: ${filters.assignee === 'none' ? 'Unassigned' : filters.assignee === 'self' ? 'My work' : (peopleChoices.find((user) => user.id === filters.assignee)?.title ?? filters.assignee ?? 'Any')}`}
-        kind="tinted"
-        disabled={!people && !self}
-        onPress={() =>
-          ask(
-            'Assignee',
-            [
-              ...peopleChoices.map(({ title: label }) => ({ label })),
-              ...(self ? [{ label: 'My work (open cards)' }] : []),
-              { label: 'Any' },
-            ],
-            (at) => {
-              if (at === null) return;
-              const myself = self ? peopleChoices.length : -1;
-              set('assignee')(
-                at === myself
-                  ? 'self'
-                  : at === peopleChoices.length + (self ? 1 : 0)
-                    ? ''
-                    : (peopleChoices[at]?.id ?? ''),
-              );
-            },
-          )
-        }
-      />
-      <Button
-        label={`State: ${CARD_STATUS[filters.review].label}`}
-        kind="tinted"
-        onPress={() =>
-          ask(
-            'Review state',
-            CARD_ORDER.map((status) => ({ label: CARD_STATUS[status].label })),
-            (at) => {
-              if (at !== null) change({ ...filters, review: CARD_ORDER[at] ?? filters.review });
-            },
-          )
-        }
-      />
+              },
+            )
+          }
+        />
+        <Button
+          label={`State: ${CARD_STATUS[filters.review].label}`}
+          kind="tinted"
+          onPress={() =>
+            ask(
+              'Review state',
+              CARD_ORDER.map((status) => ({ label: CARD_STATUS[status].label })),
+              (at) => {
+                if (at !== null) change({ ...filters, review: CARD_ORDER[at] ?? filters.review });
+              },
+            )
+          }
+        />
+      </Inset>
     </>
   );
 }
@@ -228,7 +237,8 @@ export function EventFiltersSheet({
     );
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
-      <View
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1, justifyContent: 'flex-end' }}
         onTouchStart={(event) => {
           if (event.target === event.currentTarget) close();
@@ -237,36 +247,32 @@ export function EventFiltersSheet({
         <ScrollView
           style={{
             backgroundColor: c.background,
-            borderTopLeftRadius: 24,
-            borderTopRightRadius: 24,
+            borderTopLeftRadius: RADIUS.lg,
+            borderTopRightRadius: RADIUS.lg,
             maxHeight: '90%',
           }}
           contentContainerStyle={{
-            padding: GUTTER,
-            paddingBottom: SPACE.xxl + insets.bottom,
+            paddingVertical: SPACE.md,
+            paddingBottom: insets.bottom + SPACE.xxl,
             gap: SPACE.md,
           }}
           keyboardShouldPersistTaps="handled"
         >
-          <Group
-            title="Filter events"
-            note="Only the install's filters are sent. Counts omit state and assignee by contract."
-          >
-            <EventFilterFields
-              filters={draft}
-              change={setDraft}
-              units={units}
-              groups={groups}
-              people={people}
-              self={self}
-            />
-          </Group>
+          <EventFilterFields
+            filters={draft}
+            change={setDraft}
+            units={units}
+            groups={groups}
+            people={people}
+            self={self}
+          />
           <View
             style={{
               flexDirection: 'row',
               flexWrap: 'wrap',
               gap: SPACE.sm,
               justifyContent: 'flex-end',
+              marginHorizontal: GUTTER,
             }}
           >
             <Button label="Cancel" kind="plain" onPress={close} />
@@ -281,7 +287,7 @@ export function EventFiltersSheet({
             />
           </View>
         </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

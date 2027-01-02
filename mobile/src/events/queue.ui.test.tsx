@@ -125,6 +125,7 @@ vi.mock('expo-glass-effect', () => ({
 }));
 vi.mock('react-native', () => ({
   Modal: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  KeyboardAvoidingView: ({ children }: { children?: ReactNode }) => <>{children}</>,
   ScrollView: (props: {
     children?: ReactNode;
     contentContainerStyle?: Record<string, unknown>;

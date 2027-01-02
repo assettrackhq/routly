@@ -4,7 +4,7 @@ import { useSend } from '@/api/hooks';
 import type { MediaItem } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { feel } from '@/lib/feel';
-import { Group, ListRow, Refusal } from '@/ui';
+import { Group, Inset, ListRow, Refusal } from '@/ui';
 import {
   applyReturnedMedia,
   fileLabel,
@@ -94,7 +94,11 @@ export function MediaHold({
         chevron={false}
         onPress={busy ? undefined : () => void change()}
       />
-      <Refusal>{resultError ?? brief}</Refusal>
+      {(resultError ?? brief) ? (
+        <Inset>
+          <Refusal>{resultError ?? brief}</Refusal>
+        </Inset>
+      ) : null}
     </Group>
   );
 }

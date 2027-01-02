@@ -204,12 +204,12 @@ export function ReportDetail({ id }: { id: string }) {
             onPress={() => void startExport('md')}
           />
           {exporting && progress !== null ? (
-            <Txt face="footnote" tone="muted" style={{ paddingHorizontal: GUTTER }} tabular>
+            <Txt face="footnote" tone="muted" tabular>
               {`Downloading ${bytes(progress)}…`}
             </Txt>
           ) : null}
           {exported ? (
-            <Txt face="footnote" tone="muted" style={{ paddingHorizontal: GUTTER }}>
+            <Txt face="footnote" tone="muted">
               {`Handed ${exported} to the system sheet`}
             </Txt>
           ) : null}

@@ -87,6 +87,7 @@ vi.mock('@/ui', () => {
       );
     },
     Row: box,
+    Inset: box,
     Busy: ({ label }: { label?: string }) => <span>{label}</span>,
     Empty: box,
     Refusal: box,

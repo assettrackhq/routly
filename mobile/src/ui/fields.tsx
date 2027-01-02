@@ -10,6 +10,7 @@ import { Icon } from './icon';
 // What every input shares with the body text beside it.
 const TYPED = {
   fontSize: TYPE.body.fontSize,
+  lineHeight: TYPE.body.lineHeight,
   letterSpacing: TYPE.body.letterSpacing,
 } as const;
 
@@ -54,7 +55,7 @@ export function Field({
   const { c } = useTheme();
   const [focused, setFocused] = useState(false);
   return (
-    <View style={{ gap: SPACE.xs + 2 }}>
+    <View style={{ gap: SPACE.xs }}>
       <Txt face="footnote" tone="muted">
         {label}
       </Txt>
@@ -172,7 +173,7 @@ export function Search({
       style={{
         flexDirection: 'row',
         alignItems: 'center',
-        gap: SPACE.xs + 2,
+        gap: SPACE.sm,
         backgroundColor: c.subtle,
         // The pill and height of the system search bar in a navigation header, which Fleet wears.
         borderRadius: RADIUS.pill,

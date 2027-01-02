@@ -165,8 +165,8 @@ export function Pill({ label, tone, icon }: { label: string; tone: Tone; icon?: 
         backgroundColor: tint(colour),
         borderRadius: RADIUS.sm,
         borderCurve: 'continuous',
-        paddingHorizontal: SPACE.sm - 1,
-        paddingVertical: 3,
+        paddingHorizontal: SPACE.sm,
+        paddingVertical: SPACE.xs,
       }}
     >
       {icon ? <Icon name={icon} size={11} colour={colour} weight="bold" /> : null}

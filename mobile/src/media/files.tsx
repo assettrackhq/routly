@@ -3,8 +3,7 @@ import { MEDIA_SOURCE } from '@/domain/meta';
 import { go } from '@/flows/go';
 import { bytes, dateTime, duration } from '@/lib/format';
 import { to } from '@/navigation/routes';
-import { GUTTER, SPACE } from '@/theme';
-import { Group, ListRow, Refusal, Txt } from '@/ui';
+import { Group, Inset, ListRow, Refusal, Txt } from '@/ui';
 import { fileLabel } from './retention';
 import { useFileDownload } from './save';
 
@@ -38,39 +37,43 @@ export function FileDownload({ file }: { file: MediaRow }) {
           state.sheetOpen ? undefined : () => (state.busy ? state.cancel() : void state.start(file))
         }
       />
-      <Refusal>{state.error}</Refusal>
+      {state.error ? (
+        <Inset>
+          <Refusal>{state.error}</Refusal>
+        </Inset>
+      ) : null}
       {state.done === null ? null : (
-        <Txt face="footnote" tone="muted" style={{ padding: GUTTER }}>
-          {`The whole ${bytes(state.done)} file reached the system save/share sheet. The sheet does not tell Routly whether a copy was saved or shared.`}
-        </Txt>
+        <Inset>
+          <Txt face="footnote" tone="muted">
+            {`The whole ${bytes(state.done)} file reached the system save/share sheet. The sheet does not tell Routly whether a copy was saved or shared.`}
+          </Txt>
+        </Inset>
       )}
     </>
   );
 }
 
-function PlaceLinks({ file }: { file: MediaRow }) {
-  return (
-    <>
-      {file.vehicleId ? (
-        <ListRow
-          title={file.vehicleName ?? 'Unit'}
-          subtitle="Open the unit"
-          icon="car"
-          onPress={go(to('unit', { id: file.vehicleId }))}
-        />
-      ) : null}
-      {file.eventId ? (
-        <ListRow
-          title="Event"
-          subtitle="Open the event behind this story"
-          icon="exclamationmark.triangle"
-          iconTone="warning"
-          onPress={go(to('event', { id: file.eventId }))}
-        />
-      ) : null}
-    </>
-  );
-}
+const placeLinks = (file: MediaRow) => [
+  file.vehicleId ? (
+    <ListRow
+      key="unit"
+      title={file.vehicleName ?? 'Unit'}
+      subtitle="Open the unit"
+      icon="car"
+      onPress={go(to('unit', { id: file.vehicleId }))}
+    />
+  ) : null,
+  file.eventId ? (
+    <ListRow
+      key="event"
+      title="Event"
+      subtitle="Open the event behind this story"
+      icon="exclamationmark.triangle"
+      iconTone="warning"
+      onPress={go(to('event', { id: file.eventId }))}
+    />
+  ) : null,
+];
 
 export function FileDetails({
   file,
@@ -108,12 +111,14 @@ export function FileDetails({
         }
         chevron={false}
       />
-      <PlaceLinks file={file} />
+      {placeLinks(file)}
       {canDownload && file.status === 'ready' ? <FileDownload file={file} /> : null}
       {canDownload ? null : (
-        <Txt face="footnote" tone="muted" style={{ paddingHorizontal: GUTTER, padding: SPACE.sm }}>
-          Downloading requires media.download.
-        </Txt>
+        <Inset>
+          <Txt face="footnote" tone="muted">
+            Downloading requires media.download.
+          </Txt>
+        </Inset>
       )}
     </Group>
   );

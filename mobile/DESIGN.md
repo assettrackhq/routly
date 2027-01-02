@@ -40,9 +40,10 @@ line height, its weight, and the Dynamic Type step past which it would break its
 | `section` 13      | 18          | a group's quiet heading                           |
 | `caption` 12      | 16          | a pill, a map label                               |
 
-Every role carries Apple's own tracking, which is negative and grows tighter as the text grows
-(`body` −0.43, `large` −0.7). It is the one number that decides whether San Francisco reads as the
-system font or as a web font set in it, and no screen may override it.
+Every role carries SF Pro's own tracking, which is U-shaped: negative through the text sizes and
+positive on display sizes (`body` −0.43, `title2` −0.26, `large` +0.40). It is the one number that
+decides whether San Francisco reads as the system font or as a web font set in it, and no screen
+may override it.
 
 `maxFontSizeMultiplier` runs from 1.2 on `large` to 2 on `body`: the biggest text has the least room
 to grow, the smallest the most, which is what keeps a row legible at the largest accessibility step

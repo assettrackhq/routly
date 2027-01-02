@@ -1,11 +1,19 @@
 // A grouped list, the shape iOS puts almost everything in: a quiet heading, a card of rows, and
 // one line between rows that starts where the text does. The card is inset from the screen edge
 // and its heading and note are inset again, so they line up with the text in the rows.
-import { Children, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, type ReactNode } from 'react';
 import { Pressable, type StyleProp, View, type ViewStyle } from 'react-native';
 import { GUTTER, SPACE, TOUCH, type Tone, useTheme } from '@/theme';
 import { Card, Divider, Row, Txt } from './base';
 import { BADGE, Badge, Chevron, type SFSymbol } from './icon';
+
+/** Fragments a caller writes to share one condition still count as the rows they hold. */
+const flatten = (children: ReactNode): ReactNode[] =>
+  Children.toArray(children).flatMap((child) =>
+    isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment
+      ? flatten(child.props.children)
+      : [child],
+  );
 
 export function Group({
   title,
@@ -19,7 +27,7 @@ export function Group({
   children: ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  const rows = Children.toArray(children).filter(Boolean);
+  const rows = flatten(children).filter(Boolean);
   return (
     <View style={[{ gap: SPACE.sm, marginHorizontal: GUTTER }, style]}>
       {title ? (
@@ -28,15 +36,20 @@ export function Group({
         </Txt>
       ) : null}
       <Card padded={false}>
-        {rows.map((row, at) => (
-          // The array is the group's own children in their written order: nothing reorders or
-          // keys them but this map, so the index is the identity.
-          // biome-ignore lint/suspicious/noArrayIndexKey: the order is the list
-          <View key={at}>
-            {at > 0 ? <Divider inset={GUTTER} /> : null}
-            {row}
-          </View>
-        ))}
+        {rows.map((row, at) => {
+          const lead = isValidElement<{ icon?: unknown; leading?: unknown }>(row)
+            ? Boolean(row.props.icon || row.props.leading)
+            : false;
+          return (
+            // The array is the group's own children in their written order: nothing reorders or
+            // keys them but this map, so the index is the identity.
+            // biome-ignore lint/suspicious/noArrayIndexKey: the order is the list
+            <View key={at}>
+              {at > 0 ? <Divider inset={lead ? GUTTER + BADGE + SPACE.md : GUTTER} /> : null}
+              {row}
+            </View>
+          );
+        })}
       </Card>
       {note ? (
         <Txt face="footnote" tone="muted" style={{ paddingHorizontal: GUTTER }}>

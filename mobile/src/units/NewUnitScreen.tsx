@@ -10,6 +10,7 @@ import { useBack } from '@/navigation/back';
 import { to } from '@/navigation/routes';
 import { useUnsavedChanges } from '@/navigation/unsaved';
 import { CAMERA_COUNTS, CameraCountPicker } from '@/settings/CameraCountPicker';
+import { SPACE } from '@/theme';
 import { ask, Busy, Button, Group, Inset, ListRow, Missing, Page, Refusal, RowField } from '@/ui';
 import {
   blankNewUnit,
@@ -179,8 +180,12 @@ function NewUnitForm({
         />
       ) : null}
       <Refusal inset>{accessError ?? localError ?? save.error}</Refusal>
-      {accessError ? <Button label="Try again" kind="plain" onPress={retryAccess} /> : null}
-      <Inset gap={8}>
+      {accessError ? (
+        <Inset>
+          <Button label="Try again" kind="plain" onPress={retryAccess} />
+        </Inset>
+      ) : null}
+      <Inset gap={SPACE.sm}>
         <Button
           label="Add unit"
           busy={save.busy}
@@ -202,8 +207,10 @@ export default function NewUnitScreen() {
     if (decision.state === 'unavailable') {
       return (
         <Page>
-          <Missing>{decision.message}</Missing>
-          <Button label="Try again" kind="plain" onPress={access.reload} />
+          <Refusal inset>{decision.message}</Refusal>
+          <Inset>
+            <Button label="Try again" kind="plain" onPress={access.reload} />
+          </Inset>
         </Page>
       );
     }

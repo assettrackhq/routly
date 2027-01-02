@@ -218,7 +218,7 @@ export default function Fleet() {
               tone={section.warn ? 'warning' : 'muted'}
               heading
               style={{
-                paddingHorizontal: GUTTER * 2,
+                paddingHorizontal: GUTTER,
                 paddingTop: SPACE.lg,
                 paddingBottom: SPACE.sm,
               }}

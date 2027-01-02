@@ -35,6 +35,7 @@ vi.mock('@/ui', () => ({
   ListRow: ({ title, onPress }: { title: string; onPress?: () => void }) =>
     createElement('button', { type: 'button', onPress }, title),
   Refusal: ({ children }: { children: ReactNode }) => createElement('error', null, children),
+  Inset: ({ children }: { children: ReactNode }) => createElement('div', null, children),
 }));
 
 const unheld = {

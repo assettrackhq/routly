@@ -16,7 +16,7 @@ import { FileDetails, fileLabel } from '@/media/files';
 import { MediaHold } from '@/media/holdControl';
 import { PackageSave } from '@/media/packageSave';
 import { mediaFiles } from '@/media/retention';
-import { ShareOptions } from '@/media/shareOptions';
+import { useShareOptions } from '@/media/shareOptions';
 import { StoryEvent } from '@/media/storyEvent';
 import { useBack } from '@/navigation/back';
 import { RecordMissing } from '@/navigation/RecordMissing';
@@ -69,6 +69,15 @@ function Item({
   const zone = readerTimezone ?? undefined;
   const title = mediaTitle(item);
   const back = useBack('/videos');
+  const shareRows = useShareOptions({
+    busy: link.busy,
+    onShare: (preferences) =>
+      link.share(
+        shareable.map((file) => file.id),
+        name || title,
+        preferences,
+      ),
+  });
 
   const save = async () => {
     const went = await rename.send({ params: { id }, body: { title: name.trim() || null } });
@@ -135,18 +144,7 @@ function Item({
       ) : null}
       <Group>
         <ListRow title="Recorded" value={dateTime(item.startedAt, zone)} chevron={false} />
-        {shareable.length > 0 && access.can('media.share') ? (
-          <ShareOptions
-            busy={link.busy}
-            onShare={(preferences) =>
-              link.share(
-                shareable.map((file) => file.id),
-                name || title,
-                preferences,
-              )
-            }
-          />
-        ) : null}
+        {shareable.length > 0 && access.can('media.share') ? shareRows : null}
         {access.can('media.delete') ? (
           <ListRow
             title="Delete"

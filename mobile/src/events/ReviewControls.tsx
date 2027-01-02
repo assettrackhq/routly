@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { EventCard, EventReview, People, User } from '@/api/schema';
 import { useSession } from '@/api/session';
-import { ask, Button, Field, Group, ListRow, Refusal } from '@/ui';
+import { SPACE } from '@/theme';
+import { ask, Button, Field, Group, Inset, ListRow, Refusal } from '@/ui';
 import { changedReview, type ReviewField } from './query';
 
 export function ReviewControls({
@@ -78,29 +79,31 @@ export function ReviewControls({
         chevron={!busy}
       />
       <ListRow title="Outcome" value={card.event.outcome ?? 'None'} lines={3} chevron={false} />
-      <Field
-        label="What came of it"
-        value={outcome}
-        onChangeText={setOutcome}
-        placeholder="Record the outcome"
-        multiline
-        autoCapitalize="sentences"
-      />
-      <Button
-        label="Save outcome"
-        busy={busy}
-        disabled={!outcome.trim() || outcome.trim() === card.event.outcome}
-        onPress={() => edit('outcome', outcome.trim())}
-      />
-      {card.event.outcome !== null ? (
-        <Button
-          label="Clear outcome"
-          kind="plain"
-          disabled={busy}
-          onPress={() => edit('outcome', null)}
+      <Inset gap={SPACE.md}>
+        <Field
+          label="What came of it"
+          value={outcome}
+          onChangeText={setOutcome}
+          placeholder="Record the outcome"
+          multiline
+          autoCapitalize="sentences"
         />
-      ) : null}
-      <Refusal>{error}</Refusal>
+        <Button
+          label="Save outcome"
+          busy={busy}
+          disabled={!outcome.trim() || outcome.trim() === card.event.outcome}
+          onPress={() => edit('outcome', outcome.trim())}
+        />
+        {card.event.outcome !== null ? (
+          <Button
+            label="Clear outcome"
+            kind="plain"
+            disabled={busy}
+            onPress={() => edit('outcome', null)}
+          />
+        ) : null}
+        <Refusal>{error}</Refusal>
+      </Inset>
     </Group>
   );
 }

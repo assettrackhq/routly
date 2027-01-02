@@ -6,6 +6,7 @@ import { useSession } from '@/api/session';
 import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { useUnsavedChanges } from '@/navigation/unsaved';
+import { SPACE } from '@/theme';
 import { Button, Empty, Group, Inset, ListRow, Refusal, RowField, Segments } from '@/ui';
 import { identBody, identDirty, identDraft } from './drafts';
 import { IDENT_KIND_CHOICES, IDENT_KINDS } from './labels';
@@ -107,7 +108,7 @@ export function DriverIdentifiers({
         <>
           <Group title="New identifier">
             <ListRow title="Kind" chevron={false} />
-            <Inset gap={8}>
+            <Inset gap={SPACE.sm}>
               <Segments
                 choices={IDENT_KIND_CHOICES}
                 chosen={draft.kind}
@@ -139,7 +140,7 @@ export function DriverIdentifiers({
               </>
             ) : null}
           </Group>
-          <Inset gap={8}>
+          <Inset gap={SPACE.sm}>
             <Button label="Save identifier" busy={add.busy} onPress={() => void save()} />
             <Button label="Cancel" kind="plain" onPress={cancel} />
           </Inset>

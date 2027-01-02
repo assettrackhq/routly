@@ -36,7 +36,12 @@ vi.mock('@/media', () => ({
     media: probe.media,
   }),
 }));
-vi.mock('react-native', () => ({ View: 'View', Pressable: 'Pressable', Text: 'Text' }));
+vi.mock('react-native', () => ({
+  View: 'View',
+  Pressable: 'Pressable',
+  Text: 'Text',
+  StyleSheet: { hairlineWidth: 0.5 },
+}));
 vi.mock('@/ui', async () => {
   const { createElement } = await import('react');
   const { Pressable, Text, View } = await import('react-native');

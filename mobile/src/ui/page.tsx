@@ -11,6 +11,8 @@ export function Page({ children }: { children: ReactNode }) {
       contentContainerStyle={{ paddingVertical: GUTTER, gap: SPACE.xl }}
       contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="interactive"
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
     >
       {children}
     </ScrollView>

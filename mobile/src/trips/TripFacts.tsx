@@ -1,6 +1,6 @@
 import type { Measurement, Trip } from '@/api/schema';
 import { dateTime, distance, duration, speed } from '@/lib/format';
-import { Group, ListRow, Segments } from '@/ui';
+import { Group, Inset, ListRow, Segments } from '@/ui';
 
 export const PURPOSE_CHOICES = [
   { value: 'unset', label: 'Not set' },
@@ -50,12 +50,14 @@ export function TripFacts({
         }
       >
         {canWrite ? (
-          <Segments
-            label="Trip purpose"
-            choices={[...PURPOSE_CHOICES]}
-            chosen={purposeChoice(purpose)}
-            onChoose={onPurpose}
-          />
+          <Inset>
+            <Segments
+              label="Trip purpose"
+              choices={[...PURPOSE_CHOICES]}
+              chosen={purposeChoice(purpose)}
+              onChoose={onPurpose}
+            />
+          </Inset>
         ) : (
           <ListRow title="Purpose" value={purpose ?? 'Not set'} chevron={false} />
         )}

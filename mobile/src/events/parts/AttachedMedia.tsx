@@ -4,7 +4,6 @@ import { MEDIA_FILE_STATUS } from '@/domain/meta';
 import { Clip } from '@/media';
 import { FileDownload } from '@/media/files';
 import { fileLabel } from '@/media/retention';
-import { GUTTER, SPACE } from '@/theme';
 import { Empty, Group, Inset, ListRow, Txt } from '@/ui';
 
 /** One attached file is previewed and handed off at a time; pending files remain selectable. */
@@ -52,13 +51,11 @@ export function AttachedMedia({ files, canDownload }: { files: MediaRow[]; canDo
           {canDownload ? (
             <FileDownload key={file.id} file={file} />
           ) : (
-            <Txt
-              face="footnote"
-              tone="muted"
-              style={{ paddingHorizontal: GUTTER, padding: SPACE.sm }}
-            >
-              Downloading requires media.download.
-            </Txt>
+            <Inset>
+              <Txt face="footnote" tone="muted">
+                Downloading requires media.download.
+              </Txt>
+            </Inset>
           )}
         </Group>
       ) : null}
