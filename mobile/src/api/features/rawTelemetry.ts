@@ -18,59 +18,88 @@ const DAY = '2026-12-24';
 const FULL_FROM = `${DAY}T00:00:00.000Z`;
 const FULL_TO = `${DAY}T23:59:59.999Z`;
 const POSITION: MessagePosition = {
-  latitude: 36.721, longitude: -4.421, altitude: 32, speed: 48.5, direction: 120, satellites: 9,
+  latitude: 36.721,
+  longitude: -4.421,
+  altitude: 32,
+  speed: 48.5,
+  direction: 120,
+  satellites: 9,
 };
 
 const MESSAGES: readonly Message[] = [
   {
-    timestamp: '2026-12-24T10:05:30.900Z', receivedAt: '2026-12-24T10:05:31.000Z', kind: 'live',
+    timestamp: '2026-12-24T10:05:30.900Z',
+    receivedAt: '2026-12-24T10:05:31.000Z',
+    kind: 'live',
     position: { ...POSITION },
     alarms: ['overspeed', 'harshBrake'],
     params: { 'position.valid': true, 'position.fix': true, 'jt808.alarm': 1024, source: 'live' },
     sensors: { 'fuel-1': 42.5, ignition: 1 },
   },
   {
-    timestamp: '2026-12-24T10:05:30.100Z', receivedAt: '2026-12-24T10:05:30.500Z', kind: 'stored',
+    timestamp: '2026-12-24T10:05:30.100Z',
+    receivedAt: '2026-12-24T10:05:30.500Z',
+    kind: 'stored',
     position: { ...POSITION, latitude: 36.7205, speed: 46.2 },
     alarms: [],
     params: { 'position.valid': true, 'position.fix': true, 'jt808.alarm': 0 },
     sensors: { 'fuel-1': 42.4, ignition: 1 },
   },
   {
-    timestamp: '2026-12-24T09:30:00.000Z', receivedAt: '2026-12-24T09:30:01.000Z', kind: 'stored',
+    timestamp: '2026-12-24T09:30:00.000Z',
+    receivedAt: '2026-12-24T09:30:01.000Z',
+    kind: 'stored',
     position: { ...POSITION, latitude: 36.719, longitude: -4.419 },
     alarms: ['powerCut'],
     params: { 'position.valid': false, 'position.fix': true, 'jt808.alarm': 8 },
     sensors: { 'fuel-1': 42.1, ignition: 1 },
   },
   {
-    timestamp: '2026-12-24T09:15:00.000Z', receivedAt: '2026-12-24T09:15:01.000Z', kind: 'stored',
+    timestamp: '2026-12-24T09:15:00.000Z',
+    receivedAt: '2026-12-24T09:15:01.000Z',
+    kind: 'stored',
     position: {
-      latitude: 0, longitude: 0, altitude: 0, speed: 0, direction: 0, satellites: null,
+      latitude: 0,
+      longitude: 0,
+      altitude: 0,
+      speed: 0,
+      direction: 0,
+      satellites: null,
     },
     alarms: [],
     params: { 'position.valid': true, 'position.fix': false },
     sensors: { 'fuel-1': 42, ignition: 1 },
   },
   {
-    timestamp: '2026-12-24T08:45:00.000Z', receivedAt: '2026-12-24T11:00:00.000Z', kind: 'batch',
+    timestamp: '2026-12-24T08:45:00.000Z',
+    receivedAt: '2026-12-24T11:00:00.000Z',
+    kind: 'batch',
     position: {
       ...POSITION,
-      latitude: 36.715, longitude: -4.415, altitude: 20, speed: 22, direction: 10, satellites: 7,
+      latitude: 36.715,
+      longitude: -4.415,
+      altitude: 20,
+      speed: 22,
+      direction: 10,
+      satellites: 7,
     },
     alarms: ['lateArrival'],
     params: { 'custom.flag': 'kept', 'jt808.status': 0 },
     sensors: { 'fuel-1': 41.9, ignition: 1 },
   },
   {
-    timestamp: '2026-12-24T08:00:00.000Z', receivedAt: null, kind: 'batch',
+    timestamp: '2026-12-24T08:00:00.000Z',
+    receivedAt: null,
+    kind: 'batch',
     position: null,
     alarms: [],
     params: { 'jt808.event': 'captured' },
     sensors: { ignition: 0 },
   },
   {
-    timestamp: '2026-12-24T07:15:00.000Z', receivedAt: '2026-12-24T07:15:02.000Z', kind: 'live',
+    timestamp: '2026-12-24T07:15:00.000Z',
+    receivedAt: '2026-12-24T07:15:02.000Z',
+    kind: 'live',
     position: { ...POSITION, latitude: 36.705, longitude: -4.405, speed: 18, satellites: 8 },
     alarms: [],
     params: { 'position.valid': true, 'position.fix': true, source: 'live' },
@@ -79,13 +108,21 @@ const MESSAGES: readonly Message[] = [
 ];
 
 const DAY_SPECS: readonly (readonly [string, number, number, number, number])[] = [
-  [DAY, MESSAGES.length, 2, 1, 3], ['2026-12-25', 0, 0, 0, 0], ['2026-12-26', 2, 1, 1, 1],
-  ['2026-12-27', 1, 1, 0, 0], ['2026-12-28', 3, 2, 0, 2], ['2026-12-29', 0, 0, 0, 0],
+  [DAY, MESSAGES.length, 2, 1, 3],
+  ['2026-12-25', 0, 0, 0, 0],
+  ['2026-12-26', 2, 1, 1, 1],
+  ['2026-12-27', 1, 1, 0, 0],
+  ['2026-12-28', 3, 2, 0, 2],
+  ['2026-12-29', 0, 0, 0, 0],
 ];
 
 const DAYS: DayCounts = {
   days: DAY_SPECS.map(([day, messages, trips, events, media]) => ({
-    day, messages, trips, events, media,
+    day,
+    messages,
+    trips,
+    events,
+    media,
   })),
 };
 
@@ -109,9 +146,10 @@ const SERIES_POINTS: readonly SeriesPoint[] = MESSAGES.map((message) => {
   const position = message.position;
   return {
     at: message.timestamp,
-    position: position && placeable(message)
-      ? { latitude: position.latitude, longitude: position.longitude }
-      : null,
+    position:
+      position && placeable(message)
+        ? { latitude: position.latitude, longitude: position.longitude }
+        : null,
     values: valuesOf(message),
     params: { ...message.params },
     alarms: [...message.alarms],
@@ -121,12 +159,16 @@ const SERIES_POINTS: readonly SeriesPoint[] = MESSAGES.map((message) => {
 const TRACK_POINTS: readonly TrackPoint[] = MESSAGES.flatMap((message) => {
   const position = message.position;
   return position && placeable(message)
-    ? [{
-        at: message.timestamp,
-        position: {
-          latitude: position.latitude, longitude: position.longitude, speed: position.speed,
+    ? [
+        {
+          at: message.timestamp,
+          position: {
+            latitude: position.latitude,
+            longitude: position.longitude,
+            speed: position.speed,
+          },
         },
-      }]
+      ]
     : [];
 }).sort((one, other) => Date.parse(one.at) - Date.parse(other.at));
 

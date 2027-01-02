@@ -2,30 +2,40 @@
 // exact paths the Sensors screen uses are answered; everything else falls through.
 import { accessFixture } from '../access.fixtures';
 import type { FixtureReply } from '../fixtures';
-import {
-  type Action,
-  type CalibrationPoint,
-  type SensorDef,
-  type SensorDefs,
-  type SensorSeries,
-  type SensorTemplates,
-  type SeriesPoint,
-  type SeriesSensor,
+import type {
+  Action,
+  Allowed,
+  CalibrationPoint,
+  SensorDef,
+  SensorDefs,
+  SensorSeries,
+  SensorTemplates,
+  SeriesPoint,
+  SeriesSensor,
 } from '../schema';
+import { isRecord, readBody } from './body';
 
 // A refused calibration write withdraws the fixture session's sensors.write for later mounts.
 let denied = false;
 const calibrations: Record<string, CalibrationPoint[]> = {
-  battery: [{ x: 0, y: 12 }, { x: 100, y: 14.5 }],
-  fuel: [{ x: 0, y: 0 }, { x: 4095, y: 200 }],
+  battery: [
+    { x: 0, y: 12 },
+    { x: 100, y: 14.5 },
+  ],
+  fuel: [
+    { x: 0, y: 0 },
+    { x: 4095, y: 200 },
+  ],
 };
+const noCalibration: CalibrationPoint[] = [];
+const noIntervals: SensorDef['intervals'] = [];
 const base = {
-  calibration: [] as CalibrationPoint[],
+  calibration: noCalibration,
   min: null,
   max: null,
   validator: null,
   digital: null,
-  intervals: [] as SensorDef['intervals'],
+  intervals: noIntervals,
   shown: true,
   unavailable: null,
   channel: null,
@@ -36,36 +46,89 @@ const sensor = (
 ): SensorDef => ({ ...base, ...value });
 const sensorDefs = (): SensorDef[] => [
   sensor({
-    id: 'fixture-sensor-battery', type: 'custom', name: 'Battery voltage', formula: 'battery',
-    unit: 'V', icon: 'battery', calibration: calibrations.battery ?? [], min: 10, max: 15, channel: 1,
+    id: 'fixture-sensor-battery',
+    type: 'custom',
+    name: 'Battery voltage',
+    formula: 'battery',
+    unit: 'V',
+    icon: 'battery',
+    calibration: calibrations.battery ?? [],
+    min: 10,
+    max: 15,
+    channel: 1,
   }),
   sensor({
-    id: 'fixture-sensor-fuel', type: 'fuelLevel', name: 'Fuel level', formula: 'fuel',
-    unit: 'L', icon: 'fuel', calibration: calibrations.fuel ?? [], min: 0, max: 200, channel: 2,
+    id: 'fixture-sensor-fuel',
+    type: 'fuelLevel',
+    name: 'Fuel level',
+    formula: 'fuel',
+    unit: 'L',
+    icon: 'fuel',
+    calibration: calibrations.fuel ?? [],
+    min: 0,
+    max: 200,
+    channel: 2,
   }),
   sensor({
-    id: 'fixture-sensor-ignition', type: 'system', name: 'Ignition', formula: 'ignition',
-    unit: '', icon: 'key', channel: 0,
+    id: 'fixture-sensor-ignition',
+    type: 'system',
+    name: 'Ignition',
+    formula: 'ignition',
+    unit: '',
+    icon: 'key',
+    channel: 0,
     digital: { on: { word: 'On', tone: 'green' }, off: { word: 'Off', tone: 'neutral' } },
   }),
   sensor({
-    id: 'fixture-sensor-cargo', type: 'custom', name: 'Cargo temperature', formula: 'temp1',
-    unit: '°C', icon: 'thermometer', min: -30, max: 10, channel: 3,
+    id: 'fixture-sensor-cargo',
+    type: 'custom',
+    name: 'Cargo temperature',
+    formula: 'temp1',
+    unit: '°C',
+    icon: 'thermometer',
+    min: -30,
+    max: 10,
+    channel: 3,
     template: { id: 'fixture-template-cold', name: 'Cold chain' },
   }),
 ];
 const TEMPLATES: SensorTemplates = {
-  templates: [{
-    id: 'fixture-template-cold', name: 'Cold chain', units: 1,
-    entries: [{
-      id: 'fixture-template-entry-temp', type: 'custom', name: 'Cargo temperature', unit: '°C',
-      calibration: [], min: -30, max: 10, validator: null, icon: 'thermometer', digital: null,
-      intervals: [], shown: true, unavailable: null, formulas: ['temp1'], channel: 3,
-    }],
-  }],
+  templates: [
+    {
+      id: 'fixture-template-cold',
+      name: 'Cold chain',
+      units: 1,
+      entries: [
+        {
+          id: 'fixture-template-entry-temp',
+          type: 'custom',
+          name: 'Cargo temperature',
+          unit: '°C',
+          calibration: [],
+          min: -30,
+          max: 10,
+          validator: null,
+          icon: 'thermometer',
+          digital: null,
+          intervals: [],
+          shown: true,
+          unavailable: null,
+          formulas: ['temp1'],
+          channel: 3,
+        },
+      ],
+    },
+  ],
 };
 const SERIES_SENSORS: SeriesSensor[] = [
-  { key: 'battery', label: 'Battery voltage', unit: 'V', type: 'custom', icon: 'battery', digital: false },
+  {
+    key: 'battery',
+    label: 'Battery voltage',
+    unit: 'V',
+    type: 'custom',
+    icon: 'battery',
+    digital: false,
+  },
   { key: 'fuel', label: 'Fuel level', unit: 'L', type: 'fuelLevel', icon: 'fuel', digital: false },
 ];
 const TRIP_WINDOWS = new Set([
@@ -87,40 +150,43 @@ const historyPoints = (from: string, to: string): SeriesPoint[] => {
     points.push({
       at: new Date(when).toISOString(),
       position: { latitude: 36.71 + at * 0.0004, longitude: -4.5 + at * 0.0006 },
-      values, params: {}, alarms: [],
+      values,
+      params: {},
+      alarms: [],
     });
   }
   return points;
 };
 const parseCalibration = (init?: RequestInit): CalibrationPoint[] | null => {
-  try {
-    const body: unknown = JSON.parse(String(init?.body ?? '{}'));
-    if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
-    if (Object.keys(body).join() !== 'calibration') return null;
-    const raw = (body as { calibration?: unknown }).calibration;
-    if (!Array.isArray(raw)) return null;
-    const points: CalibrationPoint[] = [];
-    for (const entry of raw) {
-      if (typeof entry !== 'object' || entry === null) return null;
-      const keys = Object.keys(entry).join();
-      if (keys !== 'x,y' && keys !== 'y,x') return null;
-      const row = entry as { x?: unknown; y?: unknown };
-      if (typeof row.x !== 'number' || !Number.isFinite(row.x)) return null;
-      if (typeof row.y !== 'number' || !Number.isFinite(row.y)) return null;
-      points.push({ x: row.x, y: row.y });
-    }
-    return points;
-  } catch {
-    return null;
+  const body = readBody(init);
+  if (!body || Object.keys(body).join() !== 'calibration') return null;
+  const raw = body.calibration;
+  if (!Array.isArray(raw)) return null;
+  const points: CalibrationPoint[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) return null;
+    const keys = Object.keys(entry).join();
+    if (keys !== 'x,y' && keys !== 'y,x') return null;
+    const { x, y } = entry;
+    if (typeof x !== 'number' || !Number.isFinite(x)) return null;
+    if (typeof y !== 'number' || !Number.isFinite(y)) return null;
+    points.push({ x, y });
   }
+  return points;
+};
+
+export const sensorAccess = (): Allowed => {
+  const granted: Action[] = ['video.watch', 'report.run', 'alerts.read', 'tacho.read'];
+  return accessFixture(
+    denied ? 'viewer' : 'owner',
+    denied ? granted : [...granted, 'sensors.write'],
+  );
 };
 
 export const sensorHistoryReply: FixtureReply = (url, init) => {
   const method = init?.method?.toUpperCase() ?? 'GET';
   if (method === 'GET' && url.pathname === '/v1/users/allowed') {
-    const base: Action[] = ['video.watch', 'report.run', 'alerts.read', 'tacho.read'];
-    const allowed: Action[] = denied ? base : [...base, 'sensors.write'];
-    return { status: 200, answer: accessFixture(denied ? 'viewer' : 'owner', allowed) };
+    return { status: 200, answer: sensorAccess() };
   }
   if (method === 'GET' && url.pathname === '/v1/sensor-templates') {
     return { status: 200, answer: TEMPLATES };
@@ -137,11 +203,18 @@ export const sensorHistoryReply: FixtureReply = (url, init) => {
     if (unit === 'fixture-1') {
       return {
         status: 200,
-        answer: { sensors: sensorDefs(), template: null, parameters: ['battery', 'fuel', 'temp1'] } satisfies SensorDefs,
+        answer: {
+          sensors: sensorDefs(),
+          template: null,
+          parameters: ['battery', 'fuel', 'temp1'],
+        } satisfies SensorDefs,
       };
     }
     if (unit === 'fixture-2') {
-      return { status: 200, answer: { sensors: [], template: null, parameters: [] } satisfies SensorDefs };
+      return {
+        status: 200,
+        answer: { sensors: [], template: null, parameters: [] } satisfies SensorDefs,
+      };
     }
     return { status: 500, answer: { error: 'fixture sensor definitions read failed' } };
   }
@@ -171,7 +244,7 @@ export const sensorHistoryReply: FixtureReply = (url, init) => {
       return { status: 400, answer: { error: 'calibration needs finite x and y for every point' } };
     }
     calibrations.battery = points;
-    return { status: 200, answer: sensorDefs()[0] as SensorDef };
+    return { status: 200, answer: sensorDefs()[0] };
   }
   if (sensorId === 'fixture-sensor-fuel') {
     denied = true;

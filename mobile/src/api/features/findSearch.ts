@@ -2,21 +2,21 @@
 // exact paths and methods the Find and media screens use are answered; everything else falls through.
 import { LIMITS } from '../../config/limits';
 import type { FixtureReply } from '../fixtures';
-import {
-  type Allowed,
-  type ApiError,
-  type MediaItem,
-  type NewPull,
-  type Pass,
-  type Passes,
-  type SdRequest,
-  type SdRequests,
-  type StoryComments,
-  type Unit,
-  type Units,
+import type {
+  Allowed,
+  ApiError,
+  MediaItem,
+  Pass,
+  Passes,
+  SdRequest,
+  SdRequests,
+  StoryComments,
+  Unit,
+  Units,
 } from '../schema';
 import { fixtureUnit } from '../unit.fixture';
-import { sensorHistoryReply } from './sensorHistory';
+import { readBody } from './body';
+import { sensorAccess } from './sensorHistory';
 
 const CHANNELS: Unit['channels'] = [
   { name: 'Front', on: true },
@@ -70,14 +70,16 @@ const CLIP: MediaItem = {
 
 let pulled: SdRequest | null = null;
 
-const askFor = (body: Partial<NewPull>): SdRequest => {
+const askFor = (body: Record<string, unknown>): SdRequest => {
   const vehicleId = typeof body.vehicleId === 'string' ? body.vehicleId : 'fixture-2';
   const unit = UNITS.vehicles.find((one) => one.id === vehicleId);
   return {
     id: 'fixture-pull-1',
     vehicleId,
     vehicleName: unit?.name ?? 'Evidence vehicle',
-    channels: Array.isArray(body.channels) ? body.channels : [1],
+    channels: Array.isArray(body.channels)
+      ? body.channels.filter((one) => typeof one === 'number')
+      : [1],
     from: typeof body.from === 'string' ? body.from : '2026-12-24T06:46:00.000Z',
     to: typeof body.to === 'string' ? body.to : '2026-12-24T07:16:00.000Z',
     mode: body.mode === 'now' ? 'now' : 'when_online',
@@ -99,14 +101,11 @@ const askFor = (body: Partial<NewPull>): SdRequest => {
 export const findSearchReply: FixtureReply = (url, init) => {
   const method = init?.method?.toUpperCase() ?? 'GET';
   if (method === 'GET' && url.pathname === '/v1/users/allowed') {
-    const answer = sensorHistoryReply(url, init);
-    if (!answer || answer.status !== 200) return answer;
-    const allowed = answer.answer as Allowed;
-    if (allowed.allowed.includes('sd.request')) return answer;
-    return {
-      status: 200,
-      answer: { ...allowed, allowed: [...allowed.allowed, 'sd.request'] } satisfies Allowed,
-    };
+    const access = sensorAccess();
+    const allowed: Allowed = access.allowed.includes('sd.request')
+      ? access
+      : { ...access, allowed: [...access.allowed, 'sd.request'] };
+    return { status: 200, answer: allowed };
   }
   if (method === 'GET' && url.pathname === '/v1/vehicles') {
     return { status: 200, answer: UNITS };
@@ -133,13 +132,10 @@ export const findSearchReply: FixtureReply = (url, init) => {
     return { status: 200, answer: { passes } satisfies Passes };
   }
   if (method === 'POST' && url.pathname === '/v1/sd/requests') {
-    try {
-      const body = JSON.parse(String(init?.body)) as Partial<NewPull>;
-      pulled = askFor(body);
-      return { status: 201, answer: pulled };
-    } catch {
-      return { status: 400, answer: { error: 'Invalid pull body.' } satisfies ApiError };
-    }
+    const body = readBody(init);
+    if (!body) return { status: 400, answer: { error: 'Invalid pull body.' } satisfies ApiError };
+    pulled = askFor(body);
+    return { status: 201, answer: pulled };
   }
   if (method === 'GET' && url.pathname === '/v1/sd/requests') {
     const page = Number(url.searchParams.get('page') ?? '1') || 1;

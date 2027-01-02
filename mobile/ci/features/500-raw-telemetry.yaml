@@ -62,7 +62,7 @@ appId: app.routly.mobile
     direction: DOWN
     timeout: 30000
 - extendedWaitUntil:
-    visible: ".*Parameters: custom.flag=\"kept\" · jt808.status=0.*"
+    visible: '.*Parameters: custom.flag="kept" · jt808.status=0.*'
     timeout: 10000
 - assertVisible: ".*Device reported no fix.*"
 - takeScreenshot: 06-no-fix-and-neither-parameter

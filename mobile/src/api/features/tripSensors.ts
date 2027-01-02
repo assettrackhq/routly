@@ -5,8 +5,8 @@ import type {
   SeriesSensor,
   Track,
   Trip,
-  TripThread,
   Trips,
+  TripThread,
 } from '../schema';
 
 interface TripSpec {
@@ -161,9 +161,7 @@ export const tripSensorsReply: FixtureReply = (url, init) => {
   if (specs.length === 0) return null;
   if (read === 'trips') {
     const day = url.searchParams.get('day');
-    const trips = specs
-      .filter((spec) => day === null || spec.begin.startsWith(day))
-      .map(toTrip);
+    const trips = specs.filter((spec) => day === null || spec.begin.startsWith(day)).map(toTrip);
     return { status: 200, answer: { trips } satisfies Trips };
   }
   if (read === 'trips/thread') {

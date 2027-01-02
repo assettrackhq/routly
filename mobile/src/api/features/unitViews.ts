@@ -4,7 +4,6 @@ import type {
   RanWidget,
   ReportResult,
   ResultColumn,
-  RunScreenBody,
   Sensors,
   Unit,
   UnitCard,
@@ -12,6 +11,7 @@ import type {
   UnitViews,
 } from '../schema';
 import { fixtureUnit } from '../unit.fixture';
+import { isRecord, readBody } from './body';
 
 const AT = '2026-12-25T06:00:00.000Z';
 const size = { w: 4, h: 3 };
@@ -145,6 +145,10 @@ const report: ReportResult = {
   credits: [],
 };
 
+// The fixture trusts the screen's own card shape once key and config are present.
+const isCard = (value: unknown): value is UnitCard =>
+  isRecord(value) && typeof value.key === 'string' && isRecord(value.config);
+
 const widgetFor = (card: UnitCard): RanWidget => {
   if (card.key === 'old-report') {
     return {
@@ -174,13 +178,10 @@ const widgetFor = (card: UnitCard): RanWidget => {
 };
 
 const runScreen = (init?: RequestInit): FixtureResponse => {
-  let body: RunScreenBody | null = null;
-  try {
-    body = JSON.parse(String(init?.body ?? '{}')) as RunScreenBody;
-  } catch {
-    body = null;
-  }
-  const widgets = (body?.definition?.cards ?? []).map(widgetFor);
+  const definition = readBody(init)?.definition;
+  const cards: unknown[] =
+    isRecord(definition) && Array.isArray(definition.cards) ? definition.cards : [];
+  const widgets = cards.filter(isCard).map(widgetFor);
   return { status: 200, answer: { widgets } satisfies RanScreen };
 };
 
