@@ -29,6 +29,7 @@ test('only the named fixture production bundle carries its payload', { timeout: 
     ['non-named', 'false', false],
     ['named', 'navigation', true],
     ['management', 'unit-management', true],
+    ['features', 'features', true],
   ]) {
     const output = mkdtempSync(join(tmpdir(), 'routly-export-evidence-'));
     try {
